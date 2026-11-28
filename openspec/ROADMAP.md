@@ -1,0 +1,110 @@
+# Specwave v0.1 — Change Roadmap
+
+Breakdown of TRD v0.1 (rev 2) and ARCHITECTURE.md v0.1 into small OpenSpec changes.
+Each change is sized for one implementation session, owns one capability, and names the
+sub-agent that should implement it (`.claude/agents/`).
+
+Rules for working this roadmap:
+
+- Apply changes in wave order. Inside a wave, changes whose dependencies are met can run in parallel.
+- A change's capability is new unless stated. Later changes that extend a capability add a delta to it.
+- Every change keeps the settled constraints in `CLAUDE.md` (fail open, log is truth, attach never own, CLI-only OpenSpec, harness isolation, one static binary, local and private).
+- `specwave-security-reviewer` reviews every change marked **SEC** before archive.
+
+## Sub-agents
+
+| Agent | Owns |
+|---|---|
+| `specwave-go-backend` | `cmd/`, `internal/{event,store,project,hub,api,approval,steer,redact,export}` |
+| `specwave-harness-adapter` | `internal/adapter/`, `testdata/hooks/`, `hooks/`, `.claude-plugin/`, `skills/specwave/`, hook-response contract |
+| `specwave-openspec-integration` | `internal/enrich/{stage,openspec}`, OpenSpec CLI contract and fixtures |
+| `specwave-frontend` | `web/`, `internal/web/`, tokens, i18n, accessibility |
+| `specwave-qa-engineer` | golden sessions, reducer parity, load test, Playwright + axe, demo session fixtures |
+| `specwave-release-engineer` | Makefile, CI, GoReleaser, npm launcher, plugin launcher, repo hygiene |
+| `specwave-security-reviewer` | Read-only review against SEC-01…SEC-12 and the hook-response rules |
+| `specwave-docs-keeper` | Documentation group and archive sweep: TRD, ARCHITECTURE, RESEARCH, README, CLAUDE.md, ROADMAP, project skills |
+
+The apply and archive pipeline (risk levels, stages, test scope, gates, PR body, cleanup) is defined in `openspec/config.yaml` under `operations`.
+
+## Waves
+
+### Wave 0 — Skeleton and spikes (M0)
+
+| # | Change | Capability | Covers | Owner | Depends on |
+|---|---|---|---|---|---|
+| 01 | `bootstrap-go-skeleton` | `server-lifecycle` | FR-04, SEC-01, SEC-05, NFR-03, NFR-04, TRD §8 git hygiene, `serve`/`stop`/`version`, `/healthz` | go-backend | — |
+| 02 | `add-config-loading` | `configuration` | TRD §7.3 keys and precedence | go-backend | 01 |
+| 03 | `spike-hook-response-scope` | none (`skip_specs`) | M0 spikes R7, R8 | harness-adapter | — |
+| 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, ARCH §10 — **SEC** | harness-adapter | 01 |
+| 05 | `add-web-ui-shell` | `dashboard-shell` | FR-80 layout, FR-81, SEC-08, ARCH §12 | frontend | 01 |
+
+### Wave 1 — Ingest and store (M1)
+
+| # | Change | Capability | Covers | Owner | Depends on |
+|---|---|---|---|---|---|
+| 06 | `add-crewevent-schema` | `crew-event-schema` | ARCH §5, NFR-07 | go-backend | 01 |
+| 07 | `add-claude-code-adapter` | `claude-code-adapter` | FR-10, FR-13, FR-14, content capture | harness-adapter | 06 |
+| 08 | `add-event-store` | `event-store` | FR-11, NFR-06, retention, ARCH §9 | go-backend | 06 |
+| 09 | `add-state-projector` | `state-projection` | ARCH §6 projection, FR-34, FR-44 | go-backend | 06 |
+| 10 | `add-hook-ingest` | `hook-ingest` | FR-06, FR-12, SEC-04, NFR-01, NFR-05 — **SEC** | go-backend | 07, 08, 09 |
+| 11 | `add-api-auth-guard` | `api-security` | SEC-02, SEC-03 — **SEC** | go-backend | 01 |
+| 12 | `add-state-stream-api` | `live-stream-api` | `/v1/state`, `/v1/stream`, `/v1/sessions` | go-backend | 10, 11 |
+
+### Wave 2 — Crew and messages (M2)
+
+| # | Change | Capability | Covers | Owner | Depends on |
+|---|---|---|---|---|---|
+| 13 | `add-parent-correlation` | `crew-correlation` | FR-31, FR-32, FR-40, FR-41, ARCH §7.2 | go-backend | 09, 10 |
+| 14 | `add-context-meter` | `context-metering` | FR-50, FR-52, ARCH §7.3 | go-backend | 10 |
+| 15 | `add-ui-live-state` | `dashboard-live-state` | FR-83, reducer parity, ARCH §12 — **SEC** | frontend | 05, 12 |
+| 16 | `add-crew-canvas` | `crew-canvas` | FR-30, FR-33, FR-35, FR-51, FR-85 | frontend | 13, 14, 15 |
+| 17 | `add-message-stream` | `message-stream` | FR-42, FR-43 | frontend | 13, 15 |
+
+### Wave 3 — Stages (M3)
+
+| # | Change | Capability | Covers | Owner | Depends on |
+|---|---|---|---|---|---|
+| 18 | `add-stage-detection` | `openspec-stage-detection` | FR-20, FR-21, ARCH §7.1, R3 | openspec-integration | 07, 10 |
+| 19 | `add-openspec-reconciler` | `openspec-reconciliation` | FR-22, FR-24, FR-25, FR-26 | openspec-integration | 18 |
+| 20 | `add-stage-pipeline-ui` | `stage-pipeline-view` | FR-23, FR-25 notice | frontend | 15, 19 |
+| 21 | `add-change-board` | `change-board` | FR-74, FR-76 | frontend | 20 |
+| 22 | `add-worktree-labels` | `worktree-labels` | FR-75 | harness-adapter + frontend | 07, 16 |
+
+### Wave 4 — Approvals and steering (M4)
+
+| # | Change | Capability | Covers | Owner | Depends on |
+|---|---|---|---|---|---|
+| 23 | `add-approval-broker` | `approval-broker` | FR-60…FR-65, SEC-07, ARCH §7.4 — **SEC** | go-backend | 10, 11, 12 |
+| 24 | `add-approval-inbox-ui` | `approval-inbox` | FR-63, FR-65, FR-66 | frontend | 15, 23 |
+| 25 | `add-steering-queue` | `agent-steering` | FR-67…FR-6B, FR-6D, SEC-11 — **SEC** | go-backend | 03, 10, 11 |
+| 26 | `add-soft-pause` | `agent-pause` | FR-6C, SEC-12 — **SEC** | go-backend | 25 |
+| 27 | `add-steer-composer-ui` | `steer-composer` | FR-6A, FR-80 composer | frontend | 16, 25, 26 |
+
+### Wave 5 — Export, replay, demo (M5)
+
+| # | Change | Capability | Covers | Owner | Depends on |
+|---|---|---|---|---|---|
+| 28 | `add-secret-redaction` | `secret-redaction` | SEC-06, SEC-09 render rule, `store.capture_content` — **SEC** | go-backend | 07, 10 |
+| 29 | `add-html-export` | `session-export` | FR-70, FR-71 — **SEC** | go-backend + frontend | 15, 28 |
+| 30 | `add-session-replay` | `session-replay` | FR-72, `specwave replay` | frontend | 15 |
+| 31 | `add-demo-session` | `demo-session` | FR-73 | qa-engineer | 23, 30 |
+
+### Wave 6 — Release (M6)
+
+| # | Change | Capability | Covers | Owner | Depends on |
+|---|---|---|---|---|---|
+| 32 | `add-cli-diagnostics` | `cli-diagnostics` | FR-05, `specwave status` — **SEC** | go-backend | 02, 12 |
+| 33 | `add-hook-forwarder` | `hook-forwarder` | `specwave hook`, R1 fallback — **SEC** | harness-adapter | 10 |
+| 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 | harness-adapter | 04, 29, 32 |
+| 35 | `add-ui-i18n` | `dashboard-i18n` | FR-82, `ui.language` | frontend | 15 |
+| 36 | `add-npm-launcher` | `npm-launcher` | FR-02 — **SEC** | release-engineer | 37 |
+| 37 | `add-release-pipeline` | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI — **SEC** | release-engineer | 01 |
+| 38 | `add-project-hygiene-docs` | none (`skip_specs`) | TRD §14 | release-engineer | — |
+
+## Release gate
+
+v0.1.0 ships when every P0 requirement is covered by an archived change, the demo replays
+identically on all five platforms, and a clean-machine install meets G1 (TRD §11).
+
+Cross-cutting checks owned by `specwave-qa-engineer` in every wave: NFR-01 load test stays green,
+reducer parity golden set passes in Go and TypeScript, axe reports no serious issues (FR-84).
