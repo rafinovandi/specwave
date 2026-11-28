@@ -11,7 +11,7 @@
 
 ---
 
-> **Status: early development.** Nothing is installable yet. What builds from source today (see [Development](#development)): the `serve`, `stop`, `hook`, and `version` commands, the dashboard shell (no live data yet), the API's token and `Host`/`Origin` guard, configuration loading, and the `specwave hook` forwarder. Hook ingest, the plugin, and the rest are defined in the documents below and are still to be built.
+> **Status: early development.** Nothing is installable from a release yet. What builds from source today (see [Development](#development)): the `serve`, `stop`, `hook`, and `version` commands, the dashboard shell (no live data yet), the API's token and `Host`/`Origin` guard, configuration loading, the `specwave hook` forwarder, and the Claude Code plugin files (manifests, `hooks/hooks.json`, and the `bin/` launchers), which can be tried from a checkout. Hook ingest and the rest are defined in the documents below and are still to be built.
 
 To preview the landing page, open `site/index.html` in a browser, or enable GitHub Pages for this repository (branch `main`, folder `/`) and visit `/site/`.
 
@@ -40,6 +40,8 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 
 ## Planned install
 
+These commands work once v0.1.0 is released. Until then the plugin has no published binary to fetch; to try it from a checkout, see [Trying the plugin from a checkout](#trying-the-plugin-from-a-checkout).
+
 ```bash
 # inside Claude Code
 /plugin marketplace add santekno/specwave
@@ -49,6 +51,18 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 npx @santekno/specwave          # live dashboard on 127.0.0.1:4777
 npx @santekno/specwave --demo   # replay a bundled session, no agent needed
 ```
+
+On the next session start the plugin's launcher downloads the binary for your platform once, checks its SHA-256 against the value pinned in the plugin, caches it in `~/.cache/specwave/<version>/` (or under `$XDG_CACHE_HOME`), and starts the server in the background. A `specwave` of the same version already on your `PATH` is used instead. If anything goes wrong the session carries on without the dashboard; set `SPECWAVE_DEBUG=1` to see why. On Windows the plugin's hooks need Git Bash.
+
+To uninstall:
+
+```bash
+# inside Claude Code
+/plugin uninstall specwave@specwave
+/plugin marketplace remove specwave
+```
+
+Removing the marketplace also uninstalls the plugin. The cached binary stays in `~/.cache/specwave/` (or `$XDG_CACHE_HOME/specwave/`); delete that directory to remove it too.
 
 ## Development
 
@@ -82,7 +96,23 @@ SPECWAVE_DEBUG=1 ./dist/specwave hook < testdata/hooks/claude-code/2.1.332/stop.
 
 Run `hook` from the same directory as `serve`. Until the hook ingest route is built, the server answers a non-2xx status (no ingest route yet), so `hook` prints nothing; with `SPECWAVE_DEBUG=1` it reports `specwave hook: POST to port 5900: status …`, which shows the payload reached the server. Without a server it reports `no server for this project`.
 
-For Claude Code, `hooks/hooks.command.json` registers every hook event as `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true` (timeouts 3 s, and 160 s for `PermissionRequest`), so the plugin follows whatever port the server recorded. Each event then costs one process start (p99 under 30 ms measured). The plugin itself, with its default `hooks/hooks.json`, comes with `add-claude-code-plugin`; that file uses `specwave hook` for `SessionStart` and `SessionEnd` and HTTP hooks for every other event.
+For Claude Code, `hooks/hooks.command.json` registers every hook event as `"$CLAUDE_PLUGIN_ROOT/bin/specwave" hook || true`, run from the project root (`$CLAUDE_PROJECT_DIR`), with timeouts 3 s, and 160 s for `PermissionRequest`. The plugin then follows whatever port the server recorded. Each event then costs one process start (p99 under 30 ms measured). The plugin's default `hooks/hooks.json` uses `specwave hook` only for `SessionStart` and `SessionEnd`, run from the project root (`$CLAUDE_PROJECT_DIR`), and HTTP hooks to port 4777 for every other event.
+
+### Trying the plugin from a checkout
+
+No release exists yet, so the launcher (`bin/specwave`) cannot download a binary; it uses a `specwave` on your `PATH` whose version matches `.claude-plugin/plugin.json`. Build one with that version and add a local marketplace:
+
+```bash
+make build VERSION=0.1.0                 # must match "version" in .claude-plugin/plugin.json
+export PATH="$PWD/dist:$PATH"            # in the shell you start Claude Code from
+claude plugin marketplace add "$PWD"
+claude plugin install specwave@specwave
+claude                                   # each session start runs serve --detach, then forwards SessionStart
+claude plugin uninstall specwave@specwave
+claude plugin marketplace remove specwave
+```
+
+The launcher prints nothing on stdout, exits 0 when it cannot provide a binary, and for `hook` stays silent unless `SPECWAVE_DEBUG=1`. Plain `make build` stamps a `git describe` version, which the launcher skips on purpose.
 
 ## Documents
 

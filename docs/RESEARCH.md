@@ -157,6 +157,14 @@ All items below are from the official Claude Code documentation unless tagged ot
   - Plain (non-JSON) stdout from a `SessionStart` command hook becomes context for Claude.
   - `async` hooks ignore `timeout`.
   - Consequence: Specwave wires `SessionStart` and `SessionEnd` as command hooks through its `specwave hook` forwarder, with `serve` and `hook` in one command so they run in order, and the forwarder prints nothing unless the reply is one JSON object (ARCHITECTURE §10, ADR-028). **[inference]**
+- **Facts the plugin's `hooks.json` relies on (live hooks reference, re-checked 28 Nov 2026 against Claude Code 2.1.332; recorded in `hooks/README.md`, change `add-claude-code-plugin`).** **[verified]**
+  - The reference lists 34 events; every event `hooks.json` registers is among them, and every 2.1.332 fixture's event is registered (`TestHooksAgainstRecordedReference`).
+  - Command hooks get `CLAUDE_PROJECT_DIR` (the project root where the session started) and `CLAUDE_PLUGIN_ROOT` in their environment. The braced `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_ROOT}` placeholders are substituted into the command string as text.
+  - **Unbraced `$CLAUDE_PLUGIN_ROOT` is substituted too (29 Nov 2026, Claude Code 2.1.332, QA live runs for `add-claude-code-plugin`).** For the `SessionStart` command `… "$CLAUDE_PLUGIN_ROOT/bin/specwave" …`, the debug log line shows the plugin path already filled into the command text, while `"$CLAUDE_PROJECT_DIR"` stays literal for the shell to expand. **[verified]** The binary contains the pattern `\$\{?CLAUDE_PLUGIN_ROOT\b`, which implies both spellings of the plugin-root variable are replaced as text and no spelling of it reaches the shell unexpanded. **[inference]** Consequence: only `$CLAUDE_PROJECT_DIR` is protected from a quote in its value; the plugin root is Claude Code's own cache path (ARCHITECTURE §10).
+  - A shell-form command hook runs through `sh -c` on macOS and Linux and through Git Bash on Windows; without Git Bash it runs in PowerShell.
+  - `SessionEnd` hooks share a 1.5 s budget by default, raised to the highest per-hook `timeout` (up to 60 s).
+  - `WorktreeCreate` replaces Claude Code's own worktree creation: an HTTP hook must return `hookSpecificOutput.worktreePath`, and a hook that fails or returns no path makes creation fail. `WorktreeRemove` fires only for worktrees a `WorktreeCreate` hook created. Specwave therefore registers neither (ARCHITECTURE ADR-030).
+- **The plugin end to end (stage 4 of `add-claude-code-plugin`, 28 Nov 2026, Claude Code 2.1.332, macOS arm64).** **[verified]** In real headless sessions with the plugin loaded, the `SessionStart` command started `specwave 0.1.0` on 127.0.0.1:4777 and the forwarder's `SessionStart` POST reached it; a loopback stand-in server received `SessionStart` and `SessionEnd` from the forwarder (user agent `specwave-hook/0.1.0`) and `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop` from the HTTP hooks. With the server killed (`kill -9`) between two tool calls, both calls ran, the session exited 0, and stderr had no line; with no binary at all, the same. This replaces the round-0 result, where an HTTP `SessionEnd` hook printed `ECONNREFUSED` to the user.
 - **Command-hook forwarder cost (measured 28 Nov 2026, `add-hook-forwarder`, Apple M2 Pro, go1.24.1).** `specwave hook` round trip to a loopback server, process spawn included: p99 18.9–27.6 ms over three runs of 640 calls, max 39.6 ms; `BenchmarkForwarderRoundTrip` p50 5.4 ms, p99 6.6 ms. **[verified]** That is close to the 20 ms HTTP-hook budget (NFR-01), so the forwarder stays the fallback rather than the default. **[inference]**
 
 ### 5.2 Parent/child relationships
@@ -201,6 +209,13 @@ The relay animation through the orchestrator can be derived from these two event
 - A plugin is `.claude-plugin/plugin.json` + `hooks/hooks.json` + `skills/` + `.mcp.json` + `bin/`. **[verified]**
 - Install with `/plugin marketplace add owner/repo` then `/plugin install name@marketplace`; since 2.1.275 `claude plugin install <name> --marketplace owner/repo` does both. **[verified]**
 - Pitfall: hooks declared on a `marketplace.json` entry do not run. They must live in the plugin's own `hooks/hooks.json`. **[verified]**
+- **Re-checked 28 Nov 2026 against the plugins and marketplace references and Claude Code 2.1.332 (change `add-claude-code-plugin`).** **[verified]**
+  - Files in a plugin's `bin/` are on the Bash tool's `PATH` while the plugin is enabled, so Claude can run `specwave …` as a bare command.
+  - claude.ai and Cowork do not install a plugin that has a top-level `bin/` directory. v0.1 targets the Claude Code CLI only, so this does not block it. **[inference]**
+  - A repository can be its own marketplace with a plugin entry `source: "./"`. Added from a local path in a throwaway profile, the two install commands installed the plugin with Skills (1) and Hooks (14); `claude plugin uninstall specwave@specwave` and `claude plugin marketplace remove specwave` removed it. Removing a marketplace also uninstalls the plugins installed from it.
+  - `claude plugin validate --strict` passes on `marketplace.json`; `claude plugin validate .` passes with one warning, for a developer `CLAUDE.md` at the plugin root.
+  - A plugin skill's command is `/<plugin>:<skill>` (`/specwave:specwave`); frontmatter `name: specwave` also makes the bare `/specwave` work while no other command has that name.
+  - The plugin's own stdout matters: plain stdout from a `SessionStart` command hook becomes Claude context (§5.1), so the launcher prints nothing on stdout.
 
 ### 5.8 Talking back to agents through hook responses
 
@@ -298,6 +313,9 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 - Whether a denied sub-agent waits or ends its turn across models and prompts (§5.8, one observation).
 - HTTP hook `url` interpolation is not documented (headers only), so the HTTP hooks assume a fixed port; other ports use the `specwave hook` forwarder (§5.1, TRD R1).
 - ~~Whether `SessionStart` and `SessionEnd` can be HTTP hooks~~: no for `SessionStart` (skipped, command and `mcp_tool` only), and a failed `SessionEnd` HTTP hook is shown to the user, on 2.1.332 (§5.1). **[verified]** Whether a later Claude Code accepts HTTP `SessionStart` hooks is open; re-check before moving either event back to HTTP.
+- Whether the plugin installs from the GitHub form `/plugin marketplace add santekno/specwave` and fetches a verified binary on a clean machine. Only a local-path marketplace was tested (§5.7); the GitHub form needs the manifests on `main`, and the download needs a first release with pinned checksums (`add-release-pipeline`).
+- Whether `bin/specwave.ps1` passes the hook payload on stdin to the binary unchanged, and whether `bin/specwave` hands over to it under Git Bash. No PowerShell was available locally. The Windows CI job checks both: the `hook` stdin case under `powershell` and `pwsh`, and the hand-over as `TestLauncherFakeRelease/gitbash`, which runs `bin/specwave` through Git Bash and which the job requires to pass. Unverified until that job has run.
+- Whether a first session misses early events while the async `SessionStart` command downloads the binary. Expected and accepted. **[inference]**
 - Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session. Needs the hook ingest route and the projector (`add-hook-forwarder` task 4.3).
 - The exact OpenSpec 2.2 skill names to use as matchers.
 - Accuracy of parent/child correlation under parallel fan-out.
@@ -318,7 +336,7 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 **Claude Code**
 - Hooks reference: https://code.claude.com/docs/en/hooks
 - Monitoring and OpenTelemetry: https://code.claude.com/docs/en/monitoring-usage
-- Plugins: https://code.claude.com/docs/en/plugins-reference · https://code.claude.com/docs/en/plugins/install · https://code.claude.com/docs/en/plugins/marketplace-reference
+- Plugins: https://code.claude.com/docs/en/plugins-reference · https://code.claude.com/docs/en/plugins/install · https://code.claude.com/docs/en/plugins/marketplace-reference · https://code.claude.com/docs/en/discover-plugins
 - Issues: [#100198](https://github.com/anthropics/claude-code/issues/100198) · [#22625](https://github.com/anthropics/claude-code/issues/22625)
 
 **Competitors**

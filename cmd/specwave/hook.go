@@ -40,7 +40,7 @@ const (
 
 // hookDebugEnv turns on stderr diagnostics when set to "1". Without it the
 // forwarder writes nothing to stderr: harnesses surface hook stderr to users.
-var hookDebugEnv = strings.ToUpper(brand.Name) + "_DEBUG"
+var hookDebugEnv = config.EnvDebug
 
 // hookConfig is what one forwarder run needs besides env.
 type hookConfig struct {

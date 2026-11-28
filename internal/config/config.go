@@ -13,6 +13,7 @@ package config
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/santekno/specwave/internal/brand"
@@ -131,6 +132,35 @@ func EnvName(key string) string {
 }
 
 var envPrefix = strings.ToUpper(brand.Name) + "_"
+
+// Environment variables that share the SPECWAVE_ prefix but are not
+// configuration keys. They belong to the hook forwarder and the plugin
+// launchers (bin/specwave, bin/specwave.ps1), so Load ignores them without a
+// warning (docs/CONFIG.md, "Reserved variables").
+var (
+	// EnvDebug set to "1" turns on stderr diagnostics in `specwave hook` and
+	// in the launchers' hook mode.
+	EnvDebug = envPrefix + "DEBUG"
+	// EnvReleaseBaseURL replaces the launchers' download base URL; the
+	// pinned checksums still apply.
+	EnvReleaseBaseURL = envPrefix + "RELEASE_BASE_URL"
+	// EnvLauncherProbe is set by a launcher while it asks a candidate binary
+	// for its version.
+	EnvLauncherProbe = envPrefix + "LAUNCHER_PROBE"
+)
+
+var reservedEnv = map[string]bool{EnvDebug: true, EnvReleaseBaseURL: true, EnvLauncherProbe: true}
+
+// ReservedEnv returns the reserved, non-configuration SPECWAVE_* variable
+// names, sorted.
+func ReservedEnv() []string {
+	out := make([]string, 0, len(reservedEnv))
+	for k := range reservedEnv {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
 
 // Source names the kind of place a value came from.
 type Source string

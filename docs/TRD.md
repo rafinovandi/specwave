@@ -129,6 +129,11 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 # Inside Claude Code
 /plugin marketplace add santekno/specwave
 /plugin install specwave@specwave
+# the next session's SessionStart hook fetches the verified binary once and starts the server
+
+# Remove it again
+/plugin uninstall specwave@specwave
+/plugin marketplace remove specwave
 
 # Or without the plugin manager
 npx @santekno/specwave            # starts the server on 127.0.0.1:4777 and opens the browser
@@ -179,12 +184,12 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-01 | Installable as a Claude Code plugin from a GitHub marketplace repo. | P0 | Two commands on a clean machine produce a working `/specwave` skill. |
+| FR-01 | Installable as a Claude Code plugin from a GitHub marketplace repo. The repository is its own marketplace (`.claude-plugin/marketplace.json`, install id `specwave@specwave`); the plugin is `.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/specwave/`, and the `bin/` launchers, which find or download a checksum-verified binary (ARCHITECTURE §10, ADR-029). | P0 | Two commands on a clean machine produce a working `/specwave` skill. Status 2026-11-28 (`add-claude-code-plugin`): both commands, with a local path as the marketplace source, install the plugin in a clean Claude Code 2.1.332 profile with Skills (1) and Hooks (14), and `uninstall` and `marketplace remove` undo it; the skill is a placeholder until `add-specwave-skill`, and a clean machine gets a binary only after the first release pins its checksums (`add-release-pipeline`). |
 | FR-02 | Installable through `npx @santekno/specwave`, which downloads the platform binary and verifies its SHA-256 before executing. | P0 | Tampered binary is rejected with a clear error. |
 | FR-03 | Prebuilt binaries for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64. | P0 | Release contains all five plus `checksums.txt`. |
 | FR-04 | The server starts on demand and is idempotent: a second start attaches to the running instance. | P0 | Two `specwave serve` calls leave one process. |
 | FR-05 | `specwave doctor` reports harness version, OpenSpec version, port, hook wiring, and the reason for any failed check. | P1 | Each failed check prints one remediation command. |
-| FR-06 | If the server is not running, hooks fail open and the agent session is unaffected. | P0 | Kill the server mid-session; the agent continues without error output. |
+| FR-06 | If the server is not running, hooks fail open and the agent session is unaffected. The plugin launchers exit 0 whenever they cannot provide a verified binary, and for `specwave hook` they print nothing unless `SPECWAVE_DEBUG=1` (ARCHITECTURE §10). | P0 | Kill the server mid-session; the agent continues without error output. Passed 2026-11-28 on Claude Code 2.1.332 (`add-claude-code-plugin` stage 4): after `kill -9` of the server between two tool calls, both calls ran, the session exited 0, and stderr had no line; with no binary at all, the same. |
 
 ### 5.2 Event ingest
 
@@ -268,7 +273,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
 | FR-74 | In the "All changes" view, group changes into lanes by phase: no tasks, in progress, complete, archived. Counts and task progress come from `openspec list --json`. | P1 | Matches the CLI output. |
-| FR-75 | Show the worktree path (shortened) and branch on each agent card when the harness reports them (`WorktreeCreate`, or the agent's `cwd`). | P1 | Six parallel agents in six worktrees each show their own. |
+| FR-75 | Show the worktree path (shortened) and branch on each agent card when the harness reports them, through the agent's `cwd`. The plugin does not register `WorktreeCreate`: a hook on it replaces Claude Code's worktree creation and must return the path (ARCHITECTURE §10, ADR-030). | P1 | Six parallel agents in six worktrees each show their own. |
 | FR-76 | Selecting a change on the board opens its crew view. | P1 | — |
 
 ### 5.10 Export, replay, demo
@@ -314,7 +319,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | NFR-07 | Compatibility | Additive schema evolution; `CrewEvent.v` bumps only for breaking changes; logs from older and newer v0 writers remain replayable, keeping unknown kinds and unknown top-level and payload fields. A reader reports an event with an unsupported `v` (for v0, any value but `0`) as unsupported instead of misinterpreting it (ARCHITECTURE §5). |
 | NFR-08 | Portability | macOS 13+, Linux (glibc and musl), Windows 10+. |
 | NFR-09 | Accessibility | WCAG 2.2 AA; reduced-motion support; visible focus. |
-| NFR-10 | Privacy | No telemetry. No network egress except the optional update check, which is off by default. |
+| NFR-10 | Privacy | No telemetry. No network egress except the optional update check, which is off by default, and the launchers' download of the pinned release binary when no verified copy is cached or on `PATH` (plugin `bin/` launchers, FR-01; npm launcher, FR-02). |
 | NFR-11 | Maintainability | Unit coverage ≥ 80% for normalizers and projectors; fixtures for every supported hook event. |
 | NFR-12 | Supply chain | Reproducible builds via GoReleaser; signed checksums; SBOM; provenance attestation. |
 
@@ -332,7 +337,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | `specwave export [--session <id\|latest>] [-o file] [--include-content]` | Write an HTML export. |
 | `specwave replay <events.jsonl> [--speed n]` | Serve a recorded session. |
 | `specwave demo` | Serve the bundled demo session. |
-| `specwave hook [--harness claude-code]` | Command-hook forwarder. Reads one hook payload (≤ 1 MiB) on stdin, reads the port from `.specwave/run/server.json` in the working directory, and POSTs the payload unchanged to `http://127.0.0.1:<port>/v1/hooks/<harness>`. Connects to `127.0.0.1` only: no proxy, no redirects, any host in the file ignored. Refuses a `server.json` or runtime directory that is a symlink, not a regular file or directory, foreign-owned, hard-linked, or group/other-accessible, and reads it without blocking (SEC-05). Prints the reply only when it is empty or exactly one JSON object that is a contract response for the payload's event (never `continue`, `updatedInput`, or `updatedPermissions`); otherwise prints nothing. Budget: 2 s, or `approval.hold_seconds` + 5 s for `PermissionRequest` (hold clamped to 1–140, so at most 145 s). Always exits 0; writes to stderr only with `SPECWAVE_DEBUG=1` (or for `-h`). Wired for `SessionStart` and `SessionEnd` by the plugin, and for every event by `hooks/hooks.command.json` when the port is not 4777 (ARCHITECTURE §10). |
+| `specwave hook [--harness claude-code]` | Command-hook forwarder. Reads one hook payload (≤ 1 MiB) on stdin, reads the port from `.specwave/run/server.json` in the working directory, and POSTs the payload unchanged to `http://127.0.0.1:<port>/v1/hooks/<harness>`. Connects to `127.0.0.1` only: no proxy, no redirects, any host in the file ignored. Refuses a `server.json` or runtime directory that is a symlink, not a regular file or directory, foreign-owned, hard-linked, or group/other-accessible, and reads it without blocking (SEC-05). Prints the reply only when it is empty or exactly one JSON object that is a contract response for the payload's event (never `continue`, `updatedInput`, or `updatedPermissions`); otherwise prints nothing. Budget: 2 s, or `approval.hold_seconds` + 5 s for `PermissionRequest` (hold clamped to 1–140, so at most 145 s). Always exits 0; writes to stderr only with `SPECWAVE_DEBUG=1` (or for `-h`). Wired for `SessionStart` and `SessionEnd` by the plugin's `hooks/hooks.json`, through the `bin/specwave` launcher and from `$CLAUDE_PROJECT_DIR` when it is set, and for every event by `hooks/hooks.command.json` when the port is not 4777 (ARCHITECTURE §10). |
 | `specwave doctor` | Diagnose the installation. |
 | `specwave version` | Print version, commit, and build date. |
 
@@ -380,7 +385,7 @@ Precedence, per key: flags > environment (`SPECWAVE_*`) > `./.specwave/config.ya
 | `export.redact` | `true` | `SPECWAVE_EXPORT_REDACT` | Redact exports unless overridden per export. |
 | `ui.language` | `auto` | `SPECWAVE_UI_LANGUAGE` | `en`, `id`, or `auto`. |
 
-Environment names are `SPECWAVE_` plus the key upper-cased with `.` replaced by `_`; an empty value counts as unset. Files are YAML 1.2 read strictly (`yes` is a string, not a boolean), at most 1 MiB, with keys nested (`approval:` / `hold_seconds:`) or dotted (`approval.hold_seconds:`). Unknown keys, in a file or as a `SPECWAVE_*` name, are logged as a warning that suggests the closest known key or variable name within 2 edits, when there is one, and never stop the server. A value of the wrong type or out of range stops `serve` with a message naming the key, the value, its source (file and line, variable, or flag), and the allowed values: exit `2` when a flag holds it, `1` for a file or the environment (§7.1). The configuration is read once at start; there is no reload.
+Environment names are `SPECWAVE_` plus the key upper-cased with `.` replaced by `_`; an empty value counts as unset. Files are YAML 1.2 read strictly (`yes` is a string, not a boolean), at most 1 MiB, with keys nested (`approval:` / `hold_seconds:`) or dotted (`approval.hold_seconds:`). Unknown keys, in a file or as a `SPECWAVE_*` name, are logged as a warning that suggests the closest known key or variable name within 2 edits, when there is one, and never stop the server. Three `SPECWAVE_*` names are reserved for the forwarder and the plugin launchers, are not keys, and are ignored without a warning: `SPECWAVE_DEBUG`, `SPECWAVE_RELEASE_BASE_URL`, `SPECWAVE_LAUNCHER_PROBE` (CONFIG.md, ARCHITECTURE §10). A value of the wrong type or out of range stops `serve` with a message naming the key, the value, its source (file and line, variable, or flag), and the allowed values: exit `2` when a flag holds it, `1` for a file or the environment (§7.1). The configuration is read once at start; there is no reload.
 
 ---
 
@@ -399,7 +404,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 
 | Component | Minimum | Tested | Notes |
 |---|---|---|---|
-| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. 2.1.332 runs only command (and `mcp_tool`) hooks on `SessionStart`, so `SessionStart` and `SessionEnd` use command hooks (FR-10). |
+| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. 2.1.332 runs only command (and `mcp_tool`) hooks on `SessionStart`, so `SessionStart` and `SessionEnd` use command hooks (FR-10). On Windows those command hooks need Git Bash; without it they fail (silently for `SessionStart`) and no server starts (ARCHITECTURE §10). |
 | OpenSpec CLI | 1.11.0 | 1.17.x, 2.2.x | Optional. Read through `--json` output only. |
 | Browsers | last 2 versions of Chrome, Edge, Firefox, Safari | | SSE and CSS `color-mix()` required. |
 | Go (build) | 1.23 | | Not needed by users. |

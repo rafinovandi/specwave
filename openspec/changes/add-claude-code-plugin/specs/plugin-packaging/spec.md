@@ -21,29 +21,43 @@ All hooks SHALL be declared in the plugin's own `hooks/hooks.json`, not on the m
 - **THEN** it declares no hooks and `hooks/hooks.json` declares all of them
 
 ### Requirement: Event coverage
-The plugin SHALL register an HTTP hook to `http://127.0.0.1:4777/v1/hooks/claude-code` for every event listed in FR-10, with a 2 s timeout for observational events and a 150 s timeout for `PermissionRequest` (FR-10, FR-12, R1).
+The plugin SHALL register exactly one hook for every event listed in FR-10. `SessionStart` and `SessionEnd` SHALL be command hooks through the `specwave hook` forwarder (ADR-028). Every other FR-10 event SHALL be an HTTP hook to `http://127.0.0.1:4777/v1/hooks/claude-code`, with a 2 s timeout for observational events and 150 s for `PermissionRequest` (FR-10, FR-12, R1). No HTTP hook SHALL be registered on `SessionStart`, `Setup`, or `SessionEnd`.
 
 #### Scenario: Hook table
 - **WHEN** `hooks/hooks.json` is parsed
-- **THEN** each FR-10 event has exactly one HTTP hook to the specwave URL, `PermissionRequest` has timeout 150, and all others have timeout 2
+- **THEN** each FR-10 event has exactly one handler
+- **AND** `SessionStart` is one `async` command hook with no timeout
+- **AND** `SessionEnd` is one command hook with timeout 3
+- **AND** every other event has one HTTP hook to the specwave URL, with timeout 150 for `PermissionRequest` and timeout 2 for the rest
 
-### Requirement: Server started on session start
-On `SessionStart` the plugin SHALL start or attach to the server through `bin/specwave serve --detach --quiet` before the HTTP hook for that event runs (FR-04, G1).
+### Requirement: Server started and session forwarded on session start
+On `SessionStart` the plugin SHALL run one background command that first runs `bin/specwave serve --detach --quiet` with stdin closed, then runs `bin/specwave hook` with the hook payload on stdin. That way the server is up before the event is forwarded, even though handlers of one event run in parallel (FR-04, G1, ADR-028). The `SessionStart` and `SessionEnd` commands SHALL run from `$CLAUDE_PROJECT_DIR` when it is set, so the forwarder finds the project's `.specwave/run/server.json`.
 
 #### Scenario: First session
-- **WHEN** a Claude Code session starts with no server running
-- **THEN** a server is listening on 4777 within the SessionStart hook and the session proceeds normally
+- **WHEN** a Claude Code session starts with no server running and a verified binary available
+- **THEN** a server is listening on 4777 after the `SessionStart` command and the forwarder posts the `SessionStart` payload to it
+- **AND** the session proceeds without waiting for the command
+
+#### Scenario: Session started below the project root
+- **WHEN** the session's working directory is a subdirectory and `CLAUDE_PROJECT_DIR` names the project root
+- **THEN** `serve` and `hook` both run from the project root
 
 ### Requirement: Fail-open launcher
-The launcher SHALL exit 0 with a single line on stderr whenever it cannot provide a working binary, so a missing or broken binary never blocks a session (FR-06, NFR-05).
+The launcher SHALL exit 0 with a single line on stderr whenever it cannot provide a working binary, so a missing or broken binary never blocks a session (FR-06, NFR-05). For the `hook` subcommand it SHALL NOT download anything and SHALL print nothing unless `SPECWAVE_DEBUG=1`. It SHALL pass stdin to the binary unread.
 
 #### Scenario: Offline with no cached binary
 - **WHEN** no binary is cached, none is on `PATH`, and the network is unavailable
 - **THEN** the launcher exits 0, prints one stderr line, and the Claude Code session continues
 
+#### Scenario: Forwarder without a binary
+- **WHEN** `SessionEnd` runs `bin/specwave hook` and no verified binary is cached or on `PATH`
+- **THEN** the launcher exits 0 at once with nothing on stdout or stderr and makes no network request
+- **AND** it ends well inside the 3 s `SessionEnd` timeout
+
 #### Scenario: Server down mid-session
 - **WHEN** the server is killed during a session
 - **THEN** subsequent HTTP hooks fail and the agent continues without user-visible errors
+- **AND** the `SessionEnd` forwarder exits 0 without output
 
 ### Requirement: Verified download
 When the launcher downloads a binary it SHALL verify its SHA-256 against the checksum pinned for the plugin version and MUST refuse to execute a binary that does not match (ARCHITECTURE §10, §11, NFR-12).
@@ -53,5 +67,5 @@ When the launcher downloads a binary it SHALL verify its SHA-256 against the che
 - **THEN** the launcher deletes it, does not execute it, prints one stderr line naming the mismatch, and exits 0
 
 #### Scenario: Cached binary reused
-- **WHEN** a binary of the plugin's version exists in `~/.cache/specwave/<version>/`
+- **WHEN** a binary of the plugin's version exists in `~/.cache/specwave/<version>/` and matches its pinned checksum
 - **THEN** the launcher executes it without network access

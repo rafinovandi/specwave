@@ -1,0 +1,14 @@
+# Pinned SHA-256 checksums of the specwave release binaries.
+#
+# bin/specwave and bin/specwave.ps1 refuse to run a downloaded or cached
+# binary whose SHA-256 differs from its line here. The release job writes this
+# file with scripts/pin-checksums.sh from the release's own checksums.txt
+# (change add-release-pipeline); never edit it by hand.
+#
+# Format: one "<64 lowercase hex>  <asset>" line per release binary, the same
+# line format as GoReleaser's checksums.txt. Lines starting with # are ignored.
+# Asset names: specwave_<version>_<os>_<arch>, with .exe for windows, for
+# darwin/arm64, darwin/amd64, linux/amd64, linux/arm64 and windows/amd64 (FR-03).
+#
+# No release has been published yet, so no binary is pinned and the launchers
+# exit 0 with "no pinned checksum" until the first release fills this file.

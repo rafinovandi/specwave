@@ -1,0 +1,25 @@
+{
+  "description": "Specwave: start the local dashboard server and send hook events to it. SessionStart and SessionEnd go through the specwave hook forwarder, every other event is an HTTP hook. Every hook fails open.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" serve --detach --quiet </dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "async": true }
+        ]
+      }
+    ],
+    "SessionEnd": [ { "hooks": [ { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "UserPromptSubmit": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "UserPromptExpansion": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PreToolUse": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PostToolUse": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PostToolUseFailure": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "SubagentStart": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "SubagentStop": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "TaskCreated": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "TaskCompleted": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PermissionRequest": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 150 } ] } ],
+    "Stop": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "Notification": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ]
+  }
+}

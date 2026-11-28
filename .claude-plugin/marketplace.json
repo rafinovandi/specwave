@@ -1,0 +1,12 @@
+{
+  "name": "specwave",
+  "description": "Specwave for OpenSpec: a local, real-time dashboard for OpenSpec changes and the sub-agents working on them. Not affiliated with OpenSpec.",
+  "owner": { "name": "Santekno", "url": "https://github.com/santekno" },
+  "plugins": [
+    {
+      "name": "specwave",
+      "source": "./",
+      "description": "Live dashboard for OpenSpec changes and the sub-agents working on them."
+    }
+  ]
+}

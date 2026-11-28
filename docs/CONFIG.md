@@ -35,6 +35,18 @@ So a project file beats your user file, an environment variable beats both files
 
 Environment variable names are `SPECWAVE_` followed by the key in upper case with `.` replaced by `_`.
 
+### Reserved variables
+
+These `SPECWAVE_*` variables are not configuration keys. They belong to the `specwave hook` forwarder and to the plugin launchers (`bin/specwave`, `bin/specwave.ps1`). The loader ignores them without a warning, so setting one never changes how other values load. In particular, `SPECWAVE_DEBUG=1` does not make the forwarder drop a configured `approval.hold_seconds`.
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `SPECWAVE_DEBUG` | `specwave hook`, launcher hook mode | `1` prints diagnostics on stderr; without it both stay silent, because Claude Code shows hook stderr to the user. |
+| `SPECWAVE_RELEASE_BASE_URL` | launchers | Replaces `https://github.com/santekno/specwave/releases/download` as the download base, for tests and mirrors. The pinned checksums in `bin/checksums.txt` still apply. |
+| `SPECWAVE_LAUNCHER_PROBE` | launchers | Set by a launcher while it asks a candidate binary for its version; a launcher started with it set exits at once, so two launcher copies cannot recurse. Not meant to be set by hand. |
+
+Only these exact names are reserved; a near miss such as `SPECWAVE_DEBUGG` is an unknown variable and warns.
+
 ## File format
 
 Both files are YAML, at most 1 MiB. Keys can be nested or dotted, and the two styles can be mixed, but a key may be set only once per file:
@@ -74,7 +86,7 @@ Environment and flag values are plain text: integers in decimal, booleans as `tr
 
 ## Mistakes
 
-**Unknown key.** A key or `SPECWAVE_*` variable that Specwave does not know is ignored with a warning, and the server starts with the other values. The warning goes to the server log (stderr in the foreground, even with `--quiet`; `.specwave/run/server.log` with `--detach`) as a `level=WARN` line whose message suggests the closest known name within 2 edits, when there is one:
+**Unknown key.** A key or `SPECWAVE_*` variable that Specwave does not know, other than the [reserved variables](#reserved-variables), is ignored with a warning, and the server starts with the other values. The warning goes to the server log (stderr in the foreground, even with `--quiet`; `.specwave/run/server.log` with `--detach`) as a `level=WARN` line whose message suggests the closest known name within 2 edits, when there is one:
 
 ```text
 unknown key "aproval.hold_seconds" in project file /path/to/project/.specwave/config.yaml, line 1 is ignored; did you mean "approval.hold_seconds"?

@@ -2,18 +2,21 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Current state: M0 and early M1 (skeleton, shell, schema, guard, config, forwarder)
+## Current state: M0 and early M1 (skeleton, shell, schema, guard, config, forwarder, plugin files)
 
-Merged so far (wave 0, part of waves 1 and 6; see `openspec/ROADMAP.md`): the Go skeleton (`bootstrap-go-skeleton`), the M0 hook-response spike (`spike-hook-response-scope`), repository hygiene docs (`add-project-hygiene-docs`), the `CrewEvent` schema (`add-crewevent-schema`), the dashboard shell (`add-web-ui-shell`), the token and `Host`/`Origin` guard with `serve --open` (`add-api-auth-guard`), configuration loading (`add-config-loading`), and the `specwave hook` forwarder (`add-hook-forwarder`, its end-to-end check still open). The binary has `serve`, `stop`, `hook`, and `version`; the server answers `GET /healthz` and serves the dashboard shell at `GET /` (six labelled empty regions, no live data). There is no hook ingest route yet (`add-hook-ingest`), so hook payloads get a non-2xx answer; no plugin manifest, `hooks/hooks.json`, or `bin/` launcher yet (`add-claude-code-plugin`); and no npm package. Packages not yet built are `doc.go` stubs.
+Merged so far (wave 0, part of waves 1 and 6; see `openspec/ROADMAP.md`): the Go skeleton (`bootstrap-go-skeleton`), the M0 hook-response spike (`spike-hook-response-scope`), repository hygiene docs (`add-project-hygiene-docs`), the `CrewEvent` schema (`add-crewevent-schema`), the dashboard shell (`add-web-ui-shell`), the token and `Host`/`Origin` guard with `serve --open` (`add-api-auth-guard`), configuration loading (`add-config-loading`), and the `specwave hook` forwarder (`add-hook-forwarder`, its end-to-end check still open). `add-claude-code-plugin` adds the plugin manifests, `hooks/hooks.json`, the `bin/` launchers, and a placeholder skill. The binary has `serve`, `stop`, `hook`, and `version`; the server answers `GET /healthz` and serves the dashboard shell at `GET /` (six labelled empty regions, no live data). There is no hook ingest route yet (`add-hook-ingest`), so hook payloads get a non-2xx answer; no release yet, so `bin/checksums.txt` pins nothing and the launcher only runs a `specwave` of the plugin's version found on `PATH` (`add-release-pipeline`); and no npm package. Packages not yet built are `doc.go` stubs.
 
 What exists today:
 
 - `go.mod`, `cmd/specwave/`, `internal/` — the server. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test; `internal/event` is the `CrewEvent` schema (kinds, ULID ids, `Validate`, `Decode`); `internal/config` resolves the TRD §7.3 settings; `internal/api` holds the request guard (Host → Origin → token, ARCHITECTURE.md §8) and the routes; `internal/forward` is the harness-neutral `specwave hook` forwarder, with the Claude Code response contract in `internal/adapter/claudecode`. `internal/web` serves the embedded UI with the CSP, `nosniff`, and `Referrer-Policy` headers. The only third-party Go module is `go.yaml.in/yaml/v3` (MIT and Apache-2.0).
-- `hooks/hooks.command.json` — every hook event through `specwave hook`, for ports other than 4777 (ARCHITECTURE.md §10).
+- `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` — the Claude Code plugin and its one-entry marketplace (install id `specwave@specwave`; ARCHITECTURE.md §10).
+- `hooks/hooks.json` — the default wiring: `SessionStart` (async `serve --detach --quiet`, then `hook`) and `SessionEnd` (`hook`, timeout 3) as command hooks run from `$CLAUDE_PROJECT_DIR`, the other 12 FR-10 events as HTTP hooks to `127.0.0.1:4777` (2 s, `PermissionRequest` 150 s). `hooks/hooks.command.json` sends every event through `specwave hook`, for ports other than 4777. `hooks/README.md` records the hooks-reference date and the facts both files rely on.
+- `bin/specwave` (POSIX sh), `bin/specwave.ps1`, `bin/checksums.txt` — the plugin launchers: a `specwave` of the plugin version on `PATH`, else the verified cache, else a download checked against the pinned SHA-256; every failure exits 0 (ARCHITECTURE.md §10, ADR-029). `scripts/pin-checksums.sh` writes `checksums.txt` from a release. `skills/specwave/SKILL.md` is a placeholder until `add-specwave-skill`.
+- `internal/adapter/claudecode/plugin/` — Go tests for the plugin files: `hooks.json` contract, manifests, name copies (`TestLauncherConstants`), and the launcher fake-release suite.
 - `testdata/events/` (one sample per event kind, compatibility lines) and `testdata/hooks/claude-code/2.1.332/` (recorded hook payloads from the M0 spike).
 - `web/` — the dashboard UI (ARCHITECTURE.md §12). `web/tokens/tokens.json` is the design-token source; `web/src/tokens.css` is generated from it. `web/e2e/` holds Playwright + axe checks.
 - `scripts/licensecheck/` — the Go-module licence check run by `make lint`; reviewed exceptions in `allowlist.txt`.
-- `Makefile`, `.github/workflows/ci.yml` — build, lint, test, and smoke check (see Commands).
+- `Makefile`, `.github/workflows/ci.yml` — build, lint, test, smoke check, and `shellcheck` of the POSIX launcher and pin script; separate Windows (PowerShell 5.1 and 7) and macOS jobs run the plugin tests (see Commands).
 - `docs/TRD.md` — requirements (`FR-…`, `NFR-…`, `SEC-…` ids), scope, milestones M0–M6, risks R1–R9.
 - `docs/ARCHITECTURE.md` — system design, `CrewEvent` schema, algorithms, HTTP API, security model, ADRs. Refers to TRD ids.
 - `docs/CONFIG.md` — user reference for the TRD §7.3 configuration keys, `SPECWAVE_*` variables, file locations, and precedence (`internal/config`).
@@ -61,7 +64,9 @@ SPECWAVE_DEBUG=1 ./dist/specwave hook < testdata/hooks/claude-code/2.1.332/stop.
 ./dist/specwave stop
 ```
 
-The Makefile's `NAME ?= specwave` and `NAME` in `web/src/brand.ts` must match `internal/brand.Name`; rename all three together.
+The Makefile's `NAME ?= specwave`, `NAME` in `web/src/brand.ts`, and the plugin copies (`name=` in `bin/specwave` and `scripts/pin-checksums.sh`, `$Name` in `bin/specwave.ps1`, the launcher and `skills/specwave/` names, `name` in both manifests, the launcher path in `hooks/hooks.json`) must match `internal/brand.Name`; Go tests (`TestLauncherConstants` and the plugin manifest and hooks tests) check them. Rename them all together.
+
+Run the plugin tests with `go test ./internal/adapter/claudecode/plugin/`; they need `sh` (and run `dash`, `powershell`, or `pwsh` when present). CI also runs `shellcheck bin/specwave scripts/pin-checksums.sh`; run it locally when it is installed.
 
 Planned, not yet available: releases via GoReleaser on tag (`add-release-pipeline`); the plugin, binary, and npm package share one SemVer version.
 
@@ -69,7 +74,7 @@ Planned, not yet available: releases via GoReleaser on tag (`add-release-pipelin
 
 Specwave is a local, real-time dashboard for OpenSpec changes and the sub-agents working on them. It ships as a Claude Code plugin plus one static Go binary with an embedded Preact UI, serving on `127.0.0.1:4777`.
 
-Data flow: Claude Code hooks (HTTP POST to `/v1/hooks/claude-code`; `SessionStart` and `SessionEnd`, and every event on a port other than 4777, as command hooks that run the `specwave hook` forwarder, which POSTs the payload to `127.0.0.1`; ADR-028) → harness adapter → enrichers → JSONL store → projector → SSE hub → browser. The browser sends approvals, notes, and pauses back by POST; the server returns them to the agent inside hook responses.
+Data flow: Claude Code hooks (HTTP POST to `/v1/hooks/claude-code`; `SessionStart` and `SessionEnd`, and every event on a port other than 4777, as command hooks that run the `specwave hook` forwarder through the `bin/specwave` launcher, which POSTs the payload to `127.0.0.1`; ADR-028) → harness adapter → enrichers → JSONL store → projector → SSE hub → browser. The browser sends approvals, notes, and pauses back by POST; the server returns them to the agent inside hook responses.
 
 The repository layout, built and planned, is in ARCHITECTURE.md §4. Follow it when adding source files.
 
@@ -77,7 +82,7 @@ The repository layout, built and planned, is in ARCHITECTURE.md §4. Follow it w
 
 These are settled decisions (ARCHITECTURE.md §1 and §16). Code or doc changes that contradict them need an explicit decision from the user, not a quiet workaround.
 
-- **Fail open.** No Specwave failure may block or alter an agent session. The hook endpoint always returns 2xx with either an empty body or a JSON object; malformed input gets `{}`. A full ingest queue drops events rather than slowing the agent. The `specwave hook` forwarder always exits 0, prints only an empty body or one JSON object that is a contract response for the event (never `continue`, `updatedInput`, or `updatedPermissions`), dials `127.0.0.1` only, and writes to stderr only with `SPECWAVE_DEBUG=1`.
+- **Fail open.** No Specwave failure may block or alter an agent session. The hook endpoint always returns 2xx with either an empty body or a JSON object; malformed input gets `{}`. A full ingest queue drops events rather than slowing the agent. The `specwave hook` forwarder always exits 0, prints only an empty body or one JSON object that is a contract response for the event (never `continue`, `updatedInput`, or `updatedPermissions`), dials `127.0.0.1` only, and writes to stderr only with `SPECWAVE_DEBUG=1`. The plugin launchers print nothing on stdout, exit 0 with one stderr line whenever they cannot provide a verified binary (silent for `hook` without `SPECWAVE_DEBUG=1`, and `hook` never downloads), and never run a downloaded or cached binary that fails its pinned SHA-256.
 - **The event log is the truth.** State is a pure fold over an append-only JSONL log (`project.Apply(state, event) state`). Live view, replay, and HTML export share one code path. The TypeScript reducer must mirror the Go projector, checked by shared golden files in `testdata/sessions`.
 - **Never decides for the user.** The approval broker never emits `allow` or `deny` by itself. Timeout, shutdown, no connected viewer, and internal errors all produce an empty body so the terminal prompt appears.
 - **Attach, never own.** No PTY, no launching the agent. The only channel back to an agent is a documented hook response: `additionalContext` (note), `decision: "block"` on `SubagentStop` (note, at most once per agent), `permissionDecision: "deny"` (soft pause). Never set `updatedInput`, never return `allow` from the steering path, never emit `continue: false`.

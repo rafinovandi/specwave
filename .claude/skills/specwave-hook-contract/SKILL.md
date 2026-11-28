@@ -1,11 +1,12 @@
 ---
 name: specwave-hook-contract
-description: Claude Code hook request and response contract as Specwave uses it - which hook events are ingested, the payload fields the adapter reads, and the only response shapes Specwave may return (empty, {}, additionalContext, decision block, permissionDecision deny, PermissionRequest decision object). Load when touching internal/adapter, the hook endpoint, the specwave hook forwarder (internal/forward), approvals, steering, hooks.json or hooks.command.json, or fixtures.
+description: Claude Code hook request and response contract as Specwave uses it - which hook events are ingested, the payload fields the adapter reads, the only response shapes Specwave may return (empty, {}, additionalContext, decision block, permissionDecision deny, PermissionRequest decision object), and how the plugin wires them. Load when touching internal/adapter, the hook endpoint, the specwave hook forwarder (internal/forward), approvals, steering, hooks.json or hooks.command.json, the bin/ launchers, or fixtures.
 ---
 
 # Hook contract
 
-Sources: `docs/RESEARCH.md` §5.1, §5.6, §5.8; `docs/ARCHITECTURE.md` §7.4, §7.5, §8, §10; `docs/TRD.md` §7.1.
+Sources: `docs/RESEARCH.md` §5.1, §5.6, §5.7, §5.8; `docs/ARCHITECTURE.md` §7.4, §7.5, §8, §10; `docs/TRD.md` §7.1;
+`hooks/README.md`.
 Re-check the live hooks reference (https://code.claude.com/docs/en/hooks) before relying on a
 field that is not in a recorded fixture. Record every new payload as a fixture under
 `testdata/hooks/claude-code/<version>/`.
@@ -14,9 +15,14 @@ field that is not in a recorded fixture. Record every new payload as a fixture u
 
 `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`,
 `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `TaskCreated`,
-`TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. Also `WorktreeCreate`/`WorktreeRemove`
-for FR-75. Anything else → `note` event with the raw payload (FR-13). `SessionStart` and `SessionEnd`
-arrive through the `specwave hook` forwarder, all others as HTTP hooks (see Wiring below).
+`TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. Anything else → `note` event with the
+raw payload (FR-13). `SessionStart` and `SessionEnd` arrive through the `specwave hook` forwarder, all
+others as HTTP hooks (see Wiring below).
+
+**Never register `WorktreeCreate` (ADR-030).** A `WorktreeCreate` hook replaces Claude Code's own
+worktree creation: an HTTP hook must return `hookSpecificOutput.worktreePath`, and a failed hook or
+a missing path makes creation fail. `WorktreeRemove` fires only for worktrees such a hook created, so
+it is not registered either. Worktree labels (FR-75) come from the agent's `cwd`.
 
 Common input fields: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `agent_id`,
 `agent_type`, `hook_event_name`. Tool events inside a sub-agent carry that sub-agent's `agent_id`.
@@ -45,21 +51,40 @@ dashboard decision. One note per response, oldest first. The forwarder also drop
 ## Wiring and timeouts
 
 Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry (ARCH §10).
+`hooks/README.md` records the hooks-reference date and the facts relied on; the Go tests in
+`internal/adapter/claudecode/plugin` check `hooks.json` against FR-10 and that record.
 
 - **`SessionStart` and `SessionEnd` are command hooks (ADR-028).** Claude Code 2.1.332 skips HTTP
   `SessionStart` hooks (only `command`/`mcp_tool`; `Setup` only `command`) and shows the user
   `SessionEnd hook [...] failed: connect ECONNREFUSED` for a failed HTTP `SessionEnd` (RESEARCH §5.1).
-  `SessionStart`: one `async` command
-  `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" serve --detach --quiet </dev/null; "${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true`
-  (handlers of one event run in parallel, so both steps share one command; async hooks ignore
-  `timeout`). `SessionEnd`: `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true`, `timeout: 3`.
+  No HTTP hook on `SessionStart`, `Setup`, or `SessionEnd`. Both commands start with
+  `[ -z "$CLAUDE_PROJECT_DIR" ] || cd "$CLAUDE_PROJECT_DIR" 2>/dev/null;` so `serve` and `hook` use the
+  project's `server.json` after the session changed directory. `$CLAUDE_PROJECT_DIR` is read by the
+  shell from the environment. Claude Code 2.1.332 substitutes both `${CLAUDE_PLUGIN_ROOT}` and
+  `$CLAUDE_PLUGIN_ROOT` into the command text (RESEARCH §5.1), so the quote guarantee covers the
+  project dir only; the plugin root is Claude Code's cache path (risk: a home path with a `"`). Never
+  write `${...}`; the tests reject `${`.
+  `SessionStart`: one `async` command, that prefix, then
+  `"$CLAUDE_PLUGIN_ROOT/bin/specwave" serve --detach --quiet </dev/null; "$CLAUDE_PLUGIN_ROOT/bin/specwave" hook || true`
+  (handlers of one event run in parallel, so both steps share one command; `</dev/null` leaves the
+  payload for `hook`; async hooks ignore `timeout`). `SessionEnd`: the prefix, then
+  `"$CLAUDE_PLUGIN_ROOT/bin/specwave" hook || true`, `timeout: 3` (`SessionEnd` hooks share a 1.5 s
+  budget raised to the highest per-hook timeout). Every command ends in `|| true`: the launcher passes
+  the binary's exit code through.
+- **Launcher (`bin/specwave`, `bin/specwave.ps1`; ARCH §10, ADR-029).** Prints nothing on stdout
+  (plain `SessionStart` stdout becomes Claude context). For `hook` it never downloads, discards all
+  stderr unless `SPECWAVE_DEBUG=1`, and exits 0 even if the binary cannot start; it never reads stdin.
+  Any failure: exit 0. Keeps only absolute `PATH` entries; a `PATH` candidate gets about 1 s for
+  `version`; the cache is used only if its dirs are real, user-owned, not group/other writable;
+  `curl -q`. On Windows the shell-form commands need Git Bash; without it they run in PowerShell and fail.
 - **Every other event is HTTP.** Observational: `timeout: 2`. `PermissionRequest`: `timeout: 150`,
   above `approval.hold_seconds`
   (default 120, at most 140; a larger value is rejected at start, never clamped). URL is fixed
   `http://127.0.0.1:4777/v1/hooks/claude-code` (no env interpolation in `url`, R1).
 - **`hooks/hooks.command.json` (any port):** the same 14 events, each one command hook
-  `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true` (`SessionStart` as in `hooks.json`); harness
-  timeouts 3 s, and 160 s for `PermissionRequest`.
+  `"$CLAUDE_PLUGIN_ROOT/bin/specwave" hook || true` (`SessionStart` runs `serve` then `hook`, as in
+  `hooks.json`); harness timeouts 3 s, and 160 s for `PermissionRequest`. Every command carries the same
+  `[ -z "$CLAUDE_PROJECT_DIR" ] || cd "$CLAUDE_PROJECT_DIR" 2>/dev/null;` prefix as `hooks.json`.
 - **`specwave hook [--harness claude-code]` (TRD §7.1):** ≤ 1 MiB stdin; port from
   `.specwave/run/server.json` in the cwd; POSTs to `127.0.0.1` only (no proxy, no redirects, host in
   the file ignored). Budget 2 s, or `approval.hold_seconds` + 5 s for `PermissionRequest` (hold
