@@ -241,7 +241,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-60 | Hold a `PermissionRequest` while at least one dashboard client is connected, up to a configurable window (default 120 s). | P0 | — |
+| FR-60 | Hold a `PermissionRequest` while at least one dashboard client is connected, up to a configurable window (default 120 s, at most 140 s; §7.3). | P0 | — |
 | FR-61 | With no connected client, respond immediately with an empty body so the terminal prompt appears. | P0 | Verified with the browser closed. |
 | FR-62 | On timeout, respond with an empty body. Specwave never auto-approves and never auto-denies. | P0 | — |
 | FR-63 | Show tool, command or arguments, requesting agent, change, and age. | P0 | — |
@@ -326,7 +326,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 
 | Command | Purpose |
 |---|---|
-| `specwave serve [--port 4777] [--host 127.0.0.1] [--unsafe-bind] [--detach] [--quiet] [--open]` | Start the server for this project, or attach to the one already running. `--port 0` picks a free port and records it in `.specwave/run/server.json`. `--host` takes an IP address (or `localhost`); a non-loopback one needs `--unsafe-bind` and prints a warning (SEC-01). `--detach` runs in the background, logs to `.specwave/run/server.log`, and returns once `/healthz` answers. `--quiet` prints nothing on success, except the `--open` link. `--open` prints `specwave dashboard: http://127.0.0.1:<port>/#token=<token>` and opens it in the default browser. It works on a fresh start, after `--detach`, and on attach. If no browser opener is available, it still prints the link, writes a one-line note to stderr, and exits 0 (FR-91, SEC-02). |
+| `specwave serve [--port 4777] [--host 127.0.0.1] [--unsafe-bind] [--detach] [--quiet] [--open]` | Start the server for this project, or attach to the one already running. `--port 0` picks a free port and records it in `.specwave/run/server.json`. `--host` takes an IP address (or `localhost`); a non-loopback one needs `--unsafe-bind` and prints a warning (SEC-01). `--detach` runs in the background, logs to `.specwave/run/server.log`, and returns once `/healthz` answers. `--quiet` prints nothing on success except warnings on stderr (config warnings, the `--unsafe-bind` warning) and the `--open` link. `--open` prints `specwave dashboard: http://127.0.0.1:<port>/#token=<token>` and opens it in the default browser. It works on a fresh start, after `--detach`, and on attach. If no browser opener is available, it still prints the link, writes a one-line note to stderr, and exits 0 (FR-91, SEC-02). Without `--open`, an interactive foreground `serve` (no `--detach`, no `--quiet`), including one that attaches, behaves as if `--open` was given while `open_browser` is `true`, the default (§7.3); `--open=false` turns that off for one run. |
 | `specwave stop` | Stop the server for this project. Prints a message and exits 0 when nothing is running. |
 | `specwave status [--json]` | Show server, session, and change state. |
 | `specwave export [--session <id\|latest>] [-o file] [--include-content]` | Write an HTML export. |
@@ -336,7 +336,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | `specwave doctor` | Diagnose the installation. |
 | `specwave version` | Print version, commit, and build date. |
 
-Exit codes: `0` success, including attaching to a running server and `stop` with nothing running; `1` runtime failure (port in use, I/O error, background server did not answer, `--open` found no token file matching the running server); `2` usage error (unknown command or flag, refused non-loopback bind).
+Exit codes: `0` success, including attaching to a running server and `stop` with nothing running; `1` runtime failure (port in use, I/O error, background server did not answer, `--open` found no token file matching the running server, an invalid value in a config file or `SPECWAVE_*` variable); `2` usage error (unknown command or flag, a flag value of the wrong type or out of range, refused non-loopback bind).
 
 `serve` prints the session token only with `--open`, inside the dashboard link, and never logs it. The token is kept in server memory and in `.specwave/run/token` (`0600`, removed on stop), which lets an attaching `serve --open` rebuild the link. `server.json` holds only its SHA-256 (`token_hash`). The browser keeps the token in memory only (SEC-02, ARCHITECTURE §8, ADR-023).
 
@@ -365,20 +365,23 @@ Full contracts are in ARCHITECTURE.md §8.
 
 ### 7.3 Configuration
 
-Precedence: flags > environment > `./.specwave/config.yaml` > `~/.config/specwave/config.yaml` > defaults.
+Precedence, per key: flags > environment (`SPECWAVE_*`) > `./.specwave/config.yaml` (project file) > user file > defaults. The user file is `$XDG_CONFIG_HOME/specwave/config.yaml` when `XDG_CONFIG_HOME` is an absolute path, otherwise `$HOME/.config/specwave/config.yaml` (`%USERPROFILE%` stands in for an unset `HOME` on Windows). The full reference, with an example file, is [CONFIG.md](CONFIG.md).
 
-| Key | Default | Meaning |
-|---|---|---|
-| `port` | `4777` | Listen port on `127.0.0.1`. |
-| `open_browser` | `true` | Open the dashboard on start. |
-| `approval.hold_seconds` | `120` | Maximum hold for a permission request. |
-| `interaction.steer` | `false` | Enable steering notes and pause. |
-| `interaction.pause_max_seconds` | `600` | A pause lifts by itself after this long. |
-| `openspec.poll_seconds` | `5` | Reconciliation interval while active. |
-| `store.dir` | `./.specwave` | Event logs and runtime files. |
-| `store.capture_content` | `true` | Store prompts and tool I/O locally. Set `false` to record metadata only. |
-| `export.redact` | `true` | Redact exports unless overridden per export. |
-| `ui.language` | `auto` | `en`, `id`, or `auto`. |
+| Key | Default | Environment | Meaning |
+|---|---|---|---|
+| `port` | `4777` | `SPECWAVE_PORT` | Listen port on `127.0.0.1`, `0`–`65535`; `0` picks a free port. Flag: `serve --port`. |
+| `open_browser` | `true` | `SPECWAVE_OPEN_BROWSER` | Open the dashboard on start. Applies only to an interactive foreground `serve` or `npx @santekno/specwave`: `serve --detach` and `serve --quiet` never open a browser unless `--open` is passed, so the plugin's `SessionStart` hook (`serve --detach --quiet`) never does (user decision 2026-11-28). While it is `true`, such a `serve` behaves as if `--open` was given, also when it attaches; `--open` always opens and `--open=false` never does (§7.1). |
+| `approval.hold_seconds` | `120` | `SPECWAVE_APPROVAL_HOLD_SECONDS` | Maximum hold for a permission request, `1`–`140`. A larger value stops `serve` with a message citing the 150 s `PermissionRequest` hook timeout; it is never clamped (user decision 2026-11-28, ARCHITECTURE §7.4). |
+| `interaction.steer` | `false` | `SPECWAVE_INTERACTION_STEER` | Enable steering notes and pause. |
+| `interaction.pause_max_seconds` | `600` | `SPECWAVE_INTERACTION_PAUSE_MAX_SECONDS` | A pause lifts by itself after this long, `1`–`86400`. |
+| `openspec.poll_seconds` | `5` | `SPECWAVE_OPENSPEC_POLL_SECONDS` | Reconciliation interval while active, `1`–`3600`. |
+| `store.dir` | `./.specwave` | `SPECWAVE_STORE_DIR` | Event logs and runtime files; a non-empty path without NUL, relative to the project directory. Parsed and validated now; runtime files stay in `./.specwave` until `add-event-store` reads it. |
+| `store.capture_content` | `true` | `SPECWAVE_STORE_CAPTURE_CONTENT` | Store prompts and tool I/O locally. Set `false` to record metadata only. |
+| `store.keep` | `false` | `SPECWAVE_STORE_KEEP` | `true` keeps every session: no 30-day retention prune at start (§8). |
+| `export.redact` | `true` | `SPECWAVE_EXPORT_REDACT` | Redact exports unless overridden per export. |
+| `ui.language` | `auto` | `SPECWAVE_UI_LANGUAGE` | `en`, `id`, or `auto`. |
+
+Environment names are `SPECWAVE_` plus the key upper-cased with `.` replaced by `_`; an empty value counts as unset. Files are YAML 1.2 read strictly (`yes` is a string, not a boolean), at most 1 MiB, with keys nested (`approval:` / `hold_seconds:`) or dotted (`approval.hold_seconds:`). Unknown keys, in a file or as a `SPECWAVE_*` name, are logged as a warning that suggests the closest known key or variable name within 2 edits, when there is one, and never stop the server. A value of the wrong type or out of range stops `serve` with a message naming the key, the value, its source (file and line, variable, or flag), and the allowed values: exit `2` when a flag holds it, `1` for a file or the environment (§7.1). The configuration is read once at start; there is no reload.
 
 ---
 
@@ -386,7 +389,7 @@ Precedence: flags > environment > `./.specwave/config.yaml` > `~/.config/specwav
 
 - **Event log:** one append-only JSONL file per session at `<store.dir>/sessions/<session_id>/events.jsonl`. This is the system of record.
 - **Projection:** in memory, rebuilt by replaying the log; collections `changes`, `agents`, `messages`, `requests`.
-- **Retention:** sessions older than 30 days are pruned on start unless `store.keep` is set. Nothing leaves the machine.
+- **Retention:** sessions older than 30 days are pruned on start unless `store.keep` is `true` (§7.3). Nothing leaves the machine.
 - **Git hygiene:** `specwave serve` adds `.specwave/` to `.git/info/exclude` when it creates the directory. It never edits `.gitignore`.
 
 The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
@@ -475,7 +478,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 ## 14. Licensing and trust
 
 - **License:** MIT, matching OpenSpec and most of the surrounding ecosystem.
-- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code may be copied in; this excludes reuse of `spec-workflow-mcp` source.
+- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code may be copied in; this excludes reuse of `spec-workflow-mcp` source. `make lint` checks every Go module compiled into the binary or its tests (`scripts/licensecheck`, reviewed exceptions pinned per version in `scripts/licensecheck/allowlist.txt`). The first third-party Go module is `go.yaml.in/yaml/v3` v3.0.6 (MIT and Apache-2.0, pure Go), approved by the user 2026-11-28.
   - **Exception (user decision, 28 Nov 2026; ARCHITECTURE ADR-021):** MPL-2.0 is allowed for test-only tools that are never distributed, today `axe-core` and `@axe-core/playwright` in the browser checks under `web/e2e`. The exception does not extend to runtime or build-time dependencies or to anything that ends up in `web/dist` or the binary.
 - **Fonts:** Inter and JetBrains Mono, both SIL OFL 1.1, self-hosted in the binary: variable-weight Latin subsets (normal style only; italic is synthesised) from fontsource 5.3.0, under `web/public/fonts` with their OFL texts. The dashboard loads no font from Google Fonts or any other origin (NFR-10, SEC-08).
 - **Attribution:** the README states that Specwave for OpenSpec is an independent project, that OpenSpec is a project of Fission AI, and that it is not related to SpecWeave.

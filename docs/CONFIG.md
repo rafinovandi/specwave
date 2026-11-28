@@ -1,0 +1,90 @@
+# Configuration
+
+Specwave reads its settings once, when `specwave serve` starts. Nothing is written back and there is no reload: change a value, then `specwave stop` and `specwave serve` again. The keys and defaults are defined in [TRD §7.3](TRD.md#73-configuration); this page is the user reference. The loader is `internal/config` ([ARCHITECTURE §4](ARCHITECTURE.md#4-repository-layout), ADR-025).
+
+## Where values come from
+
+Each key is resolved on its own, from the first source below that sets it:
+
+1. **Command-line flag.** Only flags you actually type count; a flag left at its default never overrides a file. Today two flags map to keys: `serve --port` (`port`) and `serve --open` / `--open=false` (`open_browser`).
+2. **Environment variable** `SPECWAVE_<KEY>` (see the table). An empty value counts as unset.
+3. **Project file** `./.specwave/config.yaml`, in the directory where you run `specwave serve`.
+4. **User file**:
+   - `$XDG_CONFIG_HOME/specwave/config.yaml` when `XDG_CONFIG_HOME` is set to an absolute path;
+   - otherwise `$HOME/.config/specwave/config.yaml`;
+   - on Windows, `%USERPROFILE%\.config\specwave\config.yaml` when `HOME` is not set.
+5. **Built-in default.**
+
+So a project file beats your user file, an environment variable beats both files, and a flag beats everything.
+
+## Keys
+
+| Key | Default | Environment variable | Allowed values | Meaning |
+|---|---|---|---|---|
+| `port` | `4777` | `SPECWAVE_PORT` | `0`–`65535` | Listen port on `127.0.0.1`. `0` picks a free port and records it in `.specwave/run/server.json`. Flag: `--port`. The plugin's hooks target 4777, so change it only for tests or with the `specwave hook` forwarder (TRD R1). |
+| `open_browser` | `true` | `SPECWAVE_OPEN_BROWSER` | `true`, `false` | Open the dashboard on start. Only an interactive foreground `specwave serve` or `npx @santekno/specwave` opens it; `serve --detach` and `serve --quiet`, and so the plugin's `SessionStart` hook, never do unless you pass `--open` (ADR-027). Opening means printing the `specwave dashboard: …#token=…` link and handing it to the default browser, as `--open` does, also when `serve` attaches to a running server. `--open` always opens; `--open=false` turns it off for one run. |
+| `approval.hold_seconds` | `120` | `SPECWAVE_APPROVAL_HOLD_SECONDS` | `1`–`140` | How long a permission request waits for a dashboard decision before the terminal prompt appears. Above 140 is rejected, not clamped, because the `PermissionRequest` hook times out at 150 s (ADR-024). |
+| `interaction.steer` | `false` | `SPECWAVE_INTERACTION_STEER` | `true`, `false` | Enable steering notes and soft pause (experimental). |
+| `interaction.pause_max_seconds` | `600` | `SPECWAVE_INTERACTION_PAUSE_MAX_SECONDS` | `1`–`86400` | A pause lifts by itself after this long. |
+| `openspec.poll_seconds` | `5` | `SPECWAVE_OPENSPEC_POLL_SECONDS` | `1`–`3600` | How often OpenSpec state is reconciled while a session is active. |
+| `store.dir` | `./.specwave` | `SPECWAVE_STORE_DIR` | a non-empty path without NUL | Where event logs and runtime files go; relative paths are relative to the project directory. Accepted and validated today, but runtime files stay in `./.specwave` until the event store reads it (`add-event-store`). |
+| `store.capture_content` | `true` | `SPECWAVE_STORE_CAPTURE_CONTENT` | `true`, `false` | Store prompts and tool input and output locally. `false` keeps only metadata (hashes and lengths). |
+| `store.keep` | `false` | `SPECWAVE_STORE_KEEP` | `true`, `false` | `true` keeps every recorded session; by default sessions older than 30 days are deleted at start (TRD §8). |
+| `export.redact` | `true` | `SPECWAVE_EXPORT_REDACT` | `true`, `false` | Redact HTML exports unless a single export overrides it. |
+| `ui.language` | `auto` | `SPECWAVE_UI_LANGUAGE` | `en`, `id`, `auto` | Dashboard language: English, Bahasa Indonesia, or the browser's choice. |
+
+Environment variable names are `SPECWAVE_` followed by the key in upper case with `.` replaced by `_`.
+
+## File format
+
+Both files are YAML, at most 1 MiB. Keys can be nested or dotted, and the two styles can be mixed, but a key may be set only once per file:
+
+```yaml
+# .specwave/config.yaml
+port: 4777
+open_browser: true
+approval:
+  hold_seconds: 120
+interaction:
+  steer: false
+  pause_max_seconds: 600
+openspec:
+  poll_seconds: 5
+store:
+  dir: ./.specwave
+  capture_content: true
+  keep: false
+export:
+  redact: true
+ui:
+  language: auto
+```
+
+This example sets every key to its default, so it loads without warnings and changes nothing. The same key in dotted form is `approval.hold_seconds: 120`.
+
+Values are typed as YAML 1.2, strictly:
+
+- Booleans are `true` or `false` (`True`, `TRUE`, `False`, `FALSE` also work). `yes`, `no`, `on` and `off` are strings and are rejected.
+- Numbers must be plain integers; `"120"` in quotes is a string and is rejected.
+- `ui.language` and `store.dir` take strings; quoting is optional.
+- A key with an empty (`null`) value counts as unset. An empty file, or one with only comments, is fine.
+- The top level must be a mapping. A section such as `approval:` must hold its keys, not a value. Anchors and aliases work only for plain values.
+
+Environment and flag values are plain text: integers in decimal, booleans as `true`/`false` (also `1`/`0`, `t`/`f`, and `TRUE`/`FALSE`).
+
+## Mistakes
+
+**Unknown key.** A key or `SPECWAVE_*` variable that Specwave does not know is ignored with a warning, and the server starts with the other values. The warning goes to the server log (stderr in the foreground, even with `--quiet`; `.specwave/run/server.log` with `--detach`) as a `level=WARN` line whose message suggests the closest known name within 2 edits, when there is one:
+
+```text
+unknown key "aproval.hold_seconds" in project file /path/to/project/.specwave/config.yaml, line 1 is ignored; did you mean "approval.hold_seconds"?
+```
+
+**Invalid value.** A value of the wrong type or out of range, a duplicate key, a malformed or unreadable file, or a file over 1 MiB stops `serve` before it creates any runtime file. Every problem is listed, each naming the key, the value, where it came from, and what is allowed:
+
+```text
+specwave serve: invalid configuration:
+  ui.language: "fr" (from project file /path/to/project/.specwave/config.yaml, line 3) is not allowed; allowed values: en, id, auto
+```
+
+The exit code is `2` when a command-line flag holds the bad value and `1` when it came from a file or the environment (TRD §7.1).

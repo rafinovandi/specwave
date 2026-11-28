@@ -88,6 +88,12 @@ func waitRecord(t *testing.T, dir string) serverInfo {
 	return s
 }
 
+// testEnviron is the environment of in-process runCmd and startInProcess:
+// open_browser off, like the binary tests (isolateConfigEnv), so "no --open"
+// means no link. Tests of the open_browser default use runCmdEnv or
+// startInProcessEnv with their own environ.
+func testEnviron() []string { return []string{ev("OPEN_BROWSER=false")} }
+
 // inProcessServer runs "serve" in this test process until the test ends.
 type inProcessServer struct {
 	stdout, stderr *lockedBuffer
@@ -99,7 +105,7 @@ func startInProcess(t *testing.T, dir string, args ...string) *inProcessServer {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &inProcessServer{stdout: &lockedBuffer{}, stderr: &lockedBuffer{}, cancel: cancel, done: make(chan int, 1)}
-	e := env{dir: dir, stdout: s.stdout, stderr: s.stderr}
+	e := env{dir: dir, environ: testEnviron(), stdout: s.stdout, stderr: s.stderr}
 	go func() { s.done <- run(ctx, e, append([]string{"serve"}, args...)) }()
 	t.Cleanup(func() { s.stop(t) })
 	return s
@@ -124,7 +130,7 @@ func (s *inProcessServer) stop(t *testing.T) int {
 func runCmd(t *testing.T, dir string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut lockedBuffer
-	code = run(context.Background(), env{dir: dir, stdout: &out, stderr: &errOut}, args)
+	code = run(context.Background(), env{dir: dir, environ: testEnviron(), stdout: &out, stderr: &errOut}, args)
 	return code, out.String(), errOut.String()
 }
 

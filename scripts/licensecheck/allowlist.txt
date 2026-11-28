@@ -1,0 +1,12 @@
+# Reviewed licence exceptions for scripts/licensecheck (run by `make lint`).
+#
+# Add a module here only when its licence files hold allowed licences that
+# the classifier cannot prove on its own (several licences in one file,
+# explanatory prose). The entry is pinned to one version: an upgrade fails
+# the check until someone reads the new files and updates the line.
+# Licences outside MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, and ISC are
+# rejected here too; they need a decision from the user, not an entry.
+#
+# module@version | SPDX expression | reason
+
+go.yaml.in/yaml/v3@v3.0.6 | MIT AND Apache-2.0 | LICENSE puts the libyaml-derived files (apic.go emitterc.go parserc.go readerc.go scannerc.go writerc.go yamlh.go yamlprivateh.go) under MIT and the rest under Apache-2.0, with prose between the two texts; NOTICE is Apache-2.0. Read 2026-11-28; user approved the dependency 2026-11-28.

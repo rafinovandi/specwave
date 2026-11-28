@@ -8,8 +8,11 @@
 #                web/node_modules is missing.
 #   make test    go test -race ./..., plus pnpm --dir web test when the web
 #                project is installed
-#   make lint    go vet ./..., gofmt -l (must print nothing), plus
-#                pnpm --dir web lint when the web project is installed
+#   make lint    go vet ./..., gofmt -l (must print nothing), the Go module
+#                licence check (scripts/licensecheck: MIT, BSD-2/3,
+#                Apache-2.0, ISC only; reviewed exceptions in
+#                scripts/licensecheck/allowlist.txt), plus pnpm --dir web
+#                lint when the web project is installed
 #   make smoke   check the built $(OUT): under 25 MB, and `serve` answers GET /
 #                with the staged web build (not the placeholder) and a CSP
 #   make clean   remove $(OUTDIR), web/dist and internal/web/bundle/dist
@@ -47,7 +50,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.dat
 # Go files to format-check; skips dependency and output trees.
 GOFILES = $(shell find . \( -path ./.git -o -path ./node_modules -o -path ./web/node_modules -o -path ./$(OUTDIR) \) -prune -o -name '*.go' -print)
 
-.PHONY: all build web web-install web-lint web-test smoke test go-test lint vet fmt-check clean
+.PHONY: all build web web-install web-lint web-test smoke test go-test lint vet fmt-check license-check clean
 
 all: lint test build
 
@@ -99,7 +102,7 @@ test: go-test web-test
 go-test:
 	go test -race ./...
 
-lint: vet fmt-check web-lint
+lint: vet fmt-check license-check web-lint
 
 vet:
 	go vet ./...
@@ -129,6 +132,10 @@ smoke:
 	cmp -s $(SMOKE_DIR)/index.html web/dist/index.html || { echo "smoke: GET / is not web/dist/index.html (placeholder embedded?)"; exit 1; }; \
 	grep -qi '^content-security-policy:' $(SMOKE_DIR)/headers || { echo "smoke: GET / has no Content-Security-Policy"; exit 1; }; \
 	echo "smoke: GET / serves the built UI with a CSP"
+
+# Needs only the go command; offline once modules are in the module cache.
+license-check:
+	go run ./scripts/licensecheck
 
 clean:
 	rm -rf $(OUTDIR) web/dist internal/web/bundle/dist

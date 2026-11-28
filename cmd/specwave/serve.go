@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -12,15 +13,16 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/santekno/specwave/internal/api"
 	"github.com/santekno/specwave/internal/brand"
+	"github.com/santekno/specwave/internal/config"
 )
 
 const (
 	defaultHost = "127.0.0.1"
-	defaultPort = 4777
 
 	detachWait      = 2 * time.Second // serve --detach waits this long for /healthz (design.md)
 	shutdownTimeout = 5 * time.Second
@@ -30,7 +32,7 @@ const (
 
 type serveOptions struct {
 	host       string // validated IP literal
-	port       int
+	port       int    // resolved from config: --port, SPECWAVE_PORT, files, default
 	detach     bool
 	quiet      bool
 	open       bool // print the dashboard link with the token and open it
@@ -38,10 +40,17 @@ type serveOptions struct {
 }
 
 func runServe(ctx context.Context, e env, args []string) int {
-	opts, code, ok := parseServeFlags(args, e.stderr)
+	opts, flagValues, code, ok := parseServeFlags(args, e.stderr)
 	if !ok {
 		return code
 	}
+	cfg, warnings, err := config.Load(config.Options{Dir: e.dir, Environ: e.environ, Flags: flagValues})
+	if err != nil {
+		reportConfigError(e.stderr, err)
+		return configExit(err)
+	}
+	opts.port = cfg.Port
+	opts.open = wantOpen(cfg, opts)
 	paths, err := ensureRuntimeDir(e.dir)
 	if err != nil {
 		fmt.Fprintf(e.stderr, "%s serve: %v\n", brand.Name, err)
@@ -53,40 +62,99 @@ func runServe(ctx context.Context, e env, args []string) int {
 	if opts.detach {
 		return serveDetached(ctx, e, paths, opts)
 	}
-	return serveForeground(ctx, e, paths, opts)
+	return serveForeground(ctx, e, paths, opts, cfg, warnings)
 }
 
-// parseServeFlags parses and validates the serve command line. When ok is
-// false the command must exit with code. A bind warning goes to stderr even
-// with --quiet (SEC-01).
-func parseServeFlags(args []string, stderr io.Writer) (opts serveOptions, code int, ok bool) {
+// wantOpen decides whether serve prints and opens the dashboard link (user
+// decision 2026-11-28, TRD §7.3 open_browser). An explicit --open or
+// --open=false always wins. Otherwise open_browser (default true) applies
+// only to an interactive foreground serve: --detach and --quiet never open,
+// so the plugin's SessionStart hook ("serve --detach --quiet") never does.
+func wantOpen(cfg config.Config, opts serveOptions) bool {
+	if o, _ := cfg.Origin(config.KeyOpenBrowser); o.Source == config.SourceFlag {
+		return cfg.OpenBrowser
+	}
+	return cfg.OpenBrowser && !opts.detach && !opts.quiet
+}
+
+// reportConfigError prints every configuration problem, one per line.
+func reportConfigError(w io.Writer, err error) {
+	fmt.Fprintf(w, "%s serve: invalid configuration:\n", brand.Name)
+	for _, line := range strings.Split(err.Error(), "\n") {
+		fmt.Fprintf(w, "  %s\n", line)
+	}
+}
+
+// configExit is exitUsage when a command-line flag holds a bad value (TRD
+// §7.1: usage error) and exitError for problems in files or the environment.
+func configExit(err error) int {
+	if fromFlag(err) {
+		return exitUsage
+	}
+	return exitError
+}
+
+// fromFlag reports whether err, or any error joined into it, is a bad value
+// given on the command line.
+func fromFlag(err error) bool {
+	if fe, ok := err.(*config.FieldError); ok {
+		return fe.Origin.Source == config.SourceFlag
+	}
+	if multi, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, e := range multi.Unwrap() {
+			if fromFlag(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// parseServeFlags parses and validates the serve command line. Flags that
+// map to configuration keys are returned as config values, and only when set
+// explicitly, so files and the environment apply otherwise; opts.port is
+// left for the caller to fill from the resolved config. When ok is false the
+// command must exit with code. A bind warning goes to stderr even with
+// --quiet (SEC-01).
+func parseServeFlags(args []string, stderr io.Writer) (opts serveOptions, values []config.Flag, code int, ok bool) {
 	flags := newFlagSet("serve", stderr)
-	port := flags.Int("port", defaultPort, "TCP port to listen on (0 picks a free port)")
+	flags.Int("port", config.Default().Port, "TCP port to listen on (0 picks a free port)")
 	host := flags.String("host", defaultHost, "IP address to bind; a non-loopback address needs --unsafe-bind")
 	detach := flags.Bool("detach", false, "run in the background, logging to "+brand.DirName+"/run/server.log")
-	quiet := flags.Bool("quiet", false, "print nothing on success (the --open link is still printed)")
-	open := flags.Bool("open", false, "print the dashboard link with its access token and open it in the browser, also when attaching")
+	quiet := flags.Bool("quiet", false, "print nothing on success except warnings on stderr (the --open link is still printed)")
+	open := flags.Bool("open", false, "print the dashboard link with its access token and open it in the browser, also when attaching; "+
+		"without it an interactive foreground serve opens it when open_browser is true")
 	unsafeBind := flags.Bool("unsafe-bind", false, "allow a non-loopback --host (exposes the server to the network)")
 	if err := flags.Parse(args); err != nil {
-		return opts, flagExit(err), false
+		return opts, nil, flagExit(err), false
 	}
 	if flags.NArg() > 0 {
 		fmt.Fprintf(stderr, "%s serve: unexpected argument %q\n", brand.Name, flags.Arg(0))
-		return opts, exitUsage, false
+		return opts, nil, exitUsage, false
 	}
-	if *port < 0 || *port > 65535 {
-		fmt.Fprintf(stderr, "%s serve: --port %d is out of range 0-65535\n", brand.Name, *port)
-		return opts, exitUsage, false
-	}
+	// Range checks for config-backed flags happen in config.Load.
+	flags.Visit(func(f *flag.Flag) {
+		if key, ok := serveFlagKeys[f.Name]; ok {
+			values = append(values, config.Flag{Key: key, Name: "--" + f.Name, Value: f.Value.String()})
+		}
+	})
 	ip, warning, err := validateBind(*host, *unsafeBind)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s serve: %v\n", brand.Name, err)
-		return opts, exitUsage, false
+		return opts, nil, exitUsage, false
 	}
 	if warning != "" {
 		fmt.Fprintf(stderr, "%s: WARNING: %s\n", brand.Name, warning)
 	}
-	return serveOptions{host: ip, port: *port, detach: *detach, quiet: *quiet, open: *open, unsafeBind: *unsafeBind}, exitOK, true
+	return serveOptions{host: ip, detach: *detach, quiet: *quiet, open: *open, unsafeBind: *unsafeBind}, values, exitOK, true
+}
+
+// serveFlagKeys maps serve flags to the configuration keys they override.
+// An explicit --open (or --open=false) sets open_browser from the command
+// line, which wins over every other source (see wantOpen).
+var serveFlagKeys = map[string]string{
+	"port": config.KeyPort,
+	"open": config.KeyOpenBrowser,
 }
 
 // validateBind resolves --host to an IP literal. Loopback is always allowed;
@@ -156,7 +224,7 @@ func openRunning(ctx context.Context, e env, paths runtimePaths, s serverInfo) i
 	return exitOK
 }
 
-func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveOptions) int {
+func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveOptions, cfg config.Config, warnings []config.Warning) int {
 	addr := net.JoinHostPort(opts.host, strconv.Itoa(opts.port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -203,9 +271,17 @@ func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveO
 		logOut = io.Discard
 	}
 	logger := slog.New(slog.NewTextHandler(logOut, nil))
+	// Unknown-key warnings always reach the server log (stderr here), even
+	// with --quiet: the spec requires them, and a silent typo is worse than
+	// one line. A detached child logs them to server.log; its parent prints
+	// nothing, so SessionStart's "serve --detach --quiet" stays silent.
+	cfgLog := slog.New(slog.NewTextHandler(e.stderr, nil))
+	for _, w := range warnings {
+		cfgLog.Warn(w.String(), "key", w.Key, "source", string(w.Origin.Source))
+	}
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Options{
-			Version: version, PID: pid, Port: info.Port, Token: token, Logger: logger,
+			Version: version, PID: pid, Port: info.Port, Token: token, Logger: logger, Config: cfg,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
@@ -282,7 +358,7 @@ func waitForRecord(ctx context.Context, paths runtimePaths, pid int, wait time.D
 
 // serveDetached re-executes this binary as a background "serve" whose output
 // goes to run/server.log, then returns once its /healthz answers (design.md).
-// The child never gets --open, so it never prints the link into server.log;
+// The child always gets --open=false, so it never prints the link into server.log;
 // with --open this foreground parent reads the token file the child wrote,
 // checks it against the child's token_hash, and prints and opens the link.
 func serveDetached(ctx context.Context, e env, paths runtimePaths, opts serveOptions) int {
@@ -303,7 +379,9 @@ func serveDetached(ctx context.Context, e env, paths runtimePaths, opts serveOpt
 		logStart = fi.Size()
 	}
 
-	args := []string{"serve", "--host", opts.host, "--port", strconv.Itoa(opts.port)}
+	// --open=false: the child's output is server.log, and the link must
+	// never be written there; this parent opens it instead when asked.
+	args := []string{"serve", "--host", opts.host, "--port", strconv.Itoa(opts.port), "--open=false"}
 	if opts.unsafeBind {
 		args = append(args, "--unsafe-bind")
 	}

@@ -61,6 +61,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/web"
 )
 
@@ -81,6 +82,9 @@ type Options struct {
 	// summary with the count of the rest. Client-supplied values are clipped
 	// and escaped. Nil discards them.
 	Logger *slog.Logger
+	// Config is the resolved configuration (TRD §7.3). Routes added by later
+	// changes read their keys from it; nothing reads it yet.
+	Config config.Config
 }
 
 // Health is the body of GET /healthz.
