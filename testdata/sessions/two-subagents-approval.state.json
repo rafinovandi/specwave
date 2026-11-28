@@ -1,0 +1,186 @@
+{
+  "session": {
+    "id": "7d3e1c90-2a4b-4f6e-8c55-2e00000000b2",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "acceptEdits",
+    "started_at": "2026-11-28T04:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "a1cf72e0": {
+      "id": "a1cf72e0",
+      "type": "backend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-28T04:00:00.750Z",
+      "ended_at": "2026-11-28T04:00:03.750Z"
+    },
+    "b27d90aa": {
+      "id": "b27d90aa",
+      "type": "frontend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "",
+      "status": "failed",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-28T04:00:01.250Z",
+      "ended_at": "2026-11-28T04:00:04.500Z"
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "blocked",
+      "activity": "Bash: git push",
+      "activity_call_id": "call-m-1",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "started_at": "2026-11-28T04:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "messages": [
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5T00004",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "a1cf72e0",
+      "via": "",
+      "change_id": "add-auth",
+      "text": "Implement group 2 of add-auth. Use \u003cnet/http\u003e \u0026 the stdlib only.",
+      "truncated": false,
+      "ts": "2026-11-28T04:00:01.000Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5T00006",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "b27d90aa",
+      "via": "",
+      "change_id": "",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+      "truncated": true,
+      "ts": "2026-11-28T04:00:01.500Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5T0000H",
+      "kind": "msg.report",
+      "from": "a1cf72e0",
+      "to": "main",
+      "via": "",
+      "change_id": "add-auth",
+      "text": "Group 2 done; tests pass.",
+      "truncated": false,
+      "ts": "2026-11-28T04:00:04.250Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5T0000M",
+      "kind": "msg.error",
+      "from": "b27d90aa",
+      "to": "main",
+      "via": "",
+      "change_id": "",
+      "text": "Build failed: missing module.",
+      "truncated": false,
+      "ts": "2026-11-28T04:00:05.000Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5T0000N",
+      "kind": "msg.followup",
+      "from": "main",
+      "to": "a1cf72e0",
+      "via": "",
+      "change_id": "add-auth",
+      "text": "Also add a benchmark.",
+      "truncated": false,
+      "ts": "2026-11-28T04:00:05.250Z"
+    }
+  ],
+  "requests": {
+    "req-01": {
+      "id": "req-01",
+      "agent_id": "a1cf72e0",
+      "change_id": "add-auth",
+      "tool": "Bash",
+      "command": "rm -rf dist",
+      "status": "resolved",
+      "outcome": "allow",
+      "by": "user",
+      "requested_at": "2026-11-28T04:00:02.000Z",
+      "decided_at": "2026-11-28T04:00:03.000Z"
+    },
+    "req-02": {
+      "id": "req-02",
+      "agent_id": "b27d90aa",
+      "change_id": "",
+      "tool": "Bash",
+      "command": "pnpm add left-pad",
+      "status": "resolved",
+      "outcome": "deny",
+      "by": "user",
+      "requested_at": "2026-11-28T04:00:02.750Z",
+      "decided_at": "2026-11-28T04:00:03.500Z"
+    },
+    "req-03": {
+      "id": "req-03",
+      "agent_id": "main",
+      "change_id": "",
+      "tool": "Bash",
+      "command": "git push",
+      "status": "pending",
+      "outcome": "",
+      "by": "",
+      "requested_at": "2026-11-28T04:00:05.750Z",
+      "decided_at": null
+    }
+  },
+  "cursor": "01JDK3W8Q2M7X4T9B6N5T0000Q",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}

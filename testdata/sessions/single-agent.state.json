@@ -1,0 +1,53 @@
+{
+  "session": {
+    "id": "0b8f6a52-6c1e-4d0b-9a77-1f00000000a1",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "default",
+    "started_at": "2026-11-28T03:00:00.000Z",
+    "ended_at": "2026-11-28T03:00:03.000Z",
+    "end_reason": "exit"
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "add-auth",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "started_at": "2026-11-28T03:00:00.000Z",
+      "ended_at": "2026-11-28T03:00:03.000Z"
+    }
+  },
+  "messages": [],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5S0000C",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}

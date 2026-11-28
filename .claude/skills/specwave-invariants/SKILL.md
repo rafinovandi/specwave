@@ -25,9 +25,10 @@ needs to break one stops and asks the user for an explicit decision. Never work 
    `additionalContext` (note), `decision: "block"` on `SubagentStop` at most once per agent (note),
    `permissionDecision: "deny"` on `PreToolUse` (soft pause). Never `updatedInput`, never `allow`
    from the steering path, never `continue: false`.
-4. **The event log is the truth (ADR-003).** State = pure fold `project.Apply(state, event)` over the
-   append-only JSONL log. Live view, replay, export share one code path. TS reducer mirrors Go
-   projector; `testdata/sessions` golden files run against both.
+4. **The event log is the truth (ADR-003, ADR-034).** State = pure fold `project.Apply(state, event)`
+   over the append-only JSONL log. Live view, replay, export share one code path. TS reducer mirrors
+   Go projector; `testdata/sessions` golden files run against both, and its `README.md` rule table
+   is what the port follows.
 5. **OpenSpec through its CLI only (ADR-009).** `openspec … --json` only. No markdown parsing. CLI output
    wins over inference. Skill names discovered at session start. Never refuse to start on an
    OpenSpec version (FR-26).
@@ -40,8 +41,10 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 
 - **Harness isolation.** Harness field names (`tool_use_id`, `hook_event_name`, `agent_transcript_path`, …)
   appear only under `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`,
-  `store` import `event` only; `api` composes. Only `internal/api` may import `internal/adapter/...`
-  (enforced by `internal/archtest`, run by `make test`; the `event`-only rule is not checked yet).
+  `store` import `event` only; `api` composes. Both halves are enforced by `internal/archtest`, run by
+  `make test`: only `internal/api` may import `internal/adapter/...`, and each tree in
+  `archtest.EventOnly` (today `internal/project`; `store` and `enrich` join when they get code) may
+  import, from this module, only `internal/event` and its own subtree (test imports count).
 - **One static binary (ADR-002).** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native deps.
   JSONL not SQLite. SSE not WebSocket. UI embedded with `go:embed`. Binary < 25 MB.
 - **Name is one constant (R6).** Binary, package, and paths derive from `Name` (and `DirName`) in

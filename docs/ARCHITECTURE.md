@@ -164,7 +164,7 @@ specwave/
 ├── testdata/
 │   ├── events/             # CrewEvent samples: kinds.jsonl (one per kind), compat/ (NFR-07)
 │   ├── hooks/claude-code/<version>/*.json
-│   └── sessions/*.events.jsonl
+│   └── sessions/           # golden pairs <name>.events.jsonl + <name>.state.json; README.md lists the projection rules (§6)
 ├── assets/logo/
 ├── docs/
 ├── dist/                   # output of `make build` (git-ignored; web/dist likewise)
@@ -175,7 +175,7 @@ specwave/
 └── README.md
 ```
 
-Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. `internal/archtest`, an ordinary Go test run by `make test`, fails when a package other than `internal/api` or the `internal/adapter/` tree itself imports `internal/adapter/...`; test imports count. It needs no external lint tool because it reads `go list -deps -json`. Only the adapter rule is enforced so far; the `event`-only rule for `enrich`, `project`, and `store` is not yet checked.
+Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. `internal/archtest`, an ordinary Go test run by `make test`, fails when a package other than `internal/api` or the `internal/adapter/` tree itself imports `internal/adapter/...`; test imports count. It needs no external lint tool because it reads `go list -deps -json`. It also fails when a package listed in `archtest.EventOnly` imports any package of this module other than `internal/event` or its own subtree (`EventOnlyViolations`; test imports count, standard library and third-party imports are not this rule's concern). `EventOnly` holds `internal/project` since `add-state-projector`; `store` and `enrich` join it when they get code.
 
 `internal/brand` holds `Name = "specwave"` and `DirName = ".specwave"`. The binary name, the runtime directory, and user-facing messages derive from it. The Makefile's `NAME ?= specwave` is the only other Go-side copy; the UI mirrors it as `NAME` in `web/src/brand.ts` (also used for the theme storage key). Rename all three together (§14).
 
@@ -240,6 +240,11 @@ Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `ev
 | `note` | Unknown or unsupported harness events | raw payload |
 
 The 30 kinds above are the v0 set, exported as `Kind` constants with `event.Kinds()` (table order) and `event.Known(k)`. The set is closed for producers and open for readers: `Validate` rejects any other kind, so a producer must send what it cannot map as `note` with the raw input in its payload (FR-13), while `Decode` keeps an unknown kind as it is. Adding a kind is additive and does not bump `v`.
+
+**Payload keys the projector reads (`add-state-projector`).** `internal/project` reads a payload as a JSON object by exact key; a member that is absent or not a JSON string reads as `""`, a string is cut to its §6 limit (2,000 code points for content, 256 for identifiers), and a payload that is missing or not an object reads as empty (§6). It reads `session.start` `cwd`, `permission_mode`; `session.end` `reason`; `agent.stop` `exit`; `tool.*` `call_id`, and on `tool.pre` `summary`, `tool`; `approval.request` `request_id`, `tool`, `command`; `approval.decision` `request_id`, `outcome`, `by`; `msg.*` `from`, `to`, `via`, `text`. Two of these were not specified by the table above when the projector shipped, so the adapter must produce them as follows (spec gaps, recorded 2026-11-28):
+
+- **`agent.stop` `exit`.** The projector marks the agent `failed` only when `exit` is exactly `"error"` or `"failed"` (case-sensitive), and `done` for any other value or none. An adapter that cannot tell a failure from a normal end sends neither word.
+- **`tool.pre`, `tool.post`, `tool.fail` `call_id`.** The harness's id for one tool call, the same value on the call's `tool.pre` and on its `tool.post` or `tool.fail`. The projector clears an agent's activity only on the end event of the call that set it; an empty `call_id` on either side matches any call.
 
 **Mapping to OpenTelemetry GenAI.** `agent.id` → `gen_ai.agent.id`, `agent.type` → `gen_ai.agent.name`, `agent.spawn`/`agent.stop` → an `invoke_agent` span. The mapping is kept in `internal/event/otel.go` so an exporter can be added without touching the schema.
 
@@ -345,43 +350,140 @@ flowchart LR
 ```go
 package project
 
+const MessageCapacity = 1000 // ring size; the UI shows at most 150 (FR-42)
+const MaxMessageText = 2000  // code points: message text and every content string (FR-44)
+const MaxIdentText = 256     // code points: every identifier-like string
+const (
+    MaxAgents               = 512 // "main" is always admitted beyond it
+    MaxChanges              = 256
+    MaxPendingRequests      = 256
+    ResolvedRequestCapacity = 1000
+)
+
 type State struct {
-    Session  Session            `json:"session"`
-    Changes  map[string]*Change `json:"changes"`
-    Agents   map[string]*Agent  `json:"agents"`
-    Messages []Message          `json:"messages"`   // ring buffer, newest last
+    Session  Session             `json:"session"`
+    Changes  map[string]*Change  `json:"changes"`
+    Agents   map[string]*Agent   `json:"agents"`
+    Messages []Message           `json:"messages"` // ring of MessageCapacity, oldest first, newest last
     Requests map[string]*Request `json:"requests"`
-    Cursor   string             `json:"cursor"`     // last applied event id
+    Cursor   string              `json:"cursor"`   // id of the last applied event (FR-83)
+    Dropped  Dropped             `json:"dropped"`
+
+    idx *requestIndex // pending and resolved counts; derived, never encoded
+}
+
+type Dropped struct { // events whose new entry a cap refused (events, not distinct ids)
+    Agents   int `json:"agents"`
+    Changes  int `json:"changes"`
+    Requests int `json:"requests"`
+}
+
+type Session struct {
+    ID             string `json:"id"`
+    Harness        string `json:"harness"`
+    HarnessVersion string `json:"harness_version"`
+    Cwd            string `json:"cwd"`
+    PermissionMode string `json:"permission_mode"`
+    StartedAt      Time   `json:"started_at"`
+    EndedAt        Time   `json:"ended_at"`   // null while the session runs
+    EndReason      string `json:"end_reason"`
 }
 
 type Change struct {
-    ID, Title      string
-    Order          int
-    Stages         map[string]StageStatus // explore … archive
-    CompletedTasks int
-    TotalTasks     int
-    Archived       bool
+    ID             string                 `json:"id"`
+    Title          string                 `json:"title"`
+    Order          int                    `json:"order"`  // 0-based, order of first appearance
+    Stages         map[string]StageStatus `json:"stages"` // explore … archive (add-openspec-reconciler)
+    CompletedTasks int                    `json:"completed_tasks"`
+    TotalTasks     int                    `json:"total_tasks"`
+    Archived       bool                   `json:"archived"`
 }
 
 type Agent struct {
-    ID, Type, Model  string
-    ParentID         string
-    ParentSource     string
-    ChangeID         string
-    Status           string // queued | running | blocked | done | failed
-    Activity         string
-    PeakContext      int
-    ContextWindow    int
-    Worktree, Branch string
-    Paused           bool
-    Notes            []Note // queued, delivered, expired
-    Runs             int
-    StartedAt        time.Time
-    EndedAt          *time.Time
+    ID             string `json:"id"`
+    Type           string `json:"type"`
+    Model          string `json:"model"`
+    ParentID       string `json:"parent_id"`
+    ParentSource   string `json:"parent_source"`
+    ChangeID       string `json:"change_id"`        // "" is Unassigned (FR-33)
+    Status         string `json:"status"`           // queued | running | blocked | done | failed
+    Activity       string `json:"activity"`         // the tool call in flight (FR-30)
+    ActivityCallID string `json:"activity_call_id"` // call_id of the tool.pre that set Activity
+    PeakContext    int    `json:"peak_context"`
+    ContextWindow  int    `json:"context_window"`
+    Worktree       string `json:"worktree"`
+    Branch         string `json:"branch"`
+    Paused         bool   `json:"paused"`
+    Notes          []Note `json:"notes"`
+    Runs           int    `json:"runs"`             // number of agent.spawn events
+    StartedAt      Time   `json:"started_at"`
+    EndedAt        Time   `json:"ended_at"`         // null until agent.stop or session.end
 }
+
+type Note struct { // filled by add-steering-queue
+    ID     string `json:"id"`
+    Text   string `json:"text"`
+    Status string `json:"status"` // queued | delivered | expired | withdrawn
+    Via    string `json:"via"`
+}
+
+type Message struct { // one msg.* event
+    ID        string `json:"id"`   // event id
+    Kind      string `json:"kind"` // full event kind, e.g. "msg.brief"
+    From      string `json:"from"`
+    To        string `json:"to"`
+    Via       string `json:"via"`
+    ChangeID  string `json:"change_id"` // from the event, not the agent
+    Text      string `json:"text"`      // at most MaxMessageText code points
+    Truncated bool   `json:"truncated"` // Text was cut
+    TS        Time   `json:"ts"`
+}
+
+type Request struct { // one approval request
+    ID          string `json:"id"`      // payload request_id, or the event id when empty
+    AgentID     string `json:"agent_id"`
+    ChangeID    string `json:"change_id"`
+    Tool        string `json:"tool"`
+    Command     string `json:"command"`
+    Status      string `json:"status"`  // pending | resolved
+    Outcome     string `json:"outcome"` // set on resolve: allow | deny | expired | released
+    By          string `json:"by"`
+    RequestedAt Time   `json:"requested_at"`
+    DecidedAt   Time   `json:"decided_at"` // null while pending
+}
+
+type Time struct{ time.Time } // event time; JSON below
+
+func New() State                          // empty State, maps and slices allocated
+func (s State) Clone() State              // deep copy
+func Apply(s State, e event.Event) State  // fold one event; pure, never fails
+func Fold(events []event.Event) State     // Apply in order from New()
 ```
 
-`project.Apply(state, event) state` is a pure function. Golden-file tests assert `fold(events) == expected`.
+**Purity.** `project.Apply(state, event) state` is a pure function: the result depends only on its two arguments. It reads no clock, does no I/O, uses no randomness, and takes every time from `event.ts`. `TestProjectorIsPure` parses the package's non-test files and fails on any import other than `encoding/json`, `time`, and `internal/event`, and on each of these: a dot or blank import; a reference to the clock or a timer (`time.Now`, `Since`, `Until`, `Sleep`, `After`, `Tick`, `NewTimer`, `NewTicker`, `AfterFunc`); a reference to the local time zone (`time.LoadLocation`, `LoadLocationFromTZData`, `time.Local`, and any `.Local` selector, whether a call `t.Local()`, a method value `t.Local`, or a method expression `time.Time.Local`); a reference to the id generator (`event.NewID`, `FloorID`, `NewGenerator`); a `go` statement, a `select`, or a channel type. `TestPurityCheckerFindsViolations` proves each check fires. `internal/archtest` separately fails on any import of a module package other than `internal/event` (§4). `Apply` never fails; a zero `State` is valid input.
+
+**Ownership.** For speed, `Apply` may modify the maps and slices reachable from the state it is given, so the caller owns that value and must not use it afterwards. The pipeline goroutine is the only caller in live mode and keeps one `State` per session. Anything that must keep a snapshot while the pipeline folds on clones it first: `GET /v1/state` must serve a `Clone` (§8, `add-state-stream-api`), and replay or export fold their own copy with `Fold`.
+
+**Bounds.** State stays bounded whatever the log holds, so a hostile or corrupt log cannot grow it.
+
+- **String limits, in Unicode code points.** Content strings are cut to `MaxMessageText` (2,000): `session.cwd`, `agent.activity` (from `summary` or `tool`), `request.tool`, `request.command`, `message.text` (the only one flagged with `truncated`). Identifier strings are cut to `MaxIdentText` (256): the event `id` (so `cursor` and `message.id`), `session_id`, `harness`, `harness_version`, `change_id`, `agent.id`, `type`, `model`, `parent_id`, `parent_source`, and the payload `permission_mode`, `reason` (→ `end_reason`), `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`. Envelope identifiers and `ts` are cut to their stored form before any rule runs, so the cut value is the map key and two ids equal after the cut are one entry; payload identifiers are cut when read, before they are compared or used as a key. A cut string is a copy, never a substring of the input, so a projected field never keeps a whole payload (up to the 1 MiB hook limit) in memory (`TestCutFieldsDoNotRetainInput`).
+- **Caps.** At `MaxAgents` (512) a new `agent.id` creates no agent and the event's rule runs with no agent, except the orchestrator (`event.MainAgentID`, `"main"`), which is always admitted, so State holds at most 513 agents; at `MaxChanges` (256) a new `change_id` creates no change and no agent, message, or request takes that id; at `MaxPendingRequests` (256) an `approval.request` adds nothing and blocks no one. Each refusal adds 1 to `dropped.agents`, `dropped.changes`, or `dropped.requests`; `dropped` counts events, not distinct ids, and is always present. Beyond `ResolvedRequestCapacity` (1,000) resolved requests, the one with the oldest `decided_at` is removed (a `null` `decided_at` sorts before every time), ties broken by the smaller id in code-point order, a rule computed from State alone so a reducer resynchronised from `/v1/state` removes the same one. Messages beyond 1,000 are dropped oldest first and not counted.
+- **Request index.** An unexported index counts pending requests per agent and resolved requests, so the status rules are O(1). It is never encoded; `Apply` rebuilds it from `requests` when it is missing, as in a `State` decoded from JSON (`TestIndexRebuiltAfterDecode`), and `Clone` copies it.
+
+**Dispatch.** `Apply` sets `cursor` to the event id, then, for every known kind except `note`, runs a common step and then the kind's entry in a `map[event.Kind]handler` table. Later changes add their kinds to the table with new golden sessions. A kind for which `event.Known` is false is folded as a `note`, and a `note` carries no projected state, so both move only `cursor` (NFR-07).
+
+- **Common step.** `session.id` and `session.harness` come from the first event that has them, `session.harness_version` from the latest. A `change_id` creates the change if absent (`order` = number of changes before it), within the change cap. An `agent.id` creates the agent if absent, `queued`, with `started_at` = `ts`, within the agent cap; `type`, `model`, `parent_id`, and `parent_source` each follow the latest event that sets them, and so does `change_id` when that change is in `changes`. An agent with no change keeps `change_id: ""` (Unassigned, FR-33). No field ever names a change that is not in `changes`.
+- **Agent status (FR-34).** A *live* agent is `blocked` while any `requests[*]` with its `agent_id` is `pending`, and `running` otherwise. `session.start` and `agent.spawn` make their agent live; `tool.*` make a `queued` agent live; an accepted `approval.request` sets `blocked`; `approval.decision` (any outcome) makes a `blocked` agent live again, so it stays `blocked` while another request is pending. `agent.stop` sets `failed` when payload `exit` is exactly `"error"` or `"failed"`, else `done` (§5). `session.end` sets its own agent `done` unless it is `failed`, and leaves other agents as they are. `runs` counts `agent.spawn` events; a respawn resets `started_at` and clears `ended_at`. No rule sets `running` or `queued` over a pending request, and there is no timeout: a request left pending by a server restart stays pending until the approval broker logs its decision (§7.4).
+- **Activity (FR-30).** `tool.pre` sets `activity` to payload `summary`, or `tool` when `summary` is empty, and `activity_call_id` to its `call_id`. `tool.post` and `tool.fail` clear both only when their `call_id` matches, or either side has none, so the end of an older parallel call does not clear a newer one. `agent.spawn`, `agent.stop`, and `session.end` clear activity.
+- **Requests.** `approval.request` keys the request by payload `request_id`, or the event id when that is empty. While a request with that id is pending, a repeat is ignored: the first request wins, its tool and command never change, and the repeating agent is not blocked. A repeat after the request was resolved replaces the resolved one, whichever agent sends it. `approval.decision` resolves only a pending request; a decision for an unknown or already resolved id changes nothing, so the first decision wins. `outcome` and `by` are kept as text and never interpreted (`"Allow please"` is not `allow`); the projector shows what the broker logged and decides nothing (SEC-07).
+- **Messages (FR-44).** Each `msg.*` event appends a `Message`; `text` is cut to the first `MaxMessageText` Unicode code points (not bytes, not UTF-16 units; `Array.from(text)` in TypeScript) and `truncated` is `true` only when cut. The ring keeps the newest `MessageCapacity` messages, oldest first. The full text stays in the log.
+- **Payload reading.** By exact key, no case folding; with duplicate keys the last wins (as `JSON.parse`); a member that is absent or not a JSON string reads as `""`.
+
+**JSON shape.** Every field is always present: strings `""`, numbers `0`, booleans `false`, lists `[]`, maps `{}` (never `null` or omitted). A `Time` is UTC with exactly three fractional digits (`2026-11-28T03:14:15.100Z`, the form `Date.prototype.toISOString` writes; sub-millisecond digits dropped), or `null` when zero or when its UTC year is below 0 or above 9999 (which RFC 3339 and `toISOString` cannot write alike). `dropped` is always present as `{agents, changes, requests}`. Map keys are sorted by `encoding/json`. These rules make the Go and TypeScript reducers write the same document (§12).
+
+**Golden sessions.** `testdata/sessions/<name>.events.jsonl` in, `<name>.state.json` out; 17 sessions, seven of them generated by tests (`message-ring-overflow`, and `request-id-reuse`, `parity-hazards`, `field-limits`, `cap-agents`, `cap-changes`, `cap-requests`). `testdata/sessions/README.md` holds the format, the per-session coverage, the full rule table a port must match, and the TypeScript parity hazards (lone surrogates read as U+FFFD before cutting, code-point counting, `Object.prototype` names as ordinary keys); it is the reference for the TypeScript reducer.
+
+**Canonical-log contract.** `event.Decode` matches top-level keys case-insensitively; the TypeScript reducer does not, so it reads only events the server encoded: SSE, `/v1/state`, and the HTML export. The export must therefore inline events re-encoded through `event.Decode` and `MarshalJSON`, never the raw `events.jsonl` lines (a requirement on `add-html-export`, §12). Every golden log is already in that form (`TestGoldenLogsAreCanonical`). Tests compare parsed JSON, never bytes, fold each session five times for byte-identical output, check that incremental `Apply` with a `Clone` per event equals `Fold` and that prefixes folded from scratch equal the live snapshots (every prefix up to 256 events, a sampled set beyond), and check each committed state against FR-83, FR-34, FR-33, and FR-44 directly. Regenerate with `go test ./internal/project -run 'TestGeneratedSessionsUpToDate|TestGoldenSessions' -update` (generated logs first), then review the diff by hand; CI runs without `-update`. `BenchmarkFold100k` folds 100,000 events at about 1.35 µs per event on an Apple M2 Pro (2026-11-29).
 
 ---
 
@@ -602,7 +704,7 @@ Command hooks reach this route through `specwave hook` (§10, TRD §7.1), which 
 
 ### `GET /v1/state`
 
-Returns the full `State` projection for the current session (`?session=<id>` for another).
+Returns the full `State` projection for the current session (`?session=<id>` for another), in the JSON shape of §6. It serves a `Clone` of the pipeline's state, never the live value, because `Apply` may modify the state it is given.
 
 ### `GET /v1/stream`
 
@@ -802,8 +904,8 @@ web/
 
 The shell (`add-web-ui-shell`) ships the layout with six labelled, empty regions; later changes fill them with data and behaviour.
 
-- **One reducer, three drivers.** Live SSE, replay, and static export all feed the same store. An export is the UI bundle plus an inlined `events.jsonl`, driven by `replay.ts`.
-- **Reducer parity.** The TypeScript reducer mirrors `project.Apply`. A shared golden test set (`testdata/sessions`) runs against both.
+- **One reducer, three drivers.** Live SSE, replay, and static export all feed the same store. An export is the UI bundle plus the session's events inlined in canonical form (each line re-encoded through `event.Decode` and `MarshalJSON`, never copied raw from `events.jsonl`; §6 canonical-log contract), driven by `replay.ts`.
+- **Reducer parity.** The TypeScript reducer mirrors `project.Apply`. A shared golden test set (`testdata/sessions`, §6) runs against both, compared as parsed JSON. The rule table in `testdata/sessions/README.md` is the source of truth for the port: JSON shape (every field present, times as `toISOString` or `null`), payload reading by exact key, the *live* rule and request rules, string limits and caps with `dropped`, and every limit counted in code points (`Array.from`), not by `.length`. Its "TypeScript parity hazards" section lists where JavaScript differs from Go by default: lone surrogates (made well formed before cutting), code-point counting and ordering, `Object.prototype` names as ids (use `Map` or `Object.create(null)` with `Object.hasOwn`, never spread a payload), and reading only server-encoded events (§6 canonical-log contract). The Go side runs today; the TypeScript side comes with `add-ui-live-state`. A change to a projection rule updates both reducers and the golden files in the same change.
 - **Layout.** The crew canvas is plain DOM (flex and grid) with one absolutely positioned SVG for wires, recomputed on resize and state change. No graph library.
 - **Motion.** Shipped: a global `prefers-reduced-motion: reduce` rule zeroes transitions and animations, so later components inherit it. Planned (crew canvas change): hand-off sparks queued so simultaneous messages animate in sequence, and an `aria-live` region that announces status changes in place of the animation.
 - **Design tokens.** `web/tokens/tokens.json` is the single source. `web/scripts/tokens.mjs` generates `web/src/tokens.css` with a light `:root` block and both dark blocks (`@media (prefers-color-scheme: dark)` and `:root[data-theme="dark"]`) from one list, so they cannot drift. `pnpm --dir web tokens:diff-prototype` checks the result against `site/index.html`, which stays a prototype. Components never use literal colour values; `pnpm --dir web lint` fails on any colour literal in `web/src` stylesheets other than `tokens.css`. A token test asserts WCAG 2.2 AA contrast for the text and status pairs the UI uses; `--text-faint` is below 4.5:1 and is never used for text.
@@ -857,7 +959,7 @@ Adding a harness means implementing this interface, adding recorded fixtures und
   2. npm: scoped package `@santekno/specwave`, a launcher that downloads and verifies the binary. Its `bin` entry is `specwave`, so the command stays short after a global install.
   3. Homebrew tap `santekno/tap` and a `curl | sh` installer that verifies checksums.
 - **Versioning:** SemVer. The plugin, binary, and npm package share one version.
-- **CI:** `.github/workflows/ci.yml` runs on `ubuntu-latest` for every push and pull request: set up Go (from `go.mod`), pnpm (`pnpm/action-setup`, version from `packageManager`), and Node 22 with the pnpm cache keyed on `web/pnpm-lock.yaml`; then `pnpm --dir web install --frozen-lockfile`, `pnpm --dir web lint`, `pnpm --dir web test`, `make lint test WEB_CHECKS=0`, `make build`, and `make smoke`. Still to come: golden tests, Playwright in CI (the specs under `web/e2e` run locally today), and an install test from the built artifact on macOS, Linux, and Windows (the last two with `add-release-pipeline`).
+- **CI:** `.github/workflows/ci.yml` runs on `ubuntu-latest` for every push and pull request: set up Go (from `go.mod`), pnpm (`pnpm/action-setup`, version from `packageManager`), and Node 22 with the pnpm cache keyed on `web/pnpm-lock.yaml`; then `pnpm --dir web install --frozen-lockfile`, `pnpm --dir web lint`, `pnpm --dir web test`, `make lint test WEB_CHECKS=0`, `make build`, and `make smoke`. The Go golden sessions (`testdata/sessions`, §6) run inside `make test`. Still to come: the TypeScript reducer-parity run over the same set (`add-ui-live-state`), Playwright in CI (the specs under `web/e2e` run locally today), and an install test from the built artifact on macOS, Linux, and Windows (the last two with `add-release-pipeline`).
 
 ---
 
@@ -882,6 +984,9 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | Agent ends with a note still queued | Note becomes `steer.expired`; the UI offers to resend it to the orchestrator |
 | User forgets a paused agent | The pause lifts after `interaction.pause_max_seconds` and the card says so |
 | Ingest queue full | Events are dropped and counted; the agent is never slowed |
+| Log holds a kind this build does not know, or a payload field of the wrong type (newer or older writer) | The projector moves only `cursor` for an unknown kind and reads a missing or non-string payload field as `""`; it never fails, so the log stays replayable (NFR-07, §6) |
+| Log names more agents, changes, or pending requests than the caps, or holds oversized strings (hostile or corrupt log) | The projector keeps at most 512 agents plus `main`, 256 changes, 256 pending and 1,000 resolved requests, cuts strings to 2,000 or 256 code points, and counts each refused event in `dropped`; state stays bounded and the fold never fails (§6) |
+| Server restarts while an approval request is pending | The projector keeps the request `pending` and its agent `blocked` until the approval broker logs a decision; it has no clock and never times a request out (§6, §7.4) |
 | Binary built without the web UI (`go build` with no staged bundle) | `GET /` serves the committed placeholder page with the same headers; the server works otherwise. `make smoke` fails such a binary, so CI never ships it |
 | Invalid configuration value (wrong type, out of range, `approval.hold_seconds` > 140, unreadable or malformed config file, file over 1 MiB) | `serve` prints every problem with key, value, source, and allowed values, and exits before creating runtime files: `2` when a flag holds the bad value, `1` for a file or `SPECWAVE_*` variable. Hooks meanwhile fail open as for "Server not running" |
 | Unknown configuration key or `SPECWAVE_*` name | A warning in the server log suggests the closest known name; the server starts with the remaining values |
@@ -920,3 +1025,4 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-026 | The Go-module licence policy is enforced by an in-repo, standard-library check (`scripts/licensecheck`) in `make lint`, not by `go-licenses` or another external tool; exceptions are reviewed and pinned per `module@version` and cannot waive a forbidden licence (§14) | Accepted 2026-11-28 (`add-config-loading`) |
 | ADR-027 | `open_browser` applies only to an interactive foreground `serve` or `npx @santekno/specwave`; `serve --detach` and `serve --quiet` never open a browser unless `--open` is passed, so the `SessionStart` hook never does (§10). An explicit `--open` always opens and `--open=false` never does; an attaching interactive `serve` opens like a fresh one. Wired on top of `serve --open` (ADR-023); the detached child always gets `--open=false` | Accepted 2026-11-28 by user decision (`add-config-loading`) |
 | ADR-028 | `SessionStart` and `SessionEnd` are command hooks through the `specwave hook` forwarder, not HTTP hooks: Claude Code 2.1.332 skips HTTP `SessionStart` hooks and shows the user a failed `SessionEnd` HTTP hook. All other events stay HTTP (§3, §10). The forwarder ships in the main binary; `hooks/hooks.command.json` routes every event through it for ports other than 4777 | Accepted 2026-11-28 by user decision (`add-hook-forwarder`, pulled forward for `add-claude-code-plugin`) |
+| ADR-034 | The projector is one common step plus a `map[event.Kind]handler` table that later changes extend, and its JSON is a contract shared with the TypeScript reducer: every field always present (`""`, `0`, `false`, `[]`, `{}`, and `dropped`), times in UTC with exactly three fractional digits or `null` (also for a UTC year outside 0–9999), message text cut at 2,000 Unicode code points with `truncated: true`, a 1,000-message ring, payload members read by exact key with non-strings as `""`, unknown kinds and `note` moving only `cursor`. State is bounded: content strings 2,000 and identifiers 256 code points (envelope ids cut before any rule), at most 512 agents plus the always-admitted `main`, 256 changes, 256 pending and 1,000 resolved requests (oldest `decided_at` evicted, `null` first, ties by smaller id), refusals counted in `dropped`; cut strings are copies, never sharing the input's memory. `blocked` holds while any request of the agent is pending, with no projector timeout; a `request_id` repeated while pending is ignored, a repeat after resolution replaces it, the first decision wins, and `outcome` is never interpreted; `agent.stop` is `failed` only for `exit` `"error"` or `"failed"`. `Apply` may modify the state it is given instead of using persistent data structures; snapshots take a deep `Clone`, and a request index is derived, never encoded. The TypeScript reducer reads only server-encoded events, so the HTML export inlines events re-encoded through `event.Decode` and `MarshalJSON`. `testdata/sessions/README.md` is the rule table and hazard list the port follows (§6, §12). `internal/archtest` now also enforces the `event`-only import rule, starting with `internal/project` (§4) | Accepted 2026-11-28 (`add-state-projector`) |

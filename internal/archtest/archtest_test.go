@@ -83,6 +83,72 @@ func TestAdapterViolations(t *testing.T) {
 	}
 }
 
+func TestEventOnlyViolations(t *testing.T) {
+	roots := []string{"internal/project", "internal/enrich"}
+	tests := []struct {
+		name string
+		pkgs []Package
+		want []Violation
+	}{
+		{
+			name: "event, stdlib and third-party imports are allowed",
+			pkgs: []Package{
+				{ImportPath: mod + "/internal/project", Imports: []string{mod + "/internal/event", "encoding/json", "example.org/lib"}},
+				{ImportPath: mod + "/internal/project_test", XTestImports: []string{mod + "/internal/project", mod + "/internal/event"}},
+			},
+		},
+		{
+			name: "own subtree is allowed",
+			pkgs: []Package{{ImportPath: mod + "/internal/enrich/stage", Imports: []string{mod + "/internal/enrich/openspec", mod + "/internal/enrich"}}},
+		},
+		{
+			name: "projector importing the store",
+			pkgs: []Package{{ImportPath: mod + "/internal/project", Imports: []string{mod + "/internal/store", mod + "/internal/event"}}},
+			want: []Violation{{mod + "/internal/project", mod + "/internal/store"}},
+		},
+		{
+			name: "event subpackage is not event",
+			pkgs: []Package{{ImportPath: mod + "/internal/project", Imports: []string{mod + "/internal/event/sub"}}},
+			want: []Violation{{mod + "/internal/project", mod + "/internal/event/sub"}},
+		},
+		{
+			name: "test imports count",
+			pkgs: []Package{{ImportPath: mod + "/internal/project", TestImports: []string{mod + "/internal/brand"}}},
+			want: []Violation{{mod + "/internal/project", mod + "/internal/brand"}},
+		},
+		{
+			name: "enrich subpackage importing another tree",
+			pkgs: []Package{{ImportPath: mod + "/internal/enrich/stage", Imports: []string{mod + "/internal/project"}}},
+			want: []Violation{{mod + "/internal/enrich/stage", mod + "/internal/project"}},
+		},
+		{
+			name: "packages outside the roots are not checked",
+			pkgs: []Package{
+				{ImportPath: mod + "/internal/api", Imports: []string{mod + "/internal/project", mod + "/internal/store"}},
+				{ImportPath: mod + "/internal/projectx", Imports: []string{mod + "/internal/store"}},
+			},
+		},
+		{
+			name: "duplicates reported once, sorted",
+			pkgs: []Package{
+				{ImportPath: mod + "/internal/project", Imports: []string{mod + "/internal/store"}, TestImports: []string{mod + "/internal/store", mod + "/internal/api"}},
+			},
+			want: []Violation{
+				{mod + "/internal/project", mod + "/internal/api"},
+				{mod + "/internal/project", mod + "/internal/store"},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := EventOnlyViolations(mod, tt.pkgs, roots)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDecodePackages(t *testing.T) {
 	in := `{"ImportPath":"a","Imports":["b"]}
 {"ImportPath":"b","TestImports":["c"],"XTestImports":["d"]}`
@@ -119,6 +185,9 @@ func TestRepositoryDependencyRule(t *testing.T) {
 	}
 	for _, v := range AdapterViolations(module, pkgs) {
 		t.Errorf("dependency rule (ARCHITECTURE §4): %s; only internal/api may import internal/adapter/...", v)
+	}
+	for _, v := range EventOnlyViolations(module, pkgs, EventOnly) {
+		t.Errorf("dependency rule (ARCHITECTURE §4): %s; %v may import only internal/event from this module", v, EventOnly)
 	}
 }
 
