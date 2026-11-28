@@ -14,7 +14,8 @@
 - [x] 2.2 Add `internal/brand` with the single name constant and use it for binary, directory, and messages; verify `grep -rn '"specwave"' internal cmd` only hits `internal/brand`
 - [x] 2.3 Add `Makefile` targets `build`, `test`, `lint` with `-trimpath -ldflags "-s -w -X main.version=…"` (owner `specwave-release-engineer`); verify `make build` produces a static binary under 25 MB (`file` and `ls -l`)
 - [x] 2.4 Add `internal/archtest` enforcing the adapter import rule; verify it fails on a deliberate bad import and passes on the clean tree
-- [ ] 2.5 Add `.github/workflows/ci.yml` running `make lint test` on push and PR (owner `specwave-release-engineer`); verify the workflow passes on the branch
+- [x] 2.5 Add `.github/workflows/ci.yml` running `make lint test` on push and PR (owner `specwave-release-engineer`); verify the workflow passes on the branch
+  - 2026-11-28: PR #5 CI "lint and test" passed (push 48 s, pull_request 55 s).
 
 ## 3. Commands
 
@@ -30,6 +31,7 @@
 
 - [x] 4.1 Add `GET /healthz` on the server mux; verify a handler test for status, body fields, and no token requirement
 - [ ] 4.2 Measure cold start to `/healthz` on CI; verify it stays under 300 ms and record the number in the PR body
+  - 2026-11-28: CI passes `TestBinaryColdStartToHealthz` (median under 300 ms asserted) but CI runs without -v, so no number is printed; local median 7.4 ms, first exec 211 ms. Open until CI logs the number (follow-up: run that test with -v in CI and assert the first sample).
 
 ## 5. Tests
 
