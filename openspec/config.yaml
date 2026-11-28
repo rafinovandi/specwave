@@ -1,0 +1,356 @@
+schema: spec-driven
+
+# Project context, shown to AI when creating artifacts.
+context: |
+  Product: Specwave, a local real-time dashboard for OpenSpec changes and the
+  Claude Code sub-agents working on them. Companion to OpenSpec, not affiliated
+  with Fission AI. "Specwave" is a working name held in one constant (TRD R6).
+
+  Tech stack:
+  - Server: Go 1.23+, standard library net/http and log/slog, CGO_ENABLED=0,
+    one static binary < 25 MB with the UI embedded through go:embed.
+  - UI: TypeScript, Preact, Vite, built to static files. No UI or graph library
+    beyond Preact. Design tokens from site/index.html (sw- classes).
+  - Transport: Claude Code HTTP hooks in, SSE out, plain POST for decisions.
+  - Persistence: append-only JSONL per session under .specwave/. No SQLite.
+  - Distribution: Claude Code plugin (.claude-plugin, hooks/hooks.json,
+    bin/specwave launcher), npm launcher (dependency-free Node 18+),
+    GoReleaser (darwin arm64/amd64, linux amd64/arm64, windows amd64).
+  - Tests: go test -race, golden sessions in testdata/sessions shared by the Go
+    projector and the TypeScript reducer, recorded hook fixtures in
+    testdata/hooks/claude-code/<version>/, OpenSpec CLI fixtures in
+    testdata/openspec/<version>/, Playwright + axe against `specwave demo`.
+
+  Source of truth: docs/TRD.md (FR-, NFR-, SEC- ids, risks R1-R9),
+  docs/ARCHITECTURE.md (schema, algorithms, API, ADR-001..014),
+  docs/RESEARCH.md (claims tagged [verified]/[reported]/[inference]),
+  docs/LOGO.md. openspec/ROADMAP.md orders the v0.1 changes in waves M0-M6.
+
+  Settled constraints (CLAUDE.md, .claude/skills/specwave-invariants): fail
+  open; the event log is the truth and state is a pure fold; the broker never
+  decides; attach, never own (only additionalContext, SubagentStop
+  decision:block once, PreToolUse permissionDecision:deny; never updatedInput,
+  never continue:false); OpenSpec read only through `openspec ... --json`;
+  harness field names only in internal/adapter/; loopback, token, Host/Origin,
+  strict CSP, text-only rendering, no telemetry; dependencies MIT, BSD,
+  Apache-2.0 or ISC only. A change that needs to break one of these asks the
+  user first.
+
+  Language: artifacts, code and docs in English. Conversation with the user may
+  be in Bahasa Indonesia.
+
+# Per-artifact rules
+rules:
+  proposal:
+    - >-
+      The change MUST map to a row in openspec/ROADMAP.md. A change that is not
+      on the roadmap adds its row (wave, capability, covers, owner, depends on)
+      to ROADMAP.md as part of the proposal, and the Impact section says so.
+    - >-
+      The Impact section MUST list: Owner (one .claude/agents/specwave-* role),
+      Depends on (change names and whether each is archived), Covers (TRD ids),
+      affected paths per ARCHITECTURE.md §4, and SEC marking when the change
+      touches the hook endpoint, auth, approvals, steering, pause, redaction,
+      export, launchers or release signing.
+    - >-
+      The Impact section MUST name every document the change will contradict,
+      resolve or require among docs/TRD.md, docs/ARCHITECTURE.md,
+      docs/RESEARCH.md, docs/LOGO.md, README.md, CLAUDE.md and
+      .claude/skills/specwave-*/SKILL.md, with the section or id. "Docs: none"
+      is a claim the docs-keeper verifies, not a default.
+    - >-
+      If the change contradicts an accepted ADR or a settled constraint, or
+      adds an endpoint, config key, event kind or CLI command not in the TRD,
+      say so in Impact and ASK the user before finishing the proposal. Record
+      the answer in Impact and plan the ADR row for ARCHITECTURE.md §16.
+    - >-
+      State what is out of scope, pointing to the roadmap change that owns it,
+      so neighbouring changes do not overlap.
+
+  specs:
+    - >-
+      Each requirement cites the TRD id it implements (FR-, NFR-, SEC-) in its
+      text. Behaviour not traceable to the TRD is flagged in the proposal.
+    - >-
+      Fail-open, never-decide and hook-response rules are written as explicit
+      MUST NOT requirements with scenarios whenever the capability returns a
+      hook response, so a test can assert the forbidden shape is absent.
+    - >-
+      Scenarios name observable inputs and outputs (HTTP status and body, CLI
+      exit code and output, event kind, rendered word and icon), never internal
+      function or type names.
+    - >-
+      UI capabilities carry scenarios for keyboard operation, status shown as
+      word plus icon, prefers-reduced-motion, and agent text rendered as text.
+
+  design:
+    - >-
+      Every change MUST have a design.md, even where the schema treats it as
+      optional, with a "## Flows" section after Decisions and before Risks.
+      Flows go from simple to detailed: first "### HLD" (one Mermaid diagram of
+      the actors and parts the change touches: Claude Code, hooks, adapter,
+      enrichers, store, projector, hub, broker, steer queue, browser, OpenSpec
+      CLI, transcripts, marking what is new), then "### LLD" (one Mermaid
+      sequence, state or decision diagram per flow the change adds or alters,
+      using the real routes, hook events, CLI commands, event kinds and
+      statuses).
+    - >-
+      "## Flows" MUST also contain: (1) a Mermaid flowchart of the user flow
+      (engineer, presenter or tech lead, from trigger to outcome); (2) a Mermaid
+      flowchart of the system flow (hook event, route, goroutine, store, SSE,
+      response, in order); (3) a Mermaid flowchart of the data stores the
+      change reads or writes (events.jsonl, meta.json, server.json, config.yaml,
+      transcripts, in-memory projection, browser store) and how data moves
+      between them. A diagram may serve two of these only if it fully shows
+      both.
+    - >-
+      Each diagram has one sentence above it saying what it shows and which
+      decision it applies, and MUST render without error (checked with
+      `npx -y @mermaid-js/mermaid-cli` before the artifact is finished; if the
+      tool is unavailable, say so in the design). A change with no runtime flow
+      still carries the HLD and says under LLD that no runtime flow changes. A
+      flow already drawn in ARCHITECTURE.md is linked and shown only as far as
+      the change alters it.
+    - >-
+      Decisions list the alternative rejected and why, and name any new
+      dependency with its licence. A new Go module or npm package needs a
+      reason the standard library or existing code cannot cover.
+
+  tasks:
+    - >-
+      Every tasks.md MUST open with a "## 1. Risk and gates" group recording:
+      the risk level (low, moderate, high) and the reason; the owner role and
+      any helper roles per stage; every stage or gate skipped and why; the
+      project skills (.claude/skills/specwave-*) and global skills that apply;
+      and the preflight result. A time cap or token saving is never a reason to
+      skip a gate.
+    - >-
+      Implementation groups follow, owned by one role each; a group whose files
+      belong to another role names that role. Every task states how it is
+      verified: a test, a command with expected output, a grep, a fixture, or a
+      delivered file.
+    - >-
+      The Tests task follows TEST SCOPE in operations.apply.guidance and names
+      the exact Go packages, web test files, golden sessions, fixtures and e2e
+      specs to run.
+    - >-
+      When the change alters the projection, a task updates the Go projector,
+      the TypeScript reducer and the golden files in testdata/sessions together
+      and runs the parity test in both languages.
+    - >-
+      When the change touches the hook endpoint path, a task runs the NFR-01
+      load test (200 events/s, p99 < 20 ms) and the fail-open checks (server
+      down, malformed JSON, full queue).
+    - >-
+      Every tasks.md MUST carry a numbered "Documentation" group after the
+      implementation groups and before the review group, with: one task per
+      document named in the proposal Impact (update the section, keep TRD §7
+      and ARCHITECTURE §8 in step, keep README features mirroring TRD §3.1,
+      keep RESEARCH.md claim tags); a task that runs the docs-keeper sweep; and
+      a task verifying with git diff that assets/logo/ and docs/LOGO.md were not
+      modified unless the change is about the logo.
+    - >-
+      Every tasks.md MUST end with a numbered "Review" group: the stage 5 gate
+      for its risk level, one line per loop round naming what was rerun, and
+      the PR body and commit message delivery.
+
+# Per-operation guidance
+operations:
+  apply:
+    guidance:
+      - >-
+        AUTHORITY: this guidance is binding for apply in this repository. It
+        replaces the generic steps of the openspec-apply-change skill where they
+        differ: the main session orchestrates and delegates every tasks.md item
+        to its owning .claude/agents/specwave-* role and does not write the code
+        itself; a task is ticked only after its owner reports and the report is
+        verified; gate findings follow LOOP instead of pausing; archive is
+        suggested only after the required gate returns ship and the PR body and
+        commit message are shown. Pause only for a real blocker or an ambiguity
+        that changes the spec. CLAUDE.md and the specwave-invariants skill
+        govern how code is built; where a line below disagrees with them,
+        CLAUDE.md wins and the conflict is reported.
+      - >-
+        PREFLIGHT, once, by the orchestrator before stage 1: (1) git status
+        --short --branch, then work on branch change/<name> (a git worktree
+        under .claude/worktrees/<name> only when changes of one wave run in
+        parallel); (2) confirm every Depends on change in ROADMAP.md is archived
+        or explicitly accepted by the user as in flight; (3) openspec validate
+        <name> --strict passes; (4) toolchain present: go version, node and pnpm
+        when web/ is touched, openspec --version when the OpenSpec contract is
+        touched; (5) port 4777 free (lsof -i :4777) before any server or e2e
+        run, and never kill a process that is not this change's own; (6) use a
+        scratch store dir in the session scratchpad (store.dir) for every run,
+        never the user's real .specwave/. Record the result in the Risk and
+        gates group.
+      - >-
+        RISK LEVEL, set at preflight: low = docs, config, scaffolding, pure UI
+        copy or styling; moderate = ordinary behaviour change in one package or
+        view; high = anything SEC-marked in ROADMAP.md, the hook endpoint or any
+        hook response, the approval broker, steering or pause, redaction or
+        export, the token or Host/Origin guard, the projector or event schema
+        (replay compatibility, NFR-07), concurrency in the pipeline or hub, and
+        launchers or release signing (supply chain). The level selects stages
+        and the final gate; every skipped stage is recorded with its reason.
+      - >-
+        SKILLS, named in each brief that needs them: specwave-invariants for
+        every role; specwave-hook-contract for adapter, ingest, approval,
+        steering, pause, hooks.json and forwarder work; specwave-event-model for
+        schema, store, projector, hub, enrichers and the web store;
+        specwave-openspec-contract for stage detection and reconciliation;
+        specwave-design-system and frontend-design for web/; golang-patterns,
+        golang-pro and golang-testing for Go. If a skill is missing from the
+        session, the brief and the handoff say so and never claim it was
+        applied.
+      - >-
+        Stage 1, implementation, by ownership: specwave-go-backend owns cmd/ and
+        internal/{event,store,project,hub,api,approval,steer,redact,export,
+        enrich/correlate,enrich/transcript,config}; specwave-harness-adapter owns
+        internal/adapter/, testdata/hooks/, hooks/, .claude-plugin/, bin/ and
+        skills/specwave/; specwave-openspec-integration owns
+        internal/enrich/{stage,openspec} and testdata/openspec/;
+        specwave-frontend owns web/ and internal/web/; specwave-release-engineer
+        owns Makefile, .github/, .goreleaser.yaml, npm/ and repository hygiene
+        files. Roles run in parallel only when their files are disjoint; none
+        edits another's files, and none uses git checkout, git restore or git
+        stash on a shared worktree. Each implementer runs the smallest useful
+        verification (go vet and go test -race on its packages, pnpm --dir web
+        test and build on its files) and reports exact commands and results.
+      - >-
+        Stage 2, contract check, read-only, when the change reads or returns a
+        harness payload or reads OpenSpec output: specwave-harness-adapter
+        confirms every hook field used exists in a recorded fixture and every
+        response matches the specwave-hook-contract table;
+        specwave-openspec-integration confirms every OpenSpec field used exists
+        in the 1.17.x and 2.2.x fixtures. A field confirmed only against live
+        docs is recorded in RESEARCH.md with a [verified] tag and the date.
+        Otherwise skipped with the reason recorded.
+      - >-
+        Stage 3, specwave-qa-engineer, when the change needs golden sessions,
+        reducer parity, correlation fan-out fixtures (2, 6, 20 agents, nested,
+        interleaved), the NFR-01 load test, the fake-harness approval suite or
+        fail-open checks; otherwise skipped, because stage 1 owns verification.
+        It reuses existing tests and adds cases only for material gaps. Tests
+        name the TRD id they check.
+      - >-
+        TEST SCOPE, binding, by risk level: low and moderate run only the
+        affected Go packages (go test -race ./internal/<pkg>/...) and the web
+        test files that import a changed module (found by grep over web/src),
+        plus every test the change adds, plus the golden parity test whenever
+        the projection or reducer moved. High runs go vet ./..., go test -race
+        ./..., pnpm --dir web test, the golden parity test in both languages,
+        and the NFR-01 load test when the hook path moved, all on the branch
+        only; no comparison run against main. A failure is investigated on the
+        branch; only that one test may be run on main when it may be
+        pre-existing. The Tests task names what it ran and the review group
+        records each run with counts.
+      - >-
+        Stage 4, browser and seam check by specwave-qa-engineer, when the change
+        has a browser surface or a seam (SSE stream, hook response, CLI command,
+        launcher). For a browser surface it writes and runs a Playwright spec at
+        web/e2e/specs/<name>.spec.ts against `specwave demo` or a recorded
+        session served with `specwave replay`, on 127.0.0.1 with a scratch
+        store dir. One test() per spec scenario the browser can show, titled
+        "<capability> › <scenario>" exactly as in the delta spec, each WHEN/THEN
+        a test.step(); a full-page screenshot attached after every step,
+        screenshot on, video and trace retain-on-failure; an axe scan per view
+        with no serious issues (FR-84); light and dark theme; a reduced-motion
+        run when the change animates. Run at 1280 always and add 400 only when
+        layout changes, otherwise record "400 skipped: no layout change". Every
+        non-loopback request is blocked with page.route and logged, and any
+        logged request fails the run (NFR-10). The HTML report goes to the
+        session scratchpad (<name>-e2e/report/) with open: never. A scenario the
+        browser cannot reach (hook response, timeout, concurrency) is listed as
+        "not in e2e: <reason>" with the Go test that covers it.
+      - >-
+        Stage 4 regression: besides its own spec, run the existing e2e tests
+        that open the same view, found by grep over web/e2e/specs/ for the
+        component name, route or data-testid the change touches; run only those
+        titles with --grep, never the whole folder. No match is recorded as "e2e
+        regression: none open the view". After the run the orchestrator gives
+        the user a table (scenario, viewport, theme, pass/fail, absolute paths
+        of video and screenshots) and the absolute path of the report index.html
+        with `npx playwright show-report <dir>`; it does not open the user's
+        browser. Stage 4 is complete only after the user has had the report; the
+        user's findings go back to stage 1.
+      - >-
+        DOCUMENTATION: specwave-docs-keeper runs the tasks.md Documentation group
+        after stage 4 (or the last stage that ran) and before stage 5, alone, so
+        the sweep sees the code that ships and the gate reviews the docs the
+        sweep produced.
+      - >-
+        Stage 5, final gate on one stable snapshot, read-only, by risk: low =
+        the stage 1 verification already recorded; moderate =
+        specwave-qa-engineer (acceptance and test evidence against the delta
+        spec scenarios); high = specwave-qa-engineer and
+        specwave-security-reviewer, which may run concurrently. The security
+        reviewer checks SEC-01..SEC-12, fail-open, the hook-response rules,
+        licences, cgo and egress. Each ends with ship or do-not-ship and the
+        minimum fix set. No routine per-task reviews.
+      - >-
+        LOOP, bounded by impact: when a gate returns do-not-ship or a stage
+        finding needs a code change, the owning stage 1 role fixes it, then only
+        the checks whose evidence the fix invalidates run again (contract check
+        if a payload or response moved, qa-engineer if tests or the browser
+        surface moved, docs-keeper if documented behaviour moved), and every
+        required gate concludes again on the final state. Unchanged evidence is
+        reused and labelled as reused. Collect every finding of a round before
+        any fix, hand them to each owning role in one brief, and rerun once
+        after all land. A fix limited to copy or CSS that moves no element
+        re-captures only the affected screenshot. Inside a loop the same
+        docs-keeper is messaged with the moved behaviour instead of a new full
+        sweep. Record each loop in the Review group.
+      - >-
+        PR BODY, written only after the required gate returns ship and every
+        task is ticked, as PR-<nn>-<name>.md in the session scratchpad and shown
+        raw in a fenced markdown block. Five sections in this order and no
+        others: ## Summary (one or two sentences: what the change does and for
+        whom), ## Changes (3 to 6 one-line bullets: endpoint, hook response,
+        event kind, CLI command, config key, view; BREAKING marked in the line),
+        ## Verification (one `- [x] <check> — <result>` line per check actually
+        run, `- [ ] <check> — not run: <reason>` otherwise; results come from
+        the command output, never from memory), ## Operational Impact (exactly
+        three lines: `- Hook contract/plugin: ...`, `- Config/CLI/API: ...`,
+        `- Build/release: ...`, each None or the concrete item), ## Risk and
+        Rollback (exactly `- Risk: ...` and `- Rollback: ...`). No tables, no
+        sub-headings, no agent or pipeline narrative. Not committed or posted
+        until the user says so.
+      - >-
+        COMMIT MESSAGE, written with the PR body, before it, as
+        <name>-commit.txt in the same scratchpad and shown raw. Title
+        `type(scope): message`, imperative, at most 72 characters, type one of
+        feat, fix, refactor, test, docs, build, ci, chore; scope is the package
+        or area (api, adapter, store, project, web, plugin, release, docs); a
+        blank line; 3 to 6 `- ` bullets of concrete changes including the
+        OpenSpec change name. Nothing is committed, pushed or tagged until the
+        user says so.
+  archive:
+    guidance:
+      - >-
+        Before moving the change, specwave-docs-keeper sweeps docs/,
+        README.md, CLAUDE.md and .claude/skills/specwave-* against the final
+        state, every time. If it amends anything, the Review group gains a line
+        naming what moved, and archive proceeds only after that line is ticked.
+      - >-
+        Run openspec validate <name> --strict, then archive so the delta specs
+        merge into openspec/specs/. After archive, check the new or updated main
+        spec has a real Purpose (no TBD placeholder) and mark the change's row in
+        openspec/ROADMAP.md as archived with the date.
+      - >-
+        A change marked SEC in ROADMAP.md is archived only after
+        specwave-security-reviewer returned VERDICT: pass on the final state.
+      - >-
+        CLEANUP, after the sweep and before the move: remove what this change's
+        apply created and nothing else. (1) Its worktree under
+        .claude/worktrees/<name>, only when git status there is clean and its
+        branch is merged into main (git merge-base --is-ancestor); then git
+        worktree remove, delete the local branch, git worktree prune. Remote
+        branches are deleted only when the user asks. (2) Servers it started
+        (specwave serve, demo, replay, Vite dev server, Playwright web server),
+        stopped by PID after the command line or port proves they are its own.
+        (3) Scratch store dirs, fixtures-in-progress and e2e output in the
+        session scratchpad; keep the PR body and commit message. Never touch the
+        user's real .specwave/, ~/.cache/specwave/ or ~/.claude/ files. A
+        leftover whose owner is unclear is reported, not removed. Verify with git
+        worktree list and lsof -i :4777, and add one ticked Review line naming
+        what was removed and what was left and why.

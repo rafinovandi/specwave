@@ -1,0 +1,82 @@
+# Spec Delta
+
+## Purpose
+
+Defines how the specwave server process starts, attaches to an existing instance, reports liveness, and stops for a single project, bound to loopback only.
+
+## ADDED Requirements
+
+### Requirement: Loopback-only bind
+The server SHALL listen on `127.0.0.1` at the configured port (default 4777). A non-loopback bind MUST require the explicit `--unsafe-bind` flag and MUST print a warning (SEC-01).
+
+#### Scenario: Default bind
+- **WHEN** the user runs `specwave serve`
+- **THEN** the server listens on `127.0.0.1:4777` and on no other interface
+
+#### Scenario: Non-loopback without flag
+- **WHEN** the user requests a non-loopback address without `--unsafe-bind`
+- **THEN** the command exits non-zero with a message explaining the flag and does not listen
+
+### Requirement: Idempotent start
+`specwave serve` SHALL attach to a running server for the same project instead of starting a second process (FR-04).
+
+#### Scenario: Second serve call
+- **WHEN** `specwave serve` is run twice in the same project
+- **THEN** exactly one server process remains and the second call reports the existing URL and exits 0
+
+### Requirement: Port conflict message
+When the port is held by a process that is not this project's specwave server, `serve` SHALL exit non-zero and name the owning process when the OS reports it (ADR-007, ARCHITECTURE §15).
+
+#### Scenario: Port taken by another program
+- **WHEN** another program listens on 4777 and the user runs `specwave serve`
+- **THEN** the command exits non-zero with a message naming the port and, where available, the owning process
+
+### Requirement: Runtime file
+On start the server SHALL write `.specwave/run/server.json` containing pid, port, a hash of the token, and start time, with file mode `0600` inside directories of mode `0700` (SEC-05).
+
+#### Scenario: Runtime file permissions
+- **WHEN** the server has started
+- **THEN** `server.json` exists with mode `0600`, its parent directories have mode `0700`, and it contains no plaintext token
+
+### Requirement: Git exclusion
+When the server creates `.specwave/` inside a git work tree it SHALL add `.specwave/` to `.git/info/exclude` once and MUST NOT edit `.gitignore` (TRD §8).
+
+#### Scenario: First start in a git repo
+- **WHEN** the server creates `.specwave/` for the first time in a git repository
+- **THEN** `.git/info/exclude` contains `.specwave/` exactly once and `.gitignore` is unchanged
+
+### Requirement: Health endpoint
+`GET /healthz` SHALL return 200 with JSON `{"ok":true,"version":<string>,"pid":<number>}` and MUST NOT require a token (TRD §7.2, ARCHITECTURE §8).
+
+#### Scenario: Health check
+- **WHEN** a client requests `GET /healthz` without credentials
+- **THEN** the response is 200 with `ok` true and the running version and pid
+
+### Requirement: Stop command
+`specwave stop` SHALL stop the server for the current project and remove its runtime file (TRD §7.1).
+
+#### Scenario: Stop a running server
+- **WHEN** a server is running and the user runs `specwave stop`
+- **THEN** the process exits, the port is released, and `server.json` is removed
+
+#### Scenario: Stop with nothing running
+- **WHEN** no server is running and the user runs `specwave stop`
+- **THEN** the command exits 0 with a message that nothing was running
+
+### Requirement: Version command
+`specwave version` SHALL print the version, commit, and build date embedded at build time (TRD §7.1).
+
+#### Scenario: Print version
+- **WHEN** the user runs `specwave version`
+- **THEN** output contains the build-time version, commit, and date
+
+### Requirement: Startup and footprint budget
+The binary SHALL be built with `CGO_ENABLED=0`, have no runtime dependencies, be under 25 MB, and reach listening state in under 300 ms from cold start (NFR-03, NFR-04).
+
+#### Scenario: Cold start
+- **WHEN** `specwave serve` is started on a supported platform with no prior state
+- **THEN** `/healthz` answers within 300 ms of process start
+
+#### Scenario: Static binary
+- **WHEN** the release build is inspected
+- **THEN** it is statically linked and smaller than 25 MB

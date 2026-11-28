@@ -1,0 +1,61 @@
+---
+name: specwave-invariants
+description: Settled Specwave design constraints (fail open, event log is truth, attach never own, CLI-only OpenSpec, harness isolation, one static binary, local and private). Load before writing or reviewing any Specwave code, spec, or task so no change quietly contradicts an accepted ADR.
+---
+
+# Specwave invariants
+
+These come from `docs/ARCHITECTURE.md` §1 and §16 and `docs/TRD.md` §6 and §10. A change that
+needs to break one stops and asks the user for an explicit decision. Never work around one.
+
+## Behaviour
+
+1. **Fail open (NFR-05, ADR-006).** No Specwave failure may block or alter an agent session.
+   - `POST /v1/hooks/{harness}` always answers 2xx for a well-formed HTTP request.
+   - Body is empty or a JSON object. Never a non-JSON non-empty body.
+   - Malformed payload gets `{}` plus a `note` event.
+   - Full ingest queue drops and counts; never slows the handler.
+   - Observational hooks answer in < 20 ms p99 (NFR-01).
+2. **Never decide for the user (SEC-07).** The approval broker never emits `allow`/`deny` by itself.
+   Timeout, shutdown, last viewer leaving, internal error all give an empty body.
+3. **Attach, never own (ADR-011, ADR-012, ADR-013).** No PTY, no launching the agent. Only channels back:
+   `additionalContext` (note), `decision: "block"` on `SubagentStop` at most once per agent (note),
+   `permissionDecision: "deny"` on `PreToolUse` (soft pause). Never `updatedInput`, never `allow`
+   from the steering path, never `continue: false`.
+4. **The event log is the truth (ADR-003).** State = pure fold `project.Apply(state, event)` over the
+   append-only JSONL log. Live view, replay, export share one code path. TS reducer mirrors Go
+   projector; `testdata/sessions` golden files run against both.
+5. **OpenSpec through its CLI only (ADR-009).** `openspec … --json` only. No markdown parsing. CLI output
+   wins over inference. Skill names discovered at session start. Never refuse to start on an
+   OpenSpec version (FR-26).
+6. **Steering is gated.** `interaction.steer` defaults to `false` until the M0 spike confirms delivery (R7).
+   Notes come only from the token-gated API, verbatim, in the fixed envelope (SEC-11).
+
+## Structure
+
+- **Harness isolation.** Harness field names (`tool_use_id`, `hook_event_name`, `agent_transcript_path`, …)
+  appear only under `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`,
+  `store` import `event` only; `api` composes. Only `internal/api` may import `internal/adapter/...`.
+- **One static binary (ADR-002).** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native deps.
+  JSONL not SQLite. SSE not WebSocket. UI embedded with `go:embed`. Binary < 25 MB.
+- **Name is one constant (R6).** Binary, package, and paths derive from a single `Name` constant.
+
+## Security
+
+- Bind `127.0.0.1` only; other binds need `--unsafe-bind` and print a warning (SEC-01).
+- 256-bit token per start, in URL fragment, never logged; mutating routes and SSE require it (SEC-02).
+- Validate `Host` and `Origin` on every request; emit no CORS headers (SEC-03).
+- Hook endpoint: loopback only, 1 MiB limit (SEC-04). Files `0600`, dirs `0700` (SEC-05).
+- Redact exports by default; mask secrets before the hub (SEC-06). Strict CSP (SEC-08).
+- Agent text rendered as text nodes only (SEC-09). No telemetry (SEC-10).
+
+## Licensing
+
+Dependencies MIT, BSD, Apache-2.0, or ISC only. No GPL/AGPL; never copy from `spec-workflow-mcp`.
+Never combine the Specwave and OpenSpec logos or imply Specwave is official OpenSpec.
+
+## Docs hygiene
+
+When a requirement, endpoint, config key, or event kind changes, update every doc that mentions it:
+TRD §7 summarises ARCHITECTURE §8; README feature list mirrors TRD §3.1. Keep RESEARCH.md claim tags
+(**[verified]**, **[reported]**, **[inference]**).

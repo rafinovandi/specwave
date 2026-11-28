@@ -1,0 +1,77 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Current state: design phase
+
+No implementation exists yet. The repository holds design documents, a logo set, and one landing-page prototype. There is no build system, no tests, no linter, and no package manifest. Do not assume `make`, `go`, or `pnpm` commands work until the corresponding files have been added.
+
+What exists today:
+
+- `docs/TRD.md` — requirements (`FR-…`, `NFR-…`, `SEC-…` ids), scope, milestones M0–M6, risks R1–R9.
+- `docs/ARCHITECTURE.md` — system design, `CrewEvent` schema, algorithms, HTTP API, security model, ADRs. Refers to TRD ids.
+- `docs/RESEARCH.md` — competitive analysis and feasibility. Claims are tagged **[verified]**, **[reported]**, or **[inference]**; keep that tagging when editing.
+- `docs/LOGO.md` + `assets/logo/` — logo files and usage rules.
+- `site/index.html` — landing page prototype.
+
+The three docs cross-reference each other by section and id. When a requirement, endpoint, config key, or event kind changes, update every document that mentions it (TRD §7 summarises the API that ARCHITECTURE §8 specifies in full; the README feature list mirrors TRD §3.1).
+
+## Implementation plan and sub-agents
+
+- `openspec/ROADMAP.md` breaks v0.1 into 38 small OpenSpec changes in seven waves (M0–M6), each with one capability, an owner sub-agent, and its dependencies. Apply in wave order.
+- Sub-agents live in `.claude/agents/specwave-*.md` (go-backend, harness-adapter, openspec-integration, frontend, qa-engineer, release-engineer, security-reviewer, docs-keeper). Delegate each change to its owner; run `specwave-security-reviewer` before archiving changes marked **SEC**.
+- `openspec/config.yaml` holds the binding artifact rules and the apply/archive pipeline (risk level, stages 1–5, test scope, e2e, loop, PR body, commit message, cleanup). Follow it during apply and archive.
+- Project skills in `.claude/skills/specwave-*` (invariants, hook-contract, event-model, openspec-contract, design-system) condense the docs for those agents. Update them when the docs they summarise change.
+
+## Commands
+
+Preview the landing page (no build step):
+
+```bash
+open site/index.html
+```
+
+Planned, per ARCHITECTURE.md §14 — not yet available:
+
+- `make build` runs `pnpm --dir web build`, then `go build` with `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=…"`.
+- Releases via GoReleaser on tag; the plugin, binary, and npm package share one SemVer version.
+
+## What is being built
+
+Specwave is a local, real-time dashboard for OpenSpec changes and the sub-agents working on them. It ships as a Claude Code plugin plus one static Go binary with an embedded Preact UI, serving on `127.0.0.1:4777`.
+
+Data flow: Claude Code hooks (HTTP POST) → harness adapter → enrichers → JSONL store → projector → SSE hub → browser. The browser sends approvals, notes, and pauses back by POST; the server returns them to the agent inside hook responses.
+
+The planned repository layout is in ARCHITECTURE.md §4. Follow it when creating the first source files.
+
+## Design constraints that shape every change
+
+These are settled decisions (ARCHITECTURE.md §1 and §16). Code or doc changes that contradict them need an explicit decision from the user, not a quiet workaround.
+
+- **Fail open.** No Specwave failure may block or alter an agent session. The hook endpoint always returns 2xx with either an empty body or a JSON object; malformed input gets `{}`. A full ingest queue drops events rather than slowing the agent.
+- **The event log is the truth.** State is a pure fold over an append-only JSONL log (`project.Apply(state, event) state`). Live view, replay, and HTML export share one code path. The TypeScript reducer must mirror the Go projector, checked by shared golden files in `testdata/sessions`.
+- **Never decides for the user.** The approval broker never emits `allow` or `deny` by itself. Timeout, shutdown, no connected viewer, and internal errors all produce an empty body so the terminal prompt appears.
+- **Attach, never own.** No PTY, no launching the agent. The only channel back to an agent is a documented hook response: `additionalContext` (note), `decision: "block"` on `SubagentStop` (note, at most once per agent), `permissionDecision: "deny"` (soft pause). Never set `updatedInput`, never return `allow` from the steering path, never emit `continue: false`.
+- **OpenSpec through its CLI only.** Read state from `openspec … --json`. No markdown parsing. CLI output wins over inference. OpenSpec skill names are discovered at session start, not hard-coded (OpenSpec 2.0 removed `/opsx:*` commands in favour of `/openspec-*` skills).
+- **Harness isolation.** Harness-specific field names live only in `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything.
+- **One static binary.** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native dependencies. Persistence is JSONL, not SQLite. UI transport is SSE, not WebSocket.
+- **Local and private.** Loopback bind only, per-start bearer token on mutating routes and the SSE stream, `Host`/`Origin` validation, strict CSP, agent text rendered as text nodes only, no telemetry. Exports are redacted by default.
+- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code; this rules out copying from `spec-workflow-mcp`.
+
+Steering ships behind `interaction.steer` (default `false`) until the M0 spike confirms that `additionalContext` returned for a sub-agent's hook reaches that sub-agent (TRD R7).
+
+## Landing page prototype (`site/index.html`)
+
+One self-contained file: inline CSS, inline JS in a single IIFE, no build, no dependencies beyond Google Fonts. It references the favicon by relative path (`../assets/logo/`), so it must stay one level below the repository root.
+
+- Colours, radii, spacing, and shadows are CSS custom properties on `:root`, with dark values under both `@media (prefers-color-scheme: dark)` and `:root[data-theme="dark"]`. Components use tokens, never literal colour values. Change both dark blocks together.
+- Component classes are prefixed `sw-` (design-system components) and `dm-` (the demo).
+- The interactive crew demo is a small scripted event engine deliberately shaped like the real one: a timeline of effects applied to a state object, then rendered. Keep it consistent with the `CrewEvent` kinds and agent statuses in ARCHITECTURE.md when either changes.
+- Status is never shown by colour alone: every status has a word and an icon. Motion honours `prefers-reduced-motion`.
+
+## Naming and branding
+
+- "Specwave" is a working name with a known conflict (TRD R6, RESEARCH.md §8). The binary and package name should be a single constant so it can change before the first npm publish.
+- Specwave is independent of OpenSpec and Fission AI. Never combine the logos or imply it is an official OpenSpec product.
+- Use the logo SVGs as they are; do not redraw, retype, or recolour them (docs/LOGO.md).
+- The UI is planned in English and Bahasa Indonesia.
