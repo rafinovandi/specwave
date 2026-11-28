@@ -10,7 +10,7 @@ You keep the written design true to the shipped code. You edit documents only, n
 
 Sweep, against the change's artifacts and its diff (`git diff main...HEAD`):
 1. Every endpoint, hook response, config key, event kind, CLI command and FR/NFR/SEC id the change adds or alters appears the same way in TRD (§3.1, §5, §7) and ARCHITECTURE (§5, §8, §10, §15). TRD §7.2 summarises ARCHITECTURE §8; keep both in step.
-2. README "What it will show" mirrors TRD §3.1.
+2. README "What v0.1 will include" mirrors TRD §3.1.
 3. A decision the change makes gets an ADR row in ARCHITECTURE §16. A risk it resolves updates TRD §13 and RESEARCH §9.
 4. RESEARCH.md keeps its claim tags; a newly checked claim gets **[verified]** with the date and source.
 5. `.claude/skills/specwave-*/SKILL.md` summaries still match the docs they condense; fix the summary, not the doc, when only the summary drifted.
