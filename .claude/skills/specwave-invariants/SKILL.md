@@ -11,7 +11,7 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 ## Behaviour
 
 1. **Fail open (NFR-05, ADR-006).** No Specwave failure may block or alter an agent session.
-   - `POST /v1/hooks/{harness}` always answers 2xx for a well-formed HTTP request.
+   - `POST /v1/hooks/{harness}` always answers 2xx for a well-formed HTTP request that passes the Host/Origin guard (a foreign Host or Origin gets 403; real hook traffic never has one).
    - Body is empty or a JSON object. Never a non-JSON non-empty body.
    - Malformed payload gets `{}` plus a `note` event.
    - Full ingest queue drops and counts; never slows the handler.
@@ -49,9 +49,16 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 
 - Bind `127.0.0.1` only; `serve --host <ip>` with a non-loopback IP needs `--unsafe-bind` and prints a
   warning (SEC-01).
-- 256-bit token per start, in URL fragment, never printed by `serve` or logged; `server.json` holds only
-  `token_hash`; mutating routes and SSE require it (SEC-02).
-- Validate `Host` and `Origin` on every request; emit no CORS headers (SEC-03).
+- 256-bit token per start (32 bytes `crypto/rand`, base64url), delivered only in the URL fragment of
+  the `serve --open` link; never logged, never printed without `--open`. Kept in server memory and
+  `.specwave/run/token` (`0600`, removed on stop only when it matches); `server.json` holds only
+  `token_hash` (ADR-023). The browser keeps it in memory only (SEC-02).
+- Token required (`Authorization: Bearer`) on mutating routes, `/v1/stream`, and the session-data
+  reads `/v1/state`, `/v1/sessions`, `/v1/export`; only `/v1/stream` also takes `?token=`. `/healthz`,
+  hooks, and the UI are public. Missing or wrong token gives `401`, the handler never runs (SEC-02, FR-64).
+- Guard order on every route: Host → Origin → token. `Host` only `127.0.0.1:<port>` or
+  `localhost:<port>`; `Origin`, when present, must match (`null` rejected); `403 {"error":"forbidden"}`.
+  No CORS headers. Request log redacts credentials as `[redacted]` (SEC-03, ARCH §8).
 - Hook endpoint: loopback only, 1 MiB limit (SEC-04). Files `0600`, dirs `0700` (SEC-05).
 - Redact exports by default; mask secrets before the hub (SEC-06). Strict CSP (SEC-08), plus
   `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, on every `internal/web` response.

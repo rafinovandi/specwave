@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -31,8 +32,8 @@ type serverInfo struct {
 	Version   string    `json:"version"`
 }
 
-// url is the dashboard address. It carries no token: the token lives only in
-// the server's memory (and the browser tab, once add-api-auth-guard lands).
+// url is the server address without a token, safe to print anywhere. The
+// link with the token is dashboardLink, printed only by serve --open.
 func (s serverInfo) url() string {
 	return "http://" + net.JoinHostPort(probeHost(s.Host), strconv.Itoa(s.Port)) + "/"
 }
@@ -51,13 +52,15 @@ func probeHost(host string) string {
 	return host
 }
 
-// newToken returns a fresh 256-bit bearer token, hex-encoded. Tests replace it.
+// newToken returns a fresh 256-bit bearer token from crypto/rand, encoded
+// as unpadded base64url so it needs no escaping in a URL fragment (SEC-02).
+// Tests replace it.
 var newToken = func() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate token: %w", err)
 	}
-	return hex.EncodeToString(b), nil
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 func hashToken(token string) string {
@@ -65,10 +68,13 @@ func hashToken(token string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// maxServerJSON bounds what readServerInfo reads; a real record is ~250 bytes.
+const maxServerJSON = 64 << 10
+
 // readServerInfo loads server.json. A missing file returns fs.ErrNotExist.
 func readServerInfo(path string) (serverInfo, error) {
 	var s serverInfo
-	data, err := os.ReadFile(path)
+	data, err := readFileChecked(path, maxServerJSON)
 	if err != nil {
 		return s, err
 	}
@@ -84,9 +90,15 @@ func writeServerInfo(path string, s serverInfo) error {
 	if err != nil {
 		return fmt.Errorf("encode server.json: %w", err)
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".server-*.json")
+	return writeFileAtomic(path, append(data, '\n'))
+}
+
+// writeFileAtomic replaces path with data through a 0600 temp file in the
+// same directory, so a reader never sees a partial file or a wider mode.
+func writeFileAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
 	if err != nil {
-		return fmt.Errorf("create temp server.json: %w", err)
+		return fmt.Errorf("create temp file for %s: %w", path, err)
 	}
 	tmp := f.Name()
 	cleanup := func() { _ = os.Remove(tmp) }
@@ -95,7 +107,7 @@ func writeServerInfo(path string, s serverInfo) error {
 		cleanup()
 		return fmt.Errorf("chmod %s: %w", tmp, err)
 	}
-	if _, err := f.Write(append(data, '\n')); err != nil {
+	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		cleanup()
 		return fmt.Errorf("write %s: %w", tmp, err)
@@ -144,6 +156,9 @@ func probeHealth(ctx context.Context, host string, port int) (api.Health, error)
 	if err != nil {
 		return h, err
 	}
+	// The guard accepts only 127.0.0.1:<port> or localhost:<port> as Host
+	// (SEC-03), also when the server listens on another loopback address.
+	req.Host = net.JoinHostPort(defaultHost, strconv.Itoa(port))
 	res, err := probeClient.Do(req)
 	if err != nil {
 		return h, err
@@ -159,6 +174,32 @@ func probeHealth(ctx context.Context, host string, port int) (api.Health, error)
 		return h, errors.New("healthz: ok is false")
 	}
 	return h, nil
+}
+
+// Probe retries before a recorded server with a live pid counts as stale.
+var (
+	probeAttempts = 3
+	probeBackoff  = 100 * time.Millisecond // doubled after each failed attempt
+)
+
+// liveServerPatient is liveServer with retries while the pid is alive.
+// A dead pid fails at once: there is nothing to wait for.
+func liveServerPatient(ctx context.Context, s serverInfo) bool {
+	wait := probeBackoff
+	for attempt := 1; ; attempt++ {
+		if liveServer(ctx, s) {
+			return true
+		}
+		if attempt >= probeAttempts || !processAlive(s.PID) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
 }
 
 // liveServer reports whether the server recorded in s is running: its pid is

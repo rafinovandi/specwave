@@ -326,7 +326,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 
 | Command | Purpose |
 |---|---|
-| `specwave serve [--port 4777] [--host 127.0.0.1] [--unsafe-bind] [--detach] [--quiet] [--open]` | Start the server for this project, or attach to the one already running. `--port 0` picks a free port and records it in `.specwave/run/server.json`. `--host` takes an IP address (or `localhost`); a non-loopback one needs `--unsafe-bind` and prints a warning (SEC-01). `--detach` runs in the background, logs to `.specwave/run/server.log`, and returns once `/healthz` answers. `--quiet` prints nothing on success. `--open` is not implemented yet; it comes with `add-specwave-skill` (FR-91). |
+| `specwave serve [--port 4777] [--host 127.0.0.1] [--unsafe-bind] [--detach] [--quiet] [--open]` | Start the server for this project, or attach to the one already running. `--port 0` picks a free port and records it in `.specwave/run/server.json`. `--host` takes an IP address (or `localhost`); a non-loopback one needs `--unsafe-bind` and prints a warning (SEC-01). `--detach` runs in the background, logs to `.specwave/run/server.log`, and returns once `/healthz` answers. `--quiet` prints nothing on success, except the `--open` link. `--open` prints `specwave dashboard: http://127.0.0.1:<port>/#token=<token>` and opens it in the default browser. It works on a fresh start, after `--detach`, and on attach. If no browser opener is available, it still prints the link, writes a one-line note to stderr, and exits 0 (FR-91, SEC-02). |
 | `specwave stop` | Stop the server for this project. Prints a message and exits 0 when nothing is running. |
 | `specwave status [--json]` | Show server, session, and change state. |
 | `specwave export [--session <id\|latest>] [-o file] [--include-content]` | Write an HTML export. |
@@ -336,25 +336,30 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | `specwave doctor` | Diagnose the installation. |
 | `specwave version` | Print version, commit, and build date. |
 
-Exit codes: `0` success, including attaching to a running server and `stop` with nothing running; `1` runtime failure (port in use, I/O error, background server did not answer); `2` usage error (unknown command or flag, refused non-loopback bind).
+Exit codes: `0` success, including attaching to a running server and `stop` with nothing running; `1` runtime failure (port in use, I/O error, background server did not answer, `--open` found no token file matching the running server); `2` usage error (unknown command or flag, refused non-loopback bind).
 
-`serve` never prints or logs the session token; `server.json` holds only its SHA-256 (`token_hash`). How the browser receives the token (SEC-02) is owned by `add-api-auth-guard`.
+`serve` prints the session token only with `--open`, inside the dashboard link, and never logs it. The token is kept in server memory and in `.specwave/run/token` (`0600`, removed on stop), which lets an attaching `serve --open` rebuild the link. `server.json` holds only its SHA-256 (`token_hash`). The browser keeps the token in memory only (SEC-02, ARCHITECTURE §8, ADR-023).
 
 ### 7.2 HTTP API (summary)
 
+Every request on every route passes the `Host` check, then the `Origin` check (SEC-03; `403` `{"error":"forbidden"}`), then the token check on token-required routes (SEC-02; `401` `{"error":"unauthorized"}` with `WWW-Authenticate: Bearer`, no side effect). "Requires the token" means `Authorization: Bearer <token>`. No CORS headers are sent.
+
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/v1/hooks/{harness}` | Ingest a hook payload. |
-| `GET` | `/v1/state` | Full projection snapshot. |
-| `GET` | `/v1/stream` | Server-Sent Events; supports `Last-Event-ID`. |
+| `POST` | `/v1/hooks/{harness}` | Ingest a hook payload. No token (SEC-04 compensates). |
+| `GET` | `/` and static assets | The dashboard UI. No token. |
+| `GET` | `/v1/state` | Full projection snapshot. Requires the token. |
+| `GET` | `/v1/stream` | Server-Sent Events; supports `Last-Event-ID`. Requires the token, as a header or `?token=`; the only route that accepts a query token. |
 | `POST` | `/v1/approvals/{id}/decision` | Approve or deny. Requires the token. |
 | `POST` | `/v1/agents/{id}/notes` | Queue a steering note. Requires the token. |
 | `DELETE` | `/v1/agents/{id}/notes/{note_id}` | Withdraw a note that is still queued. Requires the token. |
 | `PUT` / `DELETE` | `/v1/agents/{id}/pause` | Pause or resume one agent. Requires the token. |
-| `GET` | `/v1/sessions` | List recorded sessions. |
-| `GET` | `/v1/export` | Download an export. |
-| `GET` | `/healthz` | Liveness and version. |
-| `GET` | `/` | The embedded dashboard and its static assets, with the CSP (SEC-08). |
+| `GET` | `/v1/sessions` | List recorded sessions. Requires the token. |
+| `GET` | `/v1/export` | Download an export. Requires the token. |
+| `GET` | `/healthz` | Liveness and version. No token. |
+| `GET` | `/` | The embedded dashboard and its static assets, with the CSP (SEC-08). No token; `Host` and `Origin` are still checked. |
+
+`/v1/state`, `/v1/sessions`, and `/v1/export` change nothing, but they return session data, so they require the token too. This extends SEC-02 beyond mutating endpoints and the stream (`add-api-auth-guard`, 2026-11-28). Only `127.0.0.1:<port>` and `localhost:<port>` are accepted as `Host`, so the dashboard cannot be used over a `::1` or LAN bind.
 
 Full contracts are in ARCHITECTURE.md §8.
 
@@ -407,8 +412,8 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | ID | Requirement |
 |---|---|
 | SEC-01 | Bind to `127.0.0.1` only. Non-loopback binds require an explicit `--unsafe-bind` flag and print a warning. |
-| SEC-02 | Generate a random 256-bit token per server start. All mutating endpoints and the SSE stream require it. The token is delivered in the opened URL fragment and never logged. |
-| SEC-03 | Validate `Host` and `Origin` on every request to defeat DNS rebinding and cross-site requests. |
+| SEC-02 | Generate a random 256-bit token per server start. All mutating endpoints, the SSE stream, and every endpoint that returns session data (`/v1/state`, `/v1/sessions`, `/v1/export`; read routes added 2026-11-28 by `add-api-auth-guard`) require it. The token is delivered only in the URL fragment of the dashboard link printed by `serve --open`, kept in browser memory only, and never logged. On disk only `.specwave/run/token` (`0600`, removed on stop) holds it; `server.json` holds its hash. |
+| SEC-03 | Validate `Host` (`127.0.0.1:<port>` or `localhost:<port>`) and `Origin` (when present, the same host and port over `http`) on every request to defeat DNS rebinding and cross-site requests. Emit no CORS headers. |
 | SEC-04 | The hook endpoint accepts loopback connections only and enforces a 1 MiB body limit. |
 | SEC-05 | Runtime files are created with mode `0600`, directories `0700`. |
 | SEC-06 | Redact by default on export (FR-71). Apply secret-pattern masking (API keys, bearer tokens, private keys, `.env` values) to stored content before it reaches the UI. |

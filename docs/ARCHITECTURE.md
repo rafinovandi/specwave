@@ -538,9 +538,44 @@ Rules:
 
 ## 8. HTTP API
 
-All endpoints are served on `127.0.0.1` (another address only with `specwave serve --host <ip> --unsafe-bind`, SEC-01). Authenticated endpoints require `Authorization: Bearer <token>`; the SSE endpoint also accepts `?token=` because `EventSource` cannot set headers.
+All endpoints are served on `127.0.0.1` (another address only with `specwave serve --host <ip> --unsafe-bind`, SEC-01).
 
-`serve` generates the 256-bit token at each start and keeps it in memory only; `.specwave/run/server.json` stores `token_hash` (`sha256:<hex>`), never the token. `serve` does not print the token, including when it attaches to a running server, and never logs it. How the browser receives the token (SEC-02, URL fragment) is owned by change `add-api-auth-guard`.
+**Request guard (SEC-02, SEC-03, `internal/api`).** Every request on every route passes three checks in this order:
+
+1. `Host` must be `127.0.0.1:<port>` or `localhost:<port>` (case-insensitive), where `<port>` is the listening port. Any other value, including a missing `Host` (DNS rebinding), gets `403` with `{"error":"forbidden"}`.
+2. `Origin`, when present, must be exactly `http://127.0.0.1:<port>` or `http://localhost:<port>`. Any other value, `null`, an empty value, or more than one `Origin` header gets `403`. A request without `Origin` passes.
+3. A token-required route needs `Authorization: Bearer <token>`. The server compares SHA-256 digests with `crypto/subtle.ConstantTimeCompare`. A missing or wrong token gets `401` with `{"error":"unauthorized"}` and `WWW-Authenticate: Bearer`, and the route handler never runs, so the request has no side effect (FR-64).
+
+No response carries an `Access-Control-*` header, including answers to `OPTIONS` preflights. Every guard rejection (`403`, `401`) carries the dashboard's security headers from `internal/web.SetHeaders` (CSP, `nosniff`, `Referrer-Policy: no-referrer`; SEC-08), so a rejected dashboard path is no weaker than a served one. The request log writes one Debug record per accepted request and one Warn record, with the reason, per rejected request, capped at 20 rejection records per second; when the cap is hit, one summary record gives the dropped count. An `Authorization` value and any `token` or `access_token` query value are logged as `[redacted]`.
+
+| Route | Access |
+|---|---|
+| `GET /healthz` | Public: Host and Origin checks only |
+| `POST /v1/hooks/{harness}` | Public. Hooks carry no token; SEC-04 compensates |
+| `/` and the static UI assets, any method | Public. The UI reads the token from the URL fragment. `internal/web` answers `GET`/`HEAD` and gives other methods `405` with the §11 headers |
+| `GET /v1/state`, `GET /v1/sessions`, `GET /v1/export` | Token, header only |
+| `GET /v1/stream` | Token, header or `?token=`, because `EventSource` cannot set headers. No other route accepts a query token |
+| `POST /v1/approvals/{id}/decision`, `POST`/`DELETE` notes, `PUT`/`DELETE` pause | Token, header only |
+
+`/v1/state`, `/v1/sessions`, and `/v1/export` change nothing, but they return session content, so they require the token too. This extends SEC-02, which names only mutating endpoints and the SSE stream, to every route that returns session data (`add-api-auth-guard`, 2026-11-28). `add-api-auth-guard` ships the guard, and each change that adds a route registers it with the access listed here.
+
+**Limitation: loopback names only.** The guard accepts only `127.0.0.1:<port>` and `localhost:<port>` as `Host`, whatever address the server listens on. With `--host ::1` or an `--unsafe-bind` LAN address, the server starts and the CLI's own probes still work, because they send `Host: 127.0.0.1:<port>`. A browser that reaches the server by that address gets `403`, though, so the dashboard cannot be used there (§15).
+
+**Token lifecycle.** `serve` generates the token at each start: 32 bytes from `crypto/rand`, encoded as unpadded base64url (43 characters). It exists in three places:
+
+- server memory (`internal/api` keeps only its SHA-256);
+- `.specwave/run/token` (`0600`), written before `server.json` so that anyone who sees `server.json` can rely on the file being present (ADR-023);
+- `token_hash` (`sha256:<hex>`) in `server.json`, which holds only the hash (§9).
+
+The token file is removed on graceful shutdown, by `specwave stop`, and when a stale record is cleaned up. Each time it is removed only if its content hashes to the record's `token_hash`, so a stopping server never removes its successor's file. The token is never logged.
+
+**`serve --open`.** This prints `specwave dashboard: http://127.0.0.1:<port>/#token=<token>` to stdout and opens it with `open` (macOS), `xdg-open` (Linux and the BSDs), or `rundll32 url.dll,FileProtocolHandler` (Windows). It works in three cases:
+
+- On a fresh start.
+- After `--detach`. The detached child never gets `--open`. The foreground parent reads the token file and checks it against the child's `token_hash`, so the link never reaches `server.log`.
+- On attach, with the same check. If the token file is missing or does not match, `serve` exits 1 and prints no link.
+
+`--quiet --open` still prints the link. If no opener is available or the opener fails, the link is still printed, a one-line note goes to stderr, and the exit code is 0. Without `--open`, `serve` never prints the token, on start or on attach. The browser keeps the token in memory only, never in `sessionStorage`, `localStorage`, or a cookie, so a reload needs the link again (user decision 2026-11-28; the UI side ships in `add-ui-live-state`).
 
 ### `POST /v1/hooks/{harness}`
 
@@ -556,7 +591,7 @@ Loopback only, no token (hooks cannot easily carry one; SEC-04 compensates). Bod
 | `PermissionRequest`, not held or expired | `200` with an empty body |
 | Malformed JSON | `200` with `{}`; a `note` event records the error |
 
-The endpoint never returns a non-2xx status for a well-formed HTTP request, so a harness cannot interpret a Specwave problem as a blocking failure. Bodies are always either empty or a JSON object: a non-empty non-JSON 2xx body is treated by the harness as a hook error.
+The endpoint never returns a non-2xx status for a well-formed HTTP request that passes the Host/Origin guard (§8), so a harness cannot interpret a Specwave problem as a blocking failure. Bodies are always either empty or a JSON object: a non-empty non-JSON 2xx body is treated by the harness as a hook error. The guard runs before the hook handler: a request with a foreign `Host` or any non-matching `Origin` gets 403. Claude Code always sends `Host: 127.0.0.1:<port>` and no `Origin`, the forwarder sends the same `Host`, and the harness treats a non-2xx hook reply as non-blocking, so NFR-05 holds for real hook traffic.
 
 ### `GET /v1/state`
 
@@ -611,6 +646,7 @@ All four require the token.
 .specwave/
 ├── run/
 │   ├── server.json          # pid, host, port, token_hash, started_at, version   (0600)
+│   ├── token                # this start's bearer token, read by `serve --open`; removed on stop   (0600)
 │   └── server.log           # output of `serve --detach`   (0600)
 ├── sessions/
 │   └── <session_id>/
@@ -623,6 +659,7 @@ All four require the token.
 - **Recovery:** on start, the current session's log is replayed through the projector. 100k events replay in well under a second. Lines longer than the 1 MiB hook body limit plus a margin are rejected before `event.Decode` (§5 Compatibility), and the id generator is seeded with the last id read (`event.FloorID`) so new ids sort after the log.
 - **Retention:** sessions older than 30 days are deleted at start.
 - **Content capture:** when `store.capture_content` is `false`, adapters drop prompt and tool I/O text before the event is written; only hashes and lengths are kept so correlation still works.
+- **Token on disk:** `run/token` is the only file that holds the plaintext token. `server.json` holds only `token_hash`, which a reader uses to confirm that the token file belongs to the live server. This amends the earlier rule that only the hash is kept on disk (ADR-023, §8).
 
 ---
 
@@ -680,7 +717,7 @@ Notes:
 
 ### `skills/specwave/SKILL.md`
 
-A short skill that runs `specwave status --json`, then offers: open the live dashboard (prints the URL), export HTML, or show status in the terminal.
+A short skill that runs `specwave status --json`, then offers: open the live dashboard (prints the URL; today `specwave serve --open` is the only command that prints the link with its token, §8), export HTML, or show status in the terminal.
 
 ---
 
@@ -688,11 +725,13 @@ A short skill that runs `specwave status --json`, then offers: open the live das
 
 | Threat | Control |
 |---|---|
-| A web page in the user's browser calls the local API (CSRF, DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; `Origin`, when present, must match; mutating routes require the bearer token; no CORS headers are emitted |
+| A web page in the user's browser calls the local API (CSRF, DNS rebinding) | On every route, in order: `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; `Origin`, when present, must match (`null` is rejected); mutating routes, the SSE stream, and the session-data reads require the bearer token (§8). No CORS headers are emitted |
 | Another local user reads the event log | Directories `0700`, files `0600` |
 | Another local process forges hook events | Accepted risk for v0.1: loopback is the trust boundary. Forged events can add noise but cannot approve anything, because decisions need the token |
 | A forged hook event carries an identifier that is a path or a flag (`session_id: "../x"`, `change_id: "-rf"`) | `event.Validate` at ingest accepts `harness`, `session_id`, `change_id`, `agent.id` and `agent.parent_id` only as 1 to 128 characters of `[A-Za-z0-9._-]`, starting with a letter or digit, with no `..` (§5). No path is built and no CLI argument passed from an event that fails `Validate` |
-| Another local process approves a request | Decision endpoint requires the token, which exists only in the server's memory, the `0600` runtime file (as a hash), and the browser tab |
+| Another local process approves a request | The decision endpoint requires the token. The token exists only in the server's memory, in `.specwave/run/token` (`0600` inside the `0700` run directory, so readable by the same user only, and removed on stop), in the `serve --open` output, and in the browser tab's memory. `server.json` holds only its hash, which is not usable as a token (ADR-023) |
+| The token leaks through logs | The request log writes `Authorization` and `token` query values as `[redacted]`; a detached child never prints the link, so `server.log` never contains it |
+| Another user on the same machine reads the dashboard link from the process list | **Accepted for v0.1.** While `open`, `xdg-open`, or `rundll32` runs, its argv contains the link, so another user's `ps` can see it for that moment. This happens only with `serve --open`, and the token changes at every start |
 | Agent output injects script into the dashboard | All agent text is rendered as text nodes; CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'` on every dashboard response, including 404s (`internal/web.CSP`). The bundle has no inline scripts, styles, or handlers, no `eval`, no `data:` assets, and no remote URLs; `pnpm --dir web lint` and the build's dist check enforce this |
 | A served file is interpreted as another content type, or the dashboard leaks its URL to another site | `internal/web` sets `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` on every response, beside the CSP; `index.html` also carries `<meta name="referrer" content="no-referrer">`. Fonts are bundled, so the page makes no request to another origin (NFR-10) |
 | Secrets appear in briefs, tool input, or output | `internal/redact` masks known secret patterns before events reach the hub; exports are metadata-only by default; `store.capture_content: false` keeps content off disk entirely |
@@ -810,7 +849,11 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 |---|---|
 | Server not running | HTTP hooks fail and the harness continues. `/specwave` offers to start it |
 | Port in use | `serve` exits 1 with the owning process named when the OS reports it; if this project's own server won a concurrent start, `serve` attaches to it instead |
-| Stale `.specwave/run/server.json` (pid dead, or `/healthz` does not answer with that pid) | `serve` and `stop` remove the record and continue; a server only removes the record if it still names its own pid |
+| Stale `.specwave/run/server.json` (pid dead, or `/healthz` does not answer with that pid) | `serve` and `stop` remove the record and continue; a server only removes the record if it still names its own pid, and removes `run/token` only if it hashes to that record's `token_hash` |
+| `serve --open` finds `run/token` missing or not matching `token_hash` | Exits 1 without a link and suggests `specwave stop`, then `specwave serve --open` for a new token |
+| No browser opener available for `serve --open` | The link is still printed, with a one-line note on stderr; exit 0 |
+| Dashboard reloaded | The in-memory token is gone, so the API answers `401`; the user reopens the link from `serve --open` |
+| Server bound to `::1` or a LAN address (`--host`, `--unsafe-bind`) | The server runs and the CLI probes work, but the guard accepts only `127.0.0.1:<port>` and `localhost:<port>` as `Host`, so a browser that uses the bound address gets `403`. The `--open` link always uses `127.0.0.1`. Known limitation for v0.1 (§8) |
 | OpenSpec not installed or errors | Pipeline hidden with an explanation; crew and messages still work |
 | OpenSpec version unknown | Proceed; parse what is present; show a non-blocking notice |
 | Transcript unreadable | Meter hidden for that agent |
@@ -850,3 +893,4 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-020 | Strict producers, lenient readers: `Validate` closes the kind set at ingest (unmappable input becomes `note`) and restricts identifiers to `ValidIdent` (≤ 128 of `[A-Za-z0-9._-]`, no `..`); `Decode` keeps unknown kinds and unknown top-level fields (`Extra`), holds raw JSON in `json.Marshal` form (which `MarshalJSON` always writes), and rejects any valid-JSON event with `v` other than `0` with `ErrUnsupportedVersion` (§5 Compatibility) | Accepted 2026-11-28 (`add-crewevent-schema`) |
 | ADR-021 | Licence-policy exception: MPL-2.0 is allowed for test-only tools that are never distributed (today `axe-core` and `@axe-core/playwright`, dev dependencies of `web/e2e`). It does not cover runtime or build-time dependencies or anything that reaches `web/dist` or the binary; those stay MIT, BSD, Apache-2.0, or ISC (TRD §14). Vite 8 was rejected for this reason, because it hard-depends on `lightningcss` (MPL-2.0) at build time | Accepted 2026-11-28 by user decision (`add-web-ui-shell`) |
 | ADR-022 | UI build: Preact + TypeScript on Vite 7 with esbuild JSX (no Babel preset); `web/tokens/tokens.json` is the token source and `tokens.css` is generated from it; lint is an in-repo, dependency-free script rather than stylelint (whose tree adds Python-2.0, CC0-1.0, and MIT-0 packages); the build copies `web/dist` into `internal/web/bundle/dist` (git-ignored) and a committed placeholder is embedded when that copy is absent, so `go build` never needs Node (§4, §12, §14) | Accepted 2026-11-28 (`add-web-ui-shell`) |
+| ADR-023 | The per-start token is also written to `.specwave/run/token` (`0600`, before `server.json`) so that an attaching `serve --open`, or the foreground parent of `serve --detach --open`, can rebuild the dashboard link. `server.json` keeps only `token_hash`, which the reader uses to check the file belongs to the live server; the file is removed on stop only when it matches. This amends the earlier "only the hash on disk" rule (§9). `serve --open` ships in `add-api-auth-guard`, not `add-specwave-skill`. The browser keeps the token in memory only, not in `sessionStorage` | Accepted 2026-11-28 by user decision (`add-api-auth-guard`) |
