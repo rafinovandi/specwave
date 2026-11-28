@@ -11,7 +11,7 @@
 
 ---
 
-> **Status: design phase.** Nothing is installable yet. The documents below define what will be built.
+> **Status: early development.** Nothing is installable yet. The Go server skeleton builds from source (see [Development](#development)); the documents below define the rest of what will be built.
 
 To preview the landing page, open `site/index.html` in a browser, or enable GitHub Pages for this repository (branch `main`, folder `/`) and visit `/site/`.
 
@@ -49,6 +49,24 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 npx @santekno/specwave          # live dashboard on 127.0.0.1:4777
 npx @santekno/specwave --demo   # replay a bundled session, no agent needed
 ```
+
+## Development
+
+Needs Go 1.23 or later and `make`. The web UI is not part of the build yet.
+
+```bash
+make build                         # static binary at dist/specwave (CGO_ENABLED=0)
+make lint test                     # go vet, gofmt check, go test -race ./...
+./dist/specwave version
+
+# serve and stop act on the current directory; runtime files go in .specwave/
+./dist/specwave serve              # foreground on 127.0.0.1:4777; Ctrl-C stops it
+./dist/specwave serve --detach     # background; logs to .specwave/run/server.log
+./dist/specwave serve --port 0     # pick a free port; it is recorded in .specwave/run/server.json
+./dist/specwave stop
+```
+
+A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`.
 
 ## Documents
 

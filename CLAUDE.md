@@ -2,12 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Current state: design phase
+## Current state: Go skeleton (M0)
 
-No implementation exists yet. The repository holds design documents, a logo set, and one landing-page prototype. There is no build system, no tests, no linter, and no package manifest. Do not assume `make`, `go`, or `pnpm` commands work until the corresponding files have been added.
+Implementation has started with change `bootstrap-go-skeleton`: a Go module, the `specwave` binary (`serve`, `stop`, `version`, `GET /healthz`), empty `internal/` packages per ARCHITECTURE.md §4, a `Makefile`, and a CI workflow. There is no web UI, no `web/package.json`, and no npm package yet; do not assume `pnpm` commands work until `web/package.json` exists.
 
 What exists today:
 
+- `go.mod`, `cmd/specwave/`, `internal/` — the server skeleton. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test.
+- `Makefile`, `.github/workflows/ci.yml` — build, lint, and test (see Commands).
 - `docs/TRD.md` — requirements (`FR-…`, `NFR-…`, `SEC-…` ids), scope, milestones M0–M6, risks R1–R9.
 - `docs/ARCHITECTURE.md` — system design, `CrewEvent` schema, algorithms, HTTP API, security model, ADRs. Refers to TRD ids.
 - `docs/RESEARCH.md` — competitive analysis and feasibility. Claims are tagged **[verified]**, **[reported]**, or **[inference]**; keep that tagging when editing.
@@ -31,10 +33,26 @@ Preview the landing page (no build step):
 open site/index.html
 ```
 
-Planned, per ARCHITECTURE.md §14 — not yet available:
+Build, lint, and test (ARCHITECTURE.md §14; needs Go 1.23+):
 
-- `make build` runs `pnpm --dir web build`, then `go build` with `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=…"`.
-- Releases via GoReleaser on tag; the plugin, binary, and npm package share one SemVer version.
+```bash
+make build        # web step (skipped until web/package.json exists), then CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=…" into dist/specwave
+make lint         # go vet ./... and a gofmt -l check that must print nothing
+make test         # go test -race ./... (includes internal/archtest)
+make clean        # remove dist/
+go test -race -run TestName ./cmd/specwave   # one test
+```
+
+Run the server from the repository root (runtime files go in `.specwave/`, which is git-excluded). Use `--port 0` in tests and scratch runs, and always stop what you start:
+
+```bash
+./dist/specwave serve --port 0 --detach   # background on a free port; the port is in .specwave/run/server.json
+./dist/specwave stop
+```
+
+The Makefile's `NAME ?= specwave` must match `internal/brand.Name`; rename both together.
+
+Planned, not yet available: releases via GoReleaser on tag (`add-release-pipeline`); the plugin, binary, and npm package share one SemVer version.
 
 ## What is being built
 

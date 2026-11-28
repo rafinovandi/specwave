@@ -49,7 +49,7 @@ How `specwave serve` decides between attaching, replacing a stale file, starting
 ```mermaid
 flowchart TD
   start["specwave serve --port 4777"] --> bind{"non-loopback address?"}
-  bind -- "yes, no --unsafe-bind" --> refuse["exit 1: explain --unsafe-bind"]
+  bind -- "yes, no --unsafe-bind" --> refuse["exit 2: explain --unsafe-bind"]
   bind -- "no, or flag given" --> rj{".specwave/run/server.json exists?"}
   rj -- yes --> probe{"pid alive and GET /healthz returns same pid?"}
   probe -- yes --> attach["print existing URL, exit 0"]
@@ -118,7 +118,7 @@ Files this change reads and writes; no event data yet (decision: runtime file as
 
 ```mermaid
 flowchart LR
-  cli["specwave CLI"] -- "write pid, port, token hash, started_at" --> sj[(".specwave/run/server.json 0600")]
+  cli["specwave CLI"] -- "write pid, host, port, token_hash, started_at, version" --> sj[(".specwave/run/server.json 0600")]
   cli -- "read on serve and stop" --> sj
   srv["server"] -- "stdout, stderr when detached" --> log[(".specwave/run/server.log 0600")]
   cli -- "append .specwave/ once" --> ge[(".git/info/exclude")]

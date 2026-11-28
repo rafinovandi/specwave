@@ -326,8 +326,8 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 
 | Command | Purpose |
 |---|---|
-| `specwave serve [--port 4777] [--open] [--detach]` | Start or attach to the server. |
-| `specwave stop` | Stop the server for this project. |
+| `specwave serve [--port 4777] [--host 127.0.0.1] [--unsafe-bind] [--detach] [--quiet] [--open]` | Start the server for this project, or attach to the one already running. `--port 0` picks a free port and records it in `.specwave/run/server.json`. `--host` takes an IP address (or `localhost`); a non-loopback one needs `--unsafe-bind` and prints a warning (SEC-01). `--detach` runs in the background, logs to `.specwave/run/server.log`, and returns once `/healthz` answers. `--quiet` prints nothing on success. `--open` is not implemented yet; it comes with `add-specwave-skill` (FR-91). |
+| `specwave stop` | Stop the server for this project. Prints a message and exits 0 when nothing is running. |
 | `specwave status [--json]` | Show server, session, and change state. |
 | `specwave export [--session <id\|latest>] [-o file] [--include-content]` | Write an HTML export. |
 | `specwave replay <events.jsonl> [--speed n]` | Serve a recorded session. |
@@ -335,6 +335,10 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | `specwave hook` | Read a hook payload on stdin and forward it; fallback when HTTP hooks are unavailable. |
 | `specwave doctor` | Diagnose the installation. |
 | `specwave version` | Print version, commit, and build date. |
+
+Exit codes: `0` success, including attaching to a running server and `stop` with nothing running; `1` runtime failure (port in use, I/O error, background server did not answer); `2` usage error (unknown command or flag, refused non-loopback bind).
+
+`serve` never prints or logs the session token; `server.json` holds only its SHA-256 (`token_hash`). How the browser receives the token (SEC-02) is owned by `add-api-auth-guard`.
 
 ### 7.2 HTTP API (summary)
 

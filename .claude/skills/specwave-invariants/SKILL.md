@@ -37,15 +37,20 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 
 - **Harness isolation.** Harness field names (`tool_use_id`, `hook_event_name`, `agent_transcript_path`, …)
   appear only under `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`,
-  `store` import `event` only; `api` composes. Only `internal/api` may import `internal/adapter/...`.
+  `store` import `event` only; `api` composes. Only `internal/api` may import `internal/adapter/...`
+  (enforced by `internal/archtest`, run by `make test`; the `event`-only rule is not checked yet).
 - **One static binary (ADR-002).** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native deps.
   JSONL not SQLite. SSE not WebSocket. UI embedded with `go:embed`. Binary < 25 MB.
-- **Name is one constant (R6).** Binary, package, and paths derive from a single `Name` constant.
+- **Name is one constant (R6).** Binary, package, and paths derive from `Name` (and `DirName`) in
+  `internal/brand`; never write the literal `"specwave"` elsewhere in Go code. The Makefile's
+  `NAME ?= specwave` is the only other copy and must match it.
 
 ## Security
 
-- Bind `127.0.0.1` only; other binds need `--unsafe-bind` and print a warning (SEC-01).
-- 256-bit token per start, in URL fragment, never logged; mutating routes and SSE require it (SEC-02).
+- Bind `127.0.0.1` only; `serve --host <ip>` with a non-loopback IP needs `--unsafe-bind` and prints a
+  warning (SEC-01).
+- 256-bit token per start, in URL fragment, never printed by `serve` or logged; `server.json` holds only
+  `token_hash`; mutating routes and SSE require it (SEC-02).
 - Validate `Host` and `Origin` on every request; emit no CORS headers (SEC-03).
 - Hook endpoint: loopback only, 1 MiB limit (SEC-04). Files `0600`, dirs `0700` (SEC-05).
 - Redact exports by default; mask secrets before the hub (SEC-06). Strict CSP (SEC-08).
