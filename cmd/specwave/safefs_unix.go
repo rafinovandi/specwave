@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"syscall"
@@ -11,6 +12,19 @@ import (
 
 // oNoFollow makes open fail on a final-component symlink.
 const oNoFollow = syscall.O_NOFOLLOW
+
+// oNonBlock keeps open from blocking on a FIFO or a terminal device.
+const oNonBlock = syscall.O_NONBLOCK
+
+// checkPrivateMode refuses an entry that grants any group or other
+// permission bit: server.json and the run directory are written 0600 and
+// 0700, and a wider mode means someone else wrote or can change it.
+func checkPrivateMode(path string, fi fs.FileInfo) error {
+	if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+		return fmt.Errorf("%w: refusing to use %s: its mode %04o lets other users read or change it", errUnsafePath, path, perm)
+	}
+	return nil
+}
 
 // foreignOwner returns the owner uid when fi is not owned by this user.
 func foreignOwner(fi fs.FileInfo) (int, bool) {

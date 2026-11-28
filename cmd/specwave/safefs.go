@@ -74,9 +74,11 @@ func openChecked(path string, flag int, perm fs.FileMode, wantDir bool) (*os.Fil
 	return f, nil
 }
 
-// readFileChecked reads at most limit bytes of a checked regular file.
+// readFileChecked reads at most limit bytes of a checked regular file. The
+// open is non-blocking, so a FIFO or device swapped in after the Lstat check
+// cannot block it; the descriptor check then refuses anything not regular.
 func readFileChecked(path string, limit int64) ([]byte, error) {
-	f, err := openChecked(path, os.O_RDONLY, 0, false)
+	f, err := openChecked(path, os.O_RDONLY|oNonBlock, 0, false)
 	if err != nil {
 		return nil, err
 	}
@@ -111,4 +113,44 @@ func checkRuntimeDir(p runtimePaths) error {
 		}
 	}
 	return checkRuntimeFiles(p)
+}
+
+// checkPrivateDir validates an existing directory that only this user may
+// use: not a symlink, a directory, owned by this user, and on Unix no group
+// or other permission bits.
+func checkPrivateDir(path string) error {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if err := checkEntry(path, fi, true); err != nil {
+		return err
+	}
+	return checkPrivateMode(path, fi)
+}
+
+// readPrivateFile reads at most limit bytes of a runtime file that only this
+// user may use, such as server.json. The file must pass checkEntry (regular,
+// no symlink, user-owned, one link) and, on Unix, have no group or other
+// permission bits. The open is non-blocking and does not follow a final
+// symlink. Callers that did not create the directory themselves check it
+// with checkPrivateDir first.
+func readPrivateFile(path string, limit int64) ([]byte, error) {
+	f, err := openChecked(path, os.O_RDONLY|oNonBlock, 0, false)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat %s: %w", path, err)
+	}
+	if err := checkPrivateMode(path, fi); err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	return b, nil
 }

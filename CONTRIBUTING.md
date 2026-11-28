@@ -40,7 +40,7 @@ Each change has one owner role, defined in `.claude/agents/`. A role edits only 
 | Role | Owns |
 |---|---|
 | `specwave-go-backend` | `cmd/`, `internal/{event,store,project,hub,api,approval,steer,redact,export,config}`, `internal/enrich/{correlate,transcript}` |
-| `specwave-harness-adapter` | `internal/adapter/`, `testdata/hooks/`, `hooks/`, `.claude-plugin/`, `bin/`, `skills/specwave/`, the hook-response contract |
+| `specwave-harness-adapter` | `internal/adapter/`, `internal/forward/`, `cmd/specwave/hook.go`, `testdata/hooks/`, `hooks/`, `.claude-plugin/`, `bin/`, `skills/specwave/`, the hook-response contract |
 | `specwave-openspec-integration` | `internal/enrich/{stage,openspec}`, `testdata/openspec/`, the OpenSpec CLI contract |
 | `specwave-frontend` | `web/`, `internal/web/`, design tokens, i18n, accessibility |
 | `specwave-qa-engineer` | Golden sessions, reducer parity, load test, Playwright and axe, demo session fixtures |

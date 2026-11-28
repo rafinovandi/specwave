@@ -149,7 +149,15 @@ All items below are from the official Claude Code documentation unless tagged ot
 
 - **Events available:** `SessionStart`, `UserPromptSubmit`, `UserPromptExpansion` (fires when a slash command or skill expands; matcher is the skill name), `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `Stop`, `Notification`, `PreCompact`/`PostCompact`, `WorktreeCreate`/`WorktreeRemove`, `FileChanged`, `SessionEnd`, `Elicitation`. **[verified]**
 - **Common input fields:** `session_id`, `transcript_path`, `cwd`, `permission_mode`, `agent_id`, `agent_type`. Tool events raised inside a sub-agent carry that sub-agent's `agent_id` and `agent_type`, so activity maps directly onto a crew card. **[verified]**
-- **`type: "http"` hooks:** the JSON input is POSTed to a URL. Default timeout is 600 s (30 s for `UserPromptSubmit`). Failure defaults to `continue`, so a dead dashboard never breaks a session. Headers support environment interpolation via `allowedEnvVars`. Admins can restrict targets with `allowedHttpHookUrls`. **[verified]**
+- **`type: "http"` hooks:** the JSON input is POSTed to a URL. Default timeout is 600 s (30 s for `UserPromptSubmit`). Failure defaults to `continue`, so a dead dashboard does not stop a session, but it is not always silent (next bullet). Headers support environment interpolation via `allowedEnvVars`. Admins can restrict targets with `allowedHttpHookUrls`. **[verified]**
+- **Hook types per event, and what the user sees (checked 28 Nov 2026 on Claude Code 2.1.332 and the live hooks reference; found in stage 4 of `add-claude-code-plugin`).** **[verified]**
+  - `SessionStart` supports only `command` and `mcp_tool` hooks, and `Setup` only `command` hooks. An HTTP `SessionStart` hook is skipped with `Skipping HTTP hook … HTTP hooks are not supported for SessionStart`; no request is sent.
+  - A failed `SessionEnd` HTTP hook (server down) prints `SessionEnd hook [http://127.0.0.1:4777/v1/hooks/claude-code] failed: connect ECONNREFUSED 127.0.0.1:4777` to the user. Other failed HTTP hooks appear only in the debug log.
+  - The handlers registered for one event run in parallel, not in order.
+  - Plain (non-JSON) stdout from a `SessionStart` command hook becomes context for Claude.
+  - `async` hooks ignore `timeout`.
+  - Consequence: Specwave wires `SessionStart` and `SessionEnd` as command hooks through its `specwave hook` forwarder, with `serve` and `hook` in one command so they run in order, and the forwarder prints nothing unless the reply is one JSON object (ARCHITECTURE §10, ADR-028). **[inference]**
+- **Command-hook forwarder cost (measured 28 Nov 2026, `add-hook-forwarder`, Apple M2 Pro, go1.24.1).** `specwave hook` round trip to a loopback server, process spawn included: p99 18.9–27.6 ms over three runs of 640 calls, max 39.6 ms; `BenchmarkForwarderRoundTrip` p50 5.4 ms, p99 6.6 ms. **[verified]** That is close to the 20 ms HTTP-hook budget (NFR-01), so the forwarder stays the fallback rather than the default. **[inference]**
 
 ### 5.2 Parent/child relationships
 
@@ -211,7 +219,8 @@ Checked against the hooks reference on 28 Nov 2026 (first 100k characters of the
 | `decision: "block"` on a sub-agent's `SubagentStop` resumes that sub-agent | Yes. The sub-agent acts on `reason`, and its next stop arrives with `stop_hook_active: true`; answering `{}` ends it normally (2.1.332, 28 Nov 2026) | **[verified]** |
 | `permissionDecision: "deny"` reason is visible inside a sub-agent | Yes, as that sub-agent's `tool_result` (`is_error: true`) reading `PreToolUse:<Tool> hook error: <reason>`; no `PostToolUseFailure` fires (2.1.332, 28 Nov 2026) | **[verified]** |
 | `parent_agent_id` on `SubagentStart` | Absent. Recorded `SubagentStart` carries `session_id`, `transcript_path` (the parent session's), `cwd`, `prompt_id`, `agent_id`, `agent_type`, `hook_event_name`; no parent id and no `tool_use_id` (2.1.332, 28 Nov 2026) | **[verified]** |
-| Environment interpolation in an HTTP hook `url` | Documented for `headers` only | verified as not documented |
+| Environment interpolation in an HTTP hook `url` | Documented for `headers` only. Other ports go through the `specwave hook` command forwarder, which reads the port from `.specwave/run/server.json` (TRD R1, ARCHITECTURE §10) | verified as not documented |
+| Command-hook stdout is read as the hook response | A command hook's stdout carries the same JSON as an HTTP response body. Plain (non-JSON) stdout from a `SessionStart` command hook becomes context for Claude, so the forwarder prints only an empty body or one JSON object (2.1.332 and the live hooks reference, 28 Nov 2026) | **[verified]** |
 
 **Spike method (28 Nov 2026, Claude Code 2.1.332).** A throwaway plugin loaded with `--plugin-dir` registered command hooks that appended each payload to a log and returned a canned response chosen by an environment variable, targeted at one custom sub-agent type (`spike-a`) and never at its sibling (`spike-b`). Seven headless runs (`claude -p`, Haiku, tools limited to `Agent` and `Bash(echo …)`, `dontAsk` permissions) in a disposable project. The pass criterion was transcript evidence, not model behaviour: unique markers were grepped in the orchestrator transcript (`~/.claude/projects/<project>/<session>.jsonl`) and in each sub-agent transcript (`<session>/subagents/agent-<id>.jsonl`), and every hit was classified by record type. Recorded payloads are the fixtures in `testdata/hooks/claude-code/2.1.332/`.
 
@@ -287,7 +296,9 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 - Whether the 2.1.332 hook-scope results hold for HTTP hooks. The spike used command hooks, and the reference says the response JSON is the same. **[inference]**
 - Whether later Claude Code versions keep the same scope. Re-run the spike rig when the tested version in TRD §9 moves.
 - Whether a denied sub-agent waits or ends its turn across models and prompts (§5.8, one observation).
-- HTTP hook `url` interpolation is not documented (headers only), so the design assumes a fixed port.
+- HTTP hook `url` interpolation is not documented (headers only), so the HTTP hooks assume a fixed port; other ports use the `specwave hook` forwarder (§5.1, TRD R1).
+- ~~Whether `SessionStart` and `SessionEnd` can be HTTP hooks~~: no for `SessionStart` (skipped, command and `mcp_tool` only), and a failed `SessionEnd` HTTP hook is shown to the user, on 2.1.332 (§5.1). **[verified]** Whether a later Claude Code accepts HTTP `SessionStart` hooks is open; re-check before moving either event back to HTTP.
+- Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session. Needs the hook ingest route and the projector (`add-hook-forwarder` task 4.3).
 - The exact OpenSpec 2.2 skill names to use as matchers.
 - Accuracy of parent/child correlation under parallel fan-out.
 - Star counts for several repos come from aggregators and may lag by weeks.

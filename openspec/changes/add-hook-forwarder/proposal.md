@@ -9,6 +9,9 @@ HTTP hooks cannot interpolate the port into `url` (TRD R1, RESEARCH §5.8), so t
 - Add `specwave hook [--harness claude-code]`: reads one hook payload on stdin, finds the running server's port in `.specwave/run/server.json`, POSTs the payload to `/v1/hooks/{harness}`, and prints the server's response body to stdout unchanged.
 - Fail open in every error path: no server, unreadable runtime file, timeout, or non-JSON response all print nothing and exit 0.
 - Document a command-hook variant of `hooks/hooks.json` that uses the forwarder.
+- Pulled forward (user decision 2026-11-28): Claude Code 2.1.332 skips HTTP hooks on `SessionStart` and shows a failure line for a failed `SessionEnd` HTTP hook, so `add-claude-code-plugin` uses this forwarder as a command hook for those two events.
+- Drop forbidden response shapes (`continue: false`, `updatedInput`, `updatedPermissions`) as a second guard behind the server.
+- Harness timeouts for command hooks are 3 s and 160 s; the forwarder budget is 2 s, or `approval.hold_seconds` + 5 s (max 145 s) for `PermissionRequest`.
 
 ## Capabilities
 

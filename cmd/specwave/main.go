@@ -1,6 +1,6 @@
 // Command specwave runs the local Specwave dashboard server for one project.
 //
-// Subcommands: serve, stop, version (TRD §7.1). The binary name comes from
+// Subcommands: serve, stop, hook, version (TRD §7.1). The binary name comes from
 // internal/brand.
 package main
 
@@ -32,9 +32,10 @@ const (
 // env is everything a subcommand needs from the outside world, so tests can
 // run commands in-process against a temporary project directory.
 type env struct {
-	dir     string   // project directory; .specwave/ is created here
-	exe     string   // path of this binary, re-executed by serve --detach
-	environ []string // process environment for config.Load; nil in tests means empty
+	dir     string    // project directory; .specwave/ is created here
+	exe     string    // path of this binary, re-executed by serve --detach
+	environ []string  // process environment for config.Load; nil in tests means empty
+	stdin   io.Reader // hook payload; nil reads as empty
 	stdout  io.Writer
 	stderr  io.Writer
 }
@@ -43,9 +44,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	e := env{environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr}
+	e := env{environ: os.Environ(), stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr}
 	var err error
 	if e.dir, err = os.Getwd(); err != nil {
+		if len(os.Args) > 1 && os.Args[1] == "hook" {
+			os.Exit(exitOK) // the forwarder fails open, silently (FR-06)
+		}
 		fmt.Fprintf(os.Stderr, "%s: cannot determine the current directory: %v\n", brand.Name, err)
 		os.Exit(exitError)
 	}
@@ -68,6 +72,8 @@ func run(ctx context.Context, e env, args []string) int {
 		return runServe(ctx, e, rest)
 	case "stop":
 		return runStop(ctx, e, rest)
+	case "hook":
+		return runHook(ctx, e, rest)
 	case "version":
 		return runVersion(e, rest)
 	case "help", "-h", "-help", "--help":
@@ -87,6 +93,7 @@ func usage(w io.Writer) {
 Commands:
   serve     start the server for this project, or attach to the running one
   stop      stop the server for this project
+  hook      forward one hook payload from stdin to this project's server
   version   print version, commit, and build date
 
 Run "%[1]s <command> -h" for the flags of a command.

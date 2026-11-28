@@ -26,7 +26,7 @@ Specwave for OpenSpec is a companion to OpenSpec and is not affiliated with or e
 This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope-for-v01), one bullet per row.
 
 - **Distribution**: a Claude Code plugin, an npm launcher (`npx @santekno/specwave`), and GitHub Release binaries.
-- **Ingest**: Claude Code hooks over HTTP.
+- **Ingest**: Claude Code hooks over HTTP; `SessionStart` and `SessionEnd` through the `specwave hook` command forwarder.
 - **Stage tracking**: Explore → Propose → Specs → Design → Tasks → Apply → Verify → Archive for each change, detected from skill names and Bash commands and reconciled against `openspec status --all --json`.
 - **Crew**: the orchestrator and every sub-agent as a tree, with who spawned whom, status, current activity, and run count.
 - **Messages**: every brief, report, relay, follow-up, resume, and error.
@@ -68,6 +68,21 @@ make smoke                         # binary under 25 MB and GET / serves the bui
 ```
 
 While `serve` runs, the dashboard shell (empty regions, no live data yet) is at `http://127.0.0.1:<port>/`, 4777 by default. A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`, `web/dist`, and the staged copy in `internal/web/bundle/dist`. Settings come from flags, `SPECWAVE_*` variables, `./.specwave/config.yaml`, and `~/.config/specwave/config.yaml`; see [docs/CONFIG.md](docs/CONFIG.md).
+
+### Running on another port
+
+The default hooks are HTTP hooks fixed to port 4777, because Claude Code cannot put a variable port in a hook URL. On any other port, hooks go through `specwave hook`, a command that reads one hook payload on stdin, finds the port in `.specwave/run/server.json` in the current directory, forwards the payload to `127.0.0.1`, and prints the server's reply. It always exits 0 and prints nothing when anything goes wrong.
+
+```bash
+./dist/specwave serve --port 5900 --detach      # the port is recorded in .specwave/run/server.json
+./dist/specwave hook < testdata/hooks/claude-code/2.1.332/pre-tool-use-bash-subagent.json
+SPECWAVE_DEBUG=1 ./dist/specwave hook < testdata/hooks/claude-code/2.1.332/stop.json   # one diagnostic line on stderr
+./dist/specwave stop
+```
+
+Run `hook` from the same directory as `serve`. Until the hook ingest route is built, the server answers a non-2xx status (no ingest route yet), so `hook` prints nothing; with `SPECWAVE_DEBUG=1` it reports `specwave hook: POST to port 5900: status …`, which shows the payload reached the server. Without a server it reports `no server for this project`.
+
+For Claude Code, `hooks/hooks.command.json` registers every hook event as `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true` (timeouts 3 s, and 160 s for `PermissionRequest`), so the plugin follows whatever port the server recorded. Each event then costs one process start (p99 under 30 ms measured). The plugin itself comes with `add-claude-code-plugin`; its default `hooks/hooks.json` already uses `specwave hook` for `SessionStart` and `SessionEnd`.
 
 ## Documents
 

@@ -29,7 +29,7 @@ When the runtime file is missing or unreadable, the server does not answer, the 
 - **THEN** stdout is empty and the exit code is 0
 
 ### Requirement: Forwarder timeouts follow the hook kind
-The forwarder SHALL use a 2 second timeout for observational events and a timeout longer than `approval.hold_seconds` for `PermissionRequest` payloads (FR-60, NFR-01).
+The forwarder SHALL use a 2 second timeout for observational events and `approval.hold_seconds` plus 5 seconds for `PermissionRequest` payloads. Both budgets MUST end before the harness timeouts registered for the command hooks (3 s and 160 s), so the harness never kills a forwarder that would exit 0 (FR-60, NFR-01, NFR-05).
 
 #### Scenario: Held permission request
 - **WHEN** a `PermissionRequest` payload is forwarded and the user decides after 60 seconds
@@ -38,6 +38,36 @@ The forwarder SHALL use a 2 second timeout for observational events and a timeou
 #### Scenario: Observational timeout
 - **WHEN** the server takes longer than 2 seconds to answer a `PostToolUse` payload
 - **THEN** the forwarder stops waiting, prints nothing, and exits 0
+
+#### Scenario: Longest hold still inside the harness timeout
+- **WHEN** `approval.hold_seconds` is at its maximum of 140 and the server holds the request for the full window
+- **THEN** the forwarder gives up after 145 seconds, prints nothing, and exits 0 before the 160 second harness timeout
+
+#### Scenario: Configured hold
+- **WHEN** the project's configuration sets `approval.hold_seconds` to 130 and the server holds a `PermissionRequest` past the window
+- **THEN** the forwarder gives up after 135 seconds, prints nothing, and exits 0; with an unreadable or invalid configuration it uses the default 120 and gives up after 125 seconds, silently
+
+### Requirement: Forwarder drops forbidden response shapes
+The forwarder MUST NOT pass through a response that contains top-level `continue: false`, or `updatedInput` or `updatedPermissions` inside `hookSpecificOutput` or its `decision`; it SHALL print nothing and exit 0 instead (FR-6D, SEC-12, ADR-013).
+
+#### Scenario: Server returns updatedInput
+- **WHEN** the server response contains `hookSpecificOutput.updatedInput`
+- **THEN** the forwarder prints nothing and exits 0
+
+#### Scenario: Server returns continue false
+- **WHEN** the server response contains `"continue": false`
+- **THEN** the forwarder prints nothing and exits 0
+
+### Requirement: Forwarder passes only contract response shapes
+The forwarder SHALL print a JSON object only when it is a contract shape for the payload's `hook_event_name`: `{}` for any event; `additionalContext` on `PreToolUse`/`PostToolUse`; `permissionDecision: "deny"` with a reason on `PreToolUse`; `decision: "block"` with `reason` on `SubagentStop`/`Stop`; `decision.behavior` `allow` or `deny` on `PermissionRequest`. Any other object MUST print nothing and exit 0 (FR-6D, SEC-12, ADR-012).
+
+#### Scenario: permissionDecision allow on PreToolUse
+- **WHEN** the server answers a `PreToolUse` payload with `permissionDecision: "allow"`
+- **THEN** the forwarder prints nothing and exits 0
+
+#### Scenario: decision.behavior on PostToolUse
+- **WHEN** the server answers a `PostToolUse` payload with a `hookSpecificOutput.decision` object carrying `behavior`
+- **THEN** the forwarder prints nothing and exits 0
 
 ### Requirement: Forwarder only talks to loopback
 The forwarder MUST only connect to `127.0.0.1` and MUST ignore any host value found in the runtime file (SEC-01, SEC-04).
