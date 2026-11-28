@@ -36,7 +36,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 02 | `add-config-loading` | `configuration` | TRD §7.3 keys and precedence | go-backend | 01 |
 | 03 | `spike-hook-response-scope` | none (`skip_specs`) | M0 spikes R7, R8 | harness-adapter | — |
 | 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, ARCH §10 — **SEC** | harness-adapter | 01 |
-| 05 | `add-web-ui-shell` | `dashboard-shell` | FR-80 layout, FR-81, SEC-08, ARCH §12 | frontend | 01 |
+| 05 | `add-web-ui-shell` | `dashboard-shell` | FR-80 layout, FR-81, FR-84 focus and contrast baseline, FR-85 status token pairs, SEC-08 (+ `nosniff`, `Referrer-Policy`), NFR-04, NFR-09, ARCH §12, `web/tokens/tokens.json` token source, self-hosted fonts, `internal/web` embed with placeholder, `make smoke` + CI pnpm steps, local Playwright + axe e2e | frontend + release-engineer | 01 |
 
 ### Wave 1 — Ingest and store (M1)
 

@@ -1,0 +1,13 @@
+/* Placeholder page for binaries built without the web bundle. No colours:
+   the browser's light or dark defaults apply (color-scheme in the page). */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1.25rem;
+}

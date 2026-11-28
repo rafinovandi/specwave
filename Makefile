@@ -2,10 +2,23 @@
 #
 # Works with GNU Make 3.81 (the macOS default) and later.
 #
-#   make build   build the web UI (when web/package.json exists), then a
-#                static Go binary at $(OUT)
-#   make test    go test -race ./...
-#   make lint    go vet ./... and gofmt -l (must print nothing)
+#   make build   build the web UI (tokens, typecheck, Vite, stage into
+#                internal/web/bundle/dist), then a static Go binary at $(OUT).
+#                Installs web dependencies with --frozen-lockfile first when
+#                web/node_modules is missing.
+#   make test    go test -race ./..., plus pnpm --dir web test when the web
+#                project is installed
+#   make lint    go vet ./..., gofmt -l (must print nothing), plus
+#                pnpm --dir web lint when the web project is installed
+#   make smoke   check the built $(OUT): under 25 MB, and `serve` answers GET /
+#                with the staged web build (not the placeholder) and a CSP
+#   make clean   remove $(OUTDIR), web/dist and internal/web/bundle/dist
+#
+# A Go-only checkout (no web/package.json, or no web/node_modules) still runs
+# the Go half of lint and test; the web half is skipped with a message.
+# WEB_CHECKS=0 skips the web half explicitly (CI runs those as their own
+# steps). `go build` alone always works: internal/web embeds a committed
+# placeholder when no web build has been staged.
 #
 # NAME must match the constant in internal/brand (TRD R6). It is the only
 # copy of the name outside Go code; rename both together.
@@ -20,12 +33,21 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
+# `make smoke` settings. The port is not 4777, so a running dev server is
+# untouched; the project dir lives under $(OUTDIR) and goes with `make clean`.
+SMOKE_PORT ?= 4779
+SMOKE_DIR  := $(OUTDIR)/smoke
+MAX_BINARY_BYTES := 26214400
+
+# Set to 0 to skip pnpm lint/test inside `make lint` / `make test`.
+WEB_CHECKS ?= 1
+
 LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 
 # Go files to format-check; skips dependency and output trees.
 GOFILES = $(shell find . \( -path ./.git -o -path ./node_modules -o -path ./web/node_modules -o -path ./$(OUTDIR) \) -prune -o -name '*.go' -print)
 
-.PHONY: all build web test lint vet fmt-check clean
+.PHONY: all build web web-install web-lint web-test smoke test go-test lint vet fmt-check clean
 
 all: lint test build
 
@@ -33,19 +55,51 @@ build: web
 	@mkdir -p $(OUTDIR)
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT) $(PKG)
 
-# The web UI does not exist yet; build it only once web/package.json lands.
+# Builds the UI and stages it for go:embed. Skipped only when there is no
+# web project at all; a missing pnpm or a stale lockfile fails the build.
 web:
 	@if [ -f web/package.json ]; then \
+		if [ ! -d web/node_modules ]; then \
+			echo "pnpm --dir web install --frozen-lockfile"; \
+			pnpm --dir web install --frozen-lockfile || exit 1; \
+		fi; \
 		echo "pnpm --dir web build"; \
 		pnpm --dir web build; \
 	else \
 		echo "web/package.json not found; skipping web build"; \
 	fi
 
-test:
+web-install:
+	pnpm --dir web install --frozen-lockfile
+
+# Web checks run only when the web project exists and is installed, so a
+# Go-only checkout keeps `make lint test` working without Node.
+web-lint:
+	@if [ "$(WEB_CHECKS)" = "0" ]; then \
+		echo "WEB_CHECKS=0; skipping pnpm --dir web lint"; \
+	elif [ -f web/package.json ] && [ -d web/node_modules ]; then \
+		echo "pnpm --dir web lint"; \
+		pnpm --dir web lint; \
+	else \
+		echo "web project not installed; skipping pnpm --dir web lint"; \
+	fi
+
+web-test:
+	@if [ "$(WEB_CHECKS)" = "0" ]; then \
+		echo "WEB_CHECKS=0; skipping pnpm --dir web test"; \
+	elif [ -f web/package.json ] && [ -d web/node_modules ]; then \
+		echo "pnpm --dir web test"; \
+		pnpm --dir web test; \
+	else \
+		echo "web project not installed; skipping pnpm --dir web test"; \
+	fi
+
+test: go-test web-test
+
+go-test:
 	go test -race ./...
 
-lint: vet fmt-check
+lint: vet fmt-check web-lint
 
 vet:
 	go vet ./...
@@ -58,5 +112,23 @@ fmt-check:
 		echo "gofmt needs to be run on:"; echo "$$out"; exit 1; \
 	fi
 
+# Runs the built binary from $(SMOKE_DIR), so the check never touches this
+# checkout's own runtime dir. Requires curl.
+smoke:
+	@set -e; \
+	bin="$(CURDIR)/$(OUT)"; \
+	[ -x "$$bin" ] || { echo "smoke: $(OUT) not found; run make build"; exit 1; }; \
+	size=$$(wc -c < "$$bin" | tr -d ' '); \
+	echo "smoke: $(OUT) is $$size bytes (limit $(MAX_BINARY_BYTES))"; \
+	[ "$$size" -lt $(MAX_BINARY_BYTES) ] || { echo "smoke: binary exceeds 25 MB (NFR-04)"; exit 1; }; \
+	[ -f web/dist/index.html ] || { echo "smoke: web/dist/index.html missing; run make build"; exit 1; }; \
+	mkdir -p $(SMOKE_DIR); \
+	trap '(cd $(SMOKE_DIR) && "$$bin" stop >/dev/null 2>&1) || true' EXIT; \
+	(cd $(SMOKE_DIR) && "$$bin" serve --detach --quiet --port $(SMOKE_PORT)); \
+	curl -fsS -D $(SMOKE_DIR)/headers -o $(SMOKE_DIR)/index.html http://127.0.0.1:$(SMOKE_PORT)/; \
+	cmp -s $(SMOKE_DIR)/index.html web/dist/index.html || { echo "smoke: GET / is not web/dist/index.html (placeholder embedded?)"; exit 1; }; \
+	grep -qi '^content-security-policy:' $(SMOKE_DIR)/headers || { echo "smoke: GET / has no Content-Security-Policy"; exit 1; }; \
+	echo "smoke: GET / serves the built UI with a CSP"
+
 clean:
-	rm -rf $(OUTDIR)
+	rm -rf $(OUTDIR) web/dist internal/web/bundle/dist

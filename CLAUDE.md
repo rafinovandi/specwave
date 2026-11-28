@@ -4,12 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state: Go skeleton (M0)
 
-Implementation has started with change `bootstrap-go-skeleton`: a Go module, the `specwave` binary (`serve`, `stop`, `version`, `GET /healthz`), empty `internal/` packages per ARCHITECTURE.md §4, a `Makefile`, and a CI workflow. There is no web UI, no `web/package.json`, and no npm package yet; do not assume `pnpm` commands work until `web/package.json` exists.
+Implementation has started with change `bootstrap-go-skeleton`: a Go module, the `specwave` binary (`serve`, `stop`, `version`, `GET /healthz`), empty `internal/` packages per ARCHITECTURE.md §4, a `Makefile`, and a CI workflow. Change `add-web-ui-shell` added the dashboard shell: a Preact + TypeScript + Vite project in `web/` (pnpm), embedded by `internal/web` and served at `GET /`. It has six labelled empty regions and no live data yet. There is no npm package yet.
 
 What exists today:
 
-- `go.mod`, `cmd/specwave/`, `internal/` — the server skeleton. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test.
-- `Makefile`, `.github/workflows/ci.yml` — build, lint, and test (see Commands).
+- `go.mod`, `cmd/specwave/`, `internal/` — the server skeleton. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test. `internal/web` serves the embedded UI with the CSP, `nosniff`, and `Referrer-Policy` headers.
+- `web/` — the dashboard UI (ARCHITECTURE.md §12). `web/tokens/tokens.json` is the design-token source; `web/src/tokens.css` is generated from it. `web/e2e/` holds Playwright + axe checks.
+- `Makefile`, `.github/workflows/ci.yml` — build, lint, test, and smoke check (see Commands).
 - `docs/TRD.md` — requirements (`FR-…`, `NFR-…`, `SEC-…` ids), scope, milestones M0–M6, risks R1–R9.
 - `docs/ARCHITECTURE.md` — system design, `CrewEvent` schema, algorithms, HTTP API, security model, ADRs. Refers to TRD ids.
 - `docs/RESEARCH.md` — competitive analysis and feasibility. Claims are tagged **[verified]**, **[reported]**, or **[inference]**; keep that tagging when editing.
@@ -33,15 +34,20 @@ Preview the landing page (no build step):
 open site/index.html
 ```
 
-Build, lint, and test (ARCHITECTURE.md §14; needs Go 1.23+):
+Build, lint, and test (ARCHITECTURE.md §14; needs Go 1.23+, and for the UI Node ≥ 20.19 and pnpm, pinned by `packageManager` in `web/package.json`):
 
 ```bash
-make build        # web step (skipped until web/package.json exists), then CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=…" into dist/specwave
-make lint         # go vet ./... and a gofmt -l check that must print nothing
-make test         # go test -race ./... (includes internal/archtest)
-make clean        # remove dist/
+make build        # pnpm --dir web build (installs with --frozen-lockfile if web/node_modules is missing; tokens, tsc, Vite, dist check, copy into internal/web/bundle/dist), then CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=…" into dist/specwave
+make lint         # go vet ./..., gofmt -l (must print nothing), and pnpm --dir web lint
+make test         # go test -race ./... (includes internal/archtest) and pnpm --dir web test
+make smoke        # dist/specwave under 25 MB, and serve answers GET / with web/dist/index.html and a CSP
+make clean        # remove dist/, web/dist, internal/web/bundle/dist
+make lint test WEB_CHECKS=0                  # Go half only (the web half is also skipped when web/node_modules is absent)
 go test -race -run TestName ./cmd/specwave   # one test
+pnpm --dir web tokens:diff-prototype         # check generated tokens against site/index.html
 ```
+
+Plain `go build` works without Node: `internal/web` then embeds the committed placeholder page in `internal/web/bundle/placeholder`, and `make smoke` fails that binary.
 
 Run the server from the repository root (runtime files go in `.specwave/`, which is git-excluded). Use `--port 0` in tests and scratch runs, and always stop what you start:
 
@@ -50,7 +56,7 @@ Run the server from the repository root (runtime files go in `.specwave/`, which
 ./dist/specwave stop
 ```
 
-The Makefile's `NAME ?= specwave` must match `internal/brand.Name`; rename both together.
+The Makefile's `NAME ?= specwave` and `NAME` in `web/src/brand.ts` must match `internal/brand.Name`; rename all three together.
 
 Planned, not yet available: releases via GoReleaser on tag (`add-release-pipeline`); the plugin, binary, and npm package share one SemVer version.
 
@@ -74,7 +80,7 @@ These are settled decisions (ARCHITECTURE.md §1 and §16). Code or doc changes 
 - **Harness isolation.** Harness-specific field names live only in `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything.
 - **One static binary.** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native dependencies. Persistence is JSONL, not SQLite. UI transport is SSE, not WebSocket.
 - **Local and private.** Loopback bind only, per-start bearer token on mutating routes and the SSE stream, `Host`/`Origin` validation, strict CSP, agent text rendered as text nodes only, no telemetry. Exports are redacted by default.
-- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code; this rules out copying from `spec-workflow-mcp`.
+- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only, transitive ones included. No GPL or AGPL code; this rules out copying from `spec-workflow-mcp`. One exception (user decision 2026-11-28, ADR-021, TRD §14): MPL-2.0 is allowed for test-only tools that are never distributed (`axe-core`, `@axe-core/playwright` in `web/e2e`); never for runtime or build-time dependencies or anything in `web/dist` or the binary.
 
 Steering ships behind `interaction.steer` (default `false`). The M0 spike (2026-11-28, Claude Code 2.1.332) confirmed that `additionalContext` returned for a sub-agent's hook reaches that sub-agent only, so notes are delivered directly to the target agent (TRD R7, ARCHITECTURE.md §7.5). The default stays `false` until the user decides otherwise.
 
@@ -83,6 +89,7 @@ Steering ships behind `interaction.steer` (default `false`). The M0 spike (2026-
 One self-contained file: inline CSS, inline JS in a single IIFE, no build, no dependencies beyond Google Fonts. It references the favicon by relative path (`../assets/logo/`), so it must stay one level below the repository root.
 
 - Colours, radii, spacing, and shadows are CSS custom properties on `:root`, with dark values under both `@media (prefers-color-scheme: dark)` and `:root[data-theme="dark"]`. Components use tokens, never literal colour values. Change both dark blocks together.
+- The page stays a prototype. The dashboard's token source of truth is `web/tokens/tokens.json`, from which `web/src/tokens.css` is generated; `pnpm --dir web tokens:diff-prototype` reports any value that differs from this file. When a token changes, change `tokens.json` and both dark blocks here together. The dashboard self-hosts its fonts; only this prototype uses Google Fonts.
 - Component classes are prefixed `sw-` (design-system components) and `dm-` (the demo).
 - The interactive crew demo is a small scripted event engine deliberately shaped like the real one: a timeline of effects applied to a state object, then rendered. Keep it consistent with the `CrewEvent` kinds and agent statuses in ARCHITECTURE.md when either changes.
 - Status is never shown by colour alone: every status has a word and an icon. Motion honours `prefers-reduced-motion`.

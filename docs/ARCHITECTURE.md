@@ -121,7 +121,7 @@ specwave/
 │   ├── specwave            # POSIX launcher: finds or downloads the binary
 │   └── specwave.ps1
 ├── .github/workflows/
-│   └── ci.yml              # make lint test, then make build
+│   └── ci.yml              # pnpm web lint and test, make lint test, make build, make smoke
 ├── cmd/
 │   └── specwave/main.go    # subcommands: serve, stop, version
 ├── internal/
@@ -145,10 +145,16 @@ specwave/
 │   ├── api/                # handlers, auth, CSP, Origin/Host checks
 │   ├── export/             # HTML export, redaction
 │   ├── redact/             # secret masking
-│   └── web/                # go:embed of web/dist
-├── web/                    # Preact + Vite source
-│   ├── src/
-│   └── tokens/             # generated from the design system
+│   └── web/                # go:embed of the UI bundle; static-file handler with CSP headers
+│       └── bundle/
+│           ├── placeholder/  # committed page, served when no web build was staged
+│           └── dist/         # copy of web/dist made by the web build (git-ignored)
+├── web/                    # Preact + TypeScript + Vite source (pnpm)
+│   ├── src/                # shell, components, theme, i18n, generated tokens.css (§12)
+│   ├── tokens/tokens.json  # design-token source of truth
+│   ├── scripts/            # token generator, lint, dist check, embed staging (Node, no deps)
+│   ├── public/fonts/       # self-hosted Inter and JetBrains Mono, with OFL texts
+│   └── e2e/                # Playwright + axe browser checks (dev-only)
 ├── npm/                    # the `@santekno/specwave` launcher package
 ├── testdata/
 │   ├── events/             # CrewEvent samples: kinds.jsonl (one per kind), compat/ (NFR-07)
@@ -156,7 +162,7 @@ specwave/
 │   └── sessions/*.events.jsonl
 ├── assets/logo/
 ├── docs/
-├── dist/                   # output of `make build` (git-ignored)
+├── dist/                   # output of `make build` (git-ignored; web/dist likewise)
 ├── .goreleaser.yaml
 ├── go.mod
 ├── Makefile
@@ -166,7 +172,9 @@ specwave/
 
 Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. `internal/archtest`, an ordinary Go test run by `make test`, fails when a package other than `internal/api` or the `internal/adapter/` tree itself imports `internal/adapter/...`; test imports count. It needs no external lint tool because it reads `go list -deps -json`. Only the adapter rule is enforced so far; the `event`-only rule for `enrich`, `project`, and `store` is not yet checked.
 
-`internal/brand` holds `Name = "specwave"` and `DirName = ".specwave"`. The binary name, the runtime directory, and user-facing messages derive from it. The Makefile's `NAME ?= specwave` is the only other copy; rename both together (§14).
+`internal/brand` holds `Name = "specwave"` and `DirName = ".specwave"`. The binary name, the runtime directory, and user-facing messages derive from it. The Makefile's `NAME ?= specwave` is the only other Go-side copy; the UI mirrors it as `NAME` in `web/src/brand.ts` (also used for the theme storage key). Rename all three together (§14).
+
+`go:embed` cannot reach `../../web/dist`, so `pnpm --dir web build` copies `web/dist` into `internal/web/bundle/dist` (`web/scripts/stage-embed.mjs`). `internal/web` embeds `all:bundle` and serves `bundle/dist` when it holds an `index.html`, otherwise the committed `bundle/placeholder`, so `go build` and `go test ./...` work on a checkout without Node or pnpm (ADR-022).
 
 ---
 
@@ -593,6 +601,7 @@ All four require the token.
 | `GET /v1/sessions` | Recorded sessions with start time, change ids, and event counts |
 | `GET /v1/export?session=&content=0\|1` | A self-contained HTML export |
 | `GET /healthz` | `{"ok":true,"version":"0.1.0","pid":…}` (no token) |
+| `GET /`, `GET /<asset>` | The embedded dashboard (`index.html`, hashed JS/CSS/SVG under `assets/`, fonts) with the §11 headers on every response, 404s included; `HEAD` too, other methods 405 (no token; static files only, §12) |
 
 ---
 
@@ -684,7 +693,8 @@ A short skill that runs `specwave status --json`, then offers: open the live das
 | Another local process forges hook events | Accepted risk for v0.1: loopback is the trust boundary. Forged events can add noise but cannot approve anything, because decisions need the token |
 | A forged hook event carries an identifier that is a path or a flag (`session_id: "../x"`, `change_id: "-rf"`) | `event.Validate` at ingest accepts `harness`, `session_id`, `change_id`, `agent.id` and `agent.parent_id` only as 1 to 128 characters of `[A-Za-z0-9._-]`, starting with a letter or digit, with no `..` (§5). No path is built and no CLI argument passed from an event that fails `Validate` |
 | Another local process approves a request | Decision endpoint requires the token, which exists only in the server's memory, the `0600` runtime file (as a hash), and the browser tab |
-| Agent output injects script into the dashboard | All agent text is rendered as text nodes; CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'` |
+| Agent output injects script into the dashboard | All agent text is rendered as text nodes; CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'` on every dashboard response, including 404s (`internal/web.CSP`). The bundle has no inline scripts, styles, or handlers, no `eval`, no `data:` assets, and no remote URLs; `pnpm --dir web lint` and the build's dist check enforce this |
+| A served file is interpreted as another content type, or the dashboard leaks its URL to another site | `internal/web` sets `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` on every response, beside the CSP; `index.html` also carries `<meta name="referrer" content="no-referrer">`. Fonts are bundled, so the page makes no request to another origin (NFR-10) |
 | Secrets appear in briefs, tool input, or output | `internal/redact` masks known secret patterns before events reach the hub; exports are metadata-only by default; `store.capture_content: false` keeps content off disk entirely |
 | A compromised release binary | Checksums pinned in the plugin and the npm launcher; signed `checksums.txt`; provenance attestation; SBOM |
 | Specwave is used to bypass permission policy | It cannot: settings-level `deny` beats a hook `allow`, and the broker never decides by itself |
@@ -696,31 +706,55 @@ A short skill that runs `specwave status --json`, then offers: open the live das
 ## 12. Frontend
 
 ```text
-web/src/
-├── main.tsx
-├── state/
-│   ├── store.ts         # holds State; applies CrewEvents with the same rules as project.Apply
-│   ├── stream.ts        # EventSource, reconnect, resync from /v1/state
-│   └── replay.ts        # drives the store from a recorded log at a chosen speed
-├── components/
-│   ├── ApprovalInbox.tsx
-│   ├── ChangeSwitcher.tsx
-│   ├── ChangeBoard.tsx  # lanes by phase in the "All changes" view
-│   ├── SteerComposer.tsx # note box and pause toggle in the agent detail panel
-│   ├── StagePipeline.tsx
-│   ├── CrewCanvas.tsx   # layout + SVG wires + hand-off animation
-│   ├── AgentCard.tsx
-│   ├── MessageStream.tsx
-│   └── StatusBadge.tsx
-├── i18n/{en,id}.json
-└── tokens.css           # generated from the design system's tokens.json
+web/
+├── index.html           # entry; main.tsx is the first <script type="module"> in <head>
+├── tokens/tokens.json   # token source of truth (light, dark, invariant values)
+├── scripts/             # Node, no dependencies
+│   ├── tokens.mjs       # tokens.json → src/tokens.css; --check, --diff-prototype
+│   ├── lint.mjs         # colour literals, HTML-string sinks, eval, inline HTML (lint-lib.mjs)
+│   ├── check-dist.mjs   # CSP-safe dist, no remote URLs, font budget
+│   └── stage-embed.mjs  # copies dist/ into internal/web/bundle/dist
+├── public/fonts/        # Inter, JetBrains Mono (woff2) + OFL texts
+├── e2e/                 # Playwright + axe specs, run against `specwave serve`
+└── src/
+    ├── main.tsx         # applies the saved theme, then mounts the shell
+    ├── theme.ts         # system theme + persisted override (data-theme on <html>)
+    ├── brand.ts         # NAME, mirrors internal/brand.Name
+    ├── state/           # planned (add-ui-live-state)
+    │   ├── store.ts     # holds State; applies CrewEvents with the same rules as project.Apply
+    │   ├── stream.ts    # EventSource, reconnect, resync from /v1/state
+    │   └── replay.ts    # drives the store from a recorded log at a chosen speed
+    ├── components/
+    │   ├── App.tsx      # the FR-80 layout
+    │   ├── Header.tsx   # mark, product name, theme toggle
+    │   ├── Region.tsx   # labelled landmark with heading
+    │   ├── EmptyState.tsx
+    │   ├── ThemeToggle.tsx
+    │   ├── ApprovalInbox.tsx
+    │   ├── ChangeSwitcher.tsx
+    │   ├── ChangeBoard.tsx  # lanes by phase in the "All changes" view
+    │   ├── StagePipeline.tsx
+    │   ├── CrewCanvas.tsx   # canvas area and agent detail panel; planned: layout, SVG wires, hand-off animation
+    │   ├── MessageStream.tsx
+    │   ├── SteerComposer.tsx # planned: note box and pause toggle in the agent detail panel
+    │   ├── AgentCard.tsx    # planned
+    │   └── StatusBadge.tsx  # planned
+    ├── styles/{fonts,global}.css
+    ├── i18n/{en,id}.json
+    └── tokens.css       # generated from web/tokens/tokens.json; never edited by hand
 ```
+
+The shell (`add-web-ui-shell`) ships the layout with six labelled, empty regions; later changes fill them with data and behaviour.
 
 - **One reducer, three drivers.** Live SSE, replay, and static export all feed the same store. An export is the UI bundle plus an inlined `events.jsonl`, driven by `replay.ts`.
 - **Reducer parity.** The TypeScript reducer mirrors `project.Apply`. A shared golden test set (`testdata/sessions`) runs against both.
 - **Layout.** The crew canvas is plain DOM (flex and grid) with one absolutely positioned SVG for wires, recomputed on resize and state change. No graph library.
-- **Motion.** Hand-off sparks are queued so simultaneous messages animate in sequence. `prefers-reduced-motion` disables them and status changes are announced through an `aria-live` region instead.
-- **Design tokens.** Colours, type, spacing, and radii come from the Specwave design system. Components never use literal colour values.
+- **Motion.** Shipped: a global `prefers-reduced-motion: reduce` rule zeroes transitions and animations, so later components inherit it. Planned (crew canvas change): hand-off sparks queued so simultaneous messages animate in sequence, and an `aria-live` region that announces status changes in place of the animation.
+- **Design tokens.** `web/tokens/tokens.json` is the single source. `web/scripts/tokens.mjs` generates `web/src/tokens.css` with a light `:root` block and both dark blocks (`@media (prefers-color-scheme: dark)` and `:root[data-theme="dark"]`) from one list, so they cannot drift. `pnpm --dir web tokens:diff-prototype` checks the result against `site/index.html`, which stays a prototype. Components never use literal colour values; `pnpm --dir web lint` fails on any colour literal in `web/src` stylesheets other than `tokens.css`. A token test asserts WCAG 2.2 AA contrast for the text and status pairs the UI uses; `--text-faint` is below 4.5:1 and is never used for text.
+- **Theme.** Follows `prefers-color-scheme`; a manual override is stored under the `localStorage` key `specwave.theme` (the only browser storage the shell uses) and applied as `data-theme` on `<html>` before first render. The CSP forbids an inline script, so `main.tsx` does this as the first module in `<head>`.
+- **Fonts.** Inter and JetBrains Mono, variable-weight Latin subsets (normal style) from fontsource 5.3.0, are self-hosted from `web/public/fonts` with their OFL texts; no Google Fonts. The build fails above 300 KB of fonts.
+- **Build.** Vite 7 with esbuild's automatic JSX runtime for Preact (no Babel preset), `assetsInlineLimit: 0` (no `data:` URLs under the CSP), one CSS file, no source maps. `check-dist.mjs` rejects inline scripts or handlers, remote URLs, and `eval` in `web/dist`.
+- **Serving.** `internal/web` serves the embedded bundle at `/`, mounted by `internal/api` for every method so the handler, not the mux, answers other methods with a 405 that carries the §11 headers (more specific routes such as `GET /healthz` and `/v1/…` take precedence): `/` maps to `index.html`, no directory listings, ETags on every file, `Cache-Control: immutable` for hashed files under `assets/` and `no-cache` otherwise, and the §11 headers on every response.
 
 ---
 
@@ -756,16 +790,17 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 
 ## 14. Build and release
 
-- **Build:** `make build` runs the `web` target (`pnpm --dir web build`, skipped until `web/package.json` exists), then `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=… -X main.commit=… -X main.date=…"` into `dist/specwave` (`OUTDIR` defaults to `dist`). `VERSION` defaults to `git describe --tags --always --dirty`.
-- **Makefile targets:** `build`, `web`, `test` (`go test -race ./...`, which includes the `internal/archtest` dependency check), `lint` (`vet`: `go vet ./...`, plus `fmt-check`: `gofmt -l` must print nothing), `clean` (removes `dist/`), and `all` (lint, test, build). The Makefile works with GNU Make 3.81 and later.
-- **Name:** the Makefile's `NAME ?= specwave` must match `internal/brand.Name` (TRD R6). It is the only copy of the name outside Go code; rename both together.
+- **Build:** `make build` runs the `web` target first, then `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=… -X main.commit=… -X main.date=…"` into `dist/specwave` (`OUTDIR` defaults to `dist`). `VERSION` defaults to `git describe --tags --always --dirty`. The `web` target runs `pnpm --dir web install --frozen-lockfile` when `web/node_modules` is missing, then `pnpm --dir web build`: generate `tokens.css`, `tsc --noEmit`, `vite build`, `check-dist.mjs`, and `stage-embed.mjs` (copy `web/dist` into `internal/web/bundle/dist`). It is skipped only when `web/package.json` is absent; a missing pnpm or a stale lockfile fails the build. Plain `go build` still works without a web build, embedding the committed placeholder (§4).
+- **Web toolchain:** Node ≥ 20.19 (Vite 7 needs `^20.19 || >=22.12`), pnpm pinned by `packageManager` in `web/package.json`. Runtime dependency: Preact. Build and test: TypeScript, Vite 7, Vitest, happy-dom, Testing Library; e2e: Playwright and `@axe-core/playwright` (dev-only, never in `web/dist`). Lint is an in-repo, dependency-free script (`web/scripts/lint-lib.mjs`), not stylelint (ADR-022).
+- **Makefile targets:** `build`, `web`, `web-install`, `test` (`go-test`: `go test -race ./...`, which includes the `internal/archtest` dependency check, plus `web-test`: `pnpm --dir web test`), `lint` (`vet`: `go vet ./...`, `fmt-check`: `gofmt -l` must print nothing, plus `web-lint`: `pnpm --dir web lint`), `smoke`, `clean` (removes `dist/`, `web/dist`, and `internal/web/bundle/dist`), and `all` (lint, test, build). `web-lint` and `web-test` run only when `web/package.json` and `web/node_modules` exist, so a Go-only checkout still passes `make lint test`; `WEB_CHECKS=0` skips them explicitly. `make smoke` checks that `dist/specwave` is under 25 MB (NFR-04) and that `serve` (port 4779, run from `dist/smoke`) answers `GET /` with `web/dist/index.html` byte for byte and a CSP header, so a binary embedding the placeholder fails. The Makefile works with GNU Make 3.81 and later.
+- **Name:** the Makefile's `NAME ?= specwave` and `NAME` in `web/src/brand.ts` must match `internal/brand.Name` (TRD R6). They are the only copies of the name outside Go code; rename all three together.
 - **Release:** a tag triggers GoReleaser: five platform archives, `checksums.txt`, cosign signature, SBOM, GitHub provenance attestation.
 - **Channels:**
   1. Claude Code plugin marketplace: this repository, via `.claude-plugin/marketplace.json`.
   2. npm: scoped package `@santekno/specwave`, a launcher that downloads and verifies the binary. Its `bin` entry is `specwave`, so the command stays short after a global install.
   3. Homebrew tap `santekno/tap` and a `curl | sh` installer that verifies checksums.
 - **Versioning:** SemVer. The plugin, binary, and npm package share one version.
-- **CI:** `.github/workflows/ci.yml` runs `make lint test`, then `make build`, on `ubuntu-latest` for every push and pull request. Still to come: golden tests, Playwright against `specwave demo`, and an install test from the built artifact on macOS, Linux, and Windows (the last with `add-release-pipeline`).
+- **CI:** `.github/workflows/ci.yml` runs on `ubuntu-latest` for every push and pull request: set up Go (from `go.mod`), pnpm (`pnpm/action-setup`, version from `packageManager`), and Node 22 with the pnpm cache keyed on `web/pnpm-lock.yaml`; then `pnpm --dir web install --frozen-lockfile`, `pnpm --dir web lint`, `pnpm --dir web test`, `make lint test WEB_CHECKS=0`, `make build`, and `make smoke`. Still to come: golden tests, Playwright in CI (the specs under `web/e2e` run locally today), and an install test from the built artifact on macOS, Linux, and Windows (the last two with `add-release-pipeline`).
 
 ---
 
@@ -785,6 +820,7 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | Agent ends with a note still queued | Note becomes `steer.expired`; the UI offers to resend it to the orchestrator |
 | User forgets a paused agent | The pause lifts after `interaction.pause_max_seconds` and the card says so |
 | Ingest queue full | Events are dropped and counted; the agent is never slowed |
+| Binary built without the web UI (`go build` with no staged bundle) | `GET /` serves the committed placeholder page with the same headers; the server works otherwise. `make smoke` fails such a binary, so CI never ships it |
 
 ---
 
@@ -812,3 +848,5 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-018 | CLI on the standard `flag` package with a subcommand switch, no third-party CLI library; the dependency rule is enforced by a Go test (`internal/archtest`), not an external linter | Accepted 2026-11-28 (`bootstrap-go-skeleton`) |
 | ADR-019 | Event ids come from an in-package monotonic ULID generator (`internal/event`) with an injectable clock and entropy source, not a ULID module, so the schema package keeps zero dependencies and golden tests get deterministic ids; the store seeds it from the last logged id (`FloorID`) so order survives a restart with the clock behind | Accepted 2026-11-28 (`add-crewevent-schema`) |
 | ADR-020 | Strict producers, lenient readers: `Validate` closes the kind set at ingest (unmappable input becomes `note`) and restricts identifiers to `ValidIdent` (≤ 128 of `[A-Za-z0-9._-]`, no `..`); `Decode` keeps unknown kinds and unknown top-level fields (`Extra`), holds raw JSON in `json.Marshal` form (which `MarshalJSON` always writes), and rejects any valid-JSON event with `v` other than `0` with `ErrUnsupportedVersion` (§5 Compatibility) | Accepted 2026-11-28 (`add-crewevent-schema`) |
+| ADR-021 | Licence-policy exception: MPL-2.0 is allowed for test-only tools that are never distributed (today `axe-core` and `@axe-core/playwright`, dev dependencies of `web/e2e`). It does not cover runtime or build-time dependencies or anything that reaches `web/dist` or the binary; those stay MIT, BSD, Apache-2.0, or ISC (TRD §14). Vite 8 was rejected for this reason, because it hard-depends on `lightningcss` (MPL-2.0) at build time | Accepted 2026-11-28 by user decision (`add-web-ui-shell`) |
+| ADR-022 | UI build: Preact + TypeScript on Vite 7 with esbuild JSX (no Babel preset); `web/tokens/tokens.json` is the token source and `tokens.css` is generated from it; lint is an in-repo, dependency-free script rather than stylelint (whose tree adds Python-2.0, CC0-1.0, and MIT-0 packages); the build copies `web/dist` into `internal/web/bundle/dist` (git-ignored) and a committed placeholder is embedded when that copy is absent, so `go build` never needs Node (§4, §12, §14) | Accepted 2026-11-28 (`add-web-ui-shell`) |

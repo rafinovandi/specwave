@@ -52,11 +52,12 @@ npx @santekno/specwave --demo   # replay a bundled session, no agent needed
 
 ## Development
 
-Needs Go 1.23 or later and `make`. The web UI is not part of the build yet.
+Needs Go 1.23 or later and `make`. The web UI also needs Node 20.19 or later and pnpm (the version is pinned in `web/package.json`). Without them, `go build` still works and embeds a placeholder page instead of the dashboard.
 
 ```bash
-make build                         # static binary at dist/specwave (CGO_ENABLED=0)
-make lint test                     # go vet, gofmt check, go test -race ./...
+make build                         # web UI (pnpm --dir web build), then static binary at dist/specwave (CGO_ENABLED=0)
+make lint test                     # go vet, gofmt check, go test -race ./..., plus pnpm web lint and test once web/node_modules exists
+make smoke                         # binary under 25 MB and GET / serves the built UI with a CSP
 ./dist/specwave version
 
 # serve and stop act on the current directory; runtime files go in .specwave/
@@ -66,7 +67,7 @@ make lint test                     # go vet, gofmt check, go test -race ./...
 ./dist/specwave stop
 ```
 
-A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`.
+While `serve` runs, the dashboard shell (empty regions, no live data yet) is at `http://127.0.0.1:<port>/`, 4777 by default. A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`, `web/dist`, and the staged copy in `internal/web/bundle/dist`.
 
 ## Documents
 

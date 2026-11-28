@@ -43,7 +43,7 @@ needs to break one stops and asks the user for an explicit decision. Never work 
   JSONL not SQLite. SSE not WebSocket. UI embedded with `go:embed`. Binary < 25 MB.
 - **Name is one constant (R6).** Binary, package, and paths derive from `Name` (and `DirName`) in
   `internal/brand`; never write the literal `"specwave"` elsewhere in Go code. The Makefile's
-  `NAME ?= specwave` is the only other copy and must match it.
+  `NAME ?= specwave` and `NAME` in `web/src/brand.ts` are the only other copies and must match it.
 
 ## Security
 
@@ -53,12 +53,16 @@ needs to break one stops and asks the user for an explicit decision. Never work 
   `token_hash`; mutating routes and SSE require it (SEC-02).
 - Validate `Host` and `Origin` on every request; emit no CORS headers (SEC-03).
 - Hook endpoint: loopback only, 1 MiB limit (SEC-04). Files `0600`, dirs `0700` (SEC-05).
-- Redact exports by default; mask secrets before the hub (SEC-06). Strict CSP (SEC-08).
+- Redact exports by default; mask secrets before the hub (SEC-06). Strict CSP (SEC-08), plus
+  `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, on every `internal/web` response.
 - Agent text rendered as text nodes only (SEC-09). No telemetry (SEC-10).
 
 ## Licensing
 
-Dependencies MIT, BSD, Apache-2.0, or ISC only. No GPL/AGPL; never copy from `spec-workflow-mcp`.
+Dependencies MIT, BSD, Apache-2.0, or ISC only, transitive ones included. No GPL/AGPL; never copy
+from `spec-workflow-mcp`. One exception (user decision 2026-11-28, ADR-021, TRD §14): MPL-2.0 for
+test-only tools that are never distributed (`axe-core`, `@axe-core/playwright` in `web/e2e`). Not for
+runtime or build-time deps, nor anything in `web/dist` or the binary (so no Vite 8: `lightningcss`).
 Never combine the Specwave and OpenSpec logos or imply Specwave is official OpenSpec.
 
 ## Docs hygiene
