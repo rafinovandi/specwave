@@ -1,5 +1,6 @@
 // Package archtest enforces the repository's dependency rule (ARCHITECTURE §4)
-// as an ordinary Go test, so CI needs no extra lint tool.
+// and harness field isolation (TRD §9) as ordinary Go tests, so CI needs no
+// extra lint tool.
 //
 // Rules (test imports count too):
 //
@@ -7,6 +8,8 @@
 //     import internal/adapter/... .
 //   - The packages in EventOnly may import, from this module, only
 //     internal/event and their own subtree.
+//   - No non-test Go file outside internal/adapter/ names a Claude Code hook
+//     field (ClaudeCodeFields) in a string literal (fields.go).
 package archtest
 
 import (

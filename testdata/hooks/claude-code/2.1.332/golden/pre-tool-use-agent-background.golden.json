@@ -1,0 +1,61 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "background": true,
+        "call_id": "toolu_014ySvM2jt6GPn31J6Aefe6z",
+        "child_type": "spike-a",
+        "input": {
+          "description": "Spike agent A echo task",
+          "prompt": "Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.",
+          "subagent_type": "spike-a",
+          "run_in_background": true
+        },
+        "input_hash": "9e562d068541919b2e1d5ec436e5d59cc3972565576598ba8f815d8d9105bfad",
+        "input_len": 188,
+        "prompt": "Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.",
+        "prompt_hash": "524731556437d082526073d6a98b0a1e5699befc022b4aa4dc24d657b3295363",
+        "prompt_len": 84,
+        "summary": "Spike agent A echo task",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PreToolUse#89bdc2931ede386c"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000002",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "background": true,
+        "call_id": "toolu_014ySvM2jt6GPn31J6Aefe6z",
+        "child_type": "spike-a",
+        "input_hash": "9e562d068541919b2e1d5ec436e5d59cc3972565576598ba8f815d8d9105bfad",
+        "input_len": 188,
+        "prompt_hash": "524731556437d082526073d6a98b0a1e5699befc022b4aa4dc24d657b3295363",
+        "prompt_len": 84,
+        "summary": "Agent",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PreToolUse#89bdc2931ede386c"
+    }
+  ]
+}

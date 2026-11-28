@@ -131,8 +131,8 @@ specwave/
 │   ├── archtest/           # dependency-rule check, run as a Go test
 │   ├── config/             # TRD §7.3 keys: defaults, files, SPECWAVE_* env, flags, validation
 │   ├── adapter/            # harness payload → CrewEvent
-│   │   ├── adapter.go
-│   │   ├── claudecode/
+│   │   ├── adapter.go      # Adapter interface, Meta, permission types, Registry (§13)
+│   │   ├── claudecode/     # Claude Code normalizer, response contract
 │   │   └── codex/          # v0.2
 │   ├── event/              # CrewEvent types, ULID, validation
 │   ├── enrich/
@@ -163,7 +163,8 @@ specwave/
 │   └── licensecheck/       # Go-module licence check run by `make lint`; allowlist.txt holds reviewed exceptions
 ├── testdata/
 │   ├── events/             # CrewEvent samples: kinds.jsonl (one per kind), compat/ (NFR-07)
-│   ├── hooks/claude-code/<version>/*.json
+│   ├── hooks/              # README.md: fixture recording, anonymisation, `-update`
+│   │   └── claude-code/<version>/*.json, golden/*.golden.json
 │   └── sessions/           # golden pairs <name>.events.jsonl + <name>.state.json; README.md lists the projection rules (§6)
 ├── assets/logo/
 ├── docs/
@@ -175,7 +176,7 @@ specwave/
 └── README.md
 ```
 
-Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. `internal/archtest`, an ordinary Go test run by `make test`, fails when a package other than `internal/api` or the `internal/adapter/` tree itself imports `internal/adapter/...`; test imports count. It needs no external lint tool because it reads `go list -deps -json`. It also fails when a package listed in `archtest.EventOnly` imports any package of this module other than `internal/event` or its own subtree (`EventOnlyViolations`; test imports count, standard library and third-party imports are not this rule's concern). `EventOnly` holds `internal/project` since `add-state-projector`; `store` and `enrich` join it when they get code.
+Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. `internal/archtest`, an ordinary Go test run by `make test`, fails when a package other than `internal/api` or the `internal/adapter/` tree itself imports `internal/adapter/...`; test imports count. It needs no external lint tool because it reads `go list -deps -json`. It also fails when a package listed in `archtest.EventOnly` imports any package of this module other than `internal/event` or its own subtree (`EventOnlyViolations`; test imports count, standard library and third-party imports are not this rule's concern). `EventOnly` holds `internal/project` since `add-state-projector`; `store` and `enrich` join it when they get code. The same package enforces harness field isolation (TRD §9): no non-test Go file outside `internal/adapter/` (and `internal/archtest`, which holds the list) may name a Claude Code hook field in a string literal or struct tag (`archtest.ClaudeCodeFields`: `tool_use_id`, `hook_event_name`, `agent_type`, `tool_input`, …). Names that are also neutral keys are allowed: payload keys such as `session_id`, `cwd`, `prompt`, `transcript_path` (§5), and `agent_id`, the projected State's key for an agent id (§6); comments and test files are not scanned, because `cmd/specwave` and `internal/api` tests feed raw hook payloads to the forwarder.
 
 `internal/brand` holds `Name = "specwave"` and `DirName = ".specwave"`. The binary name, the runtime directory, and user-facing messages derive from it. The Makefile's `NAME ?= specwave` is the only other Go-side copy; the UI mirrors it as `NAME` in `web/src/brand.ts` (also used for the theme storage key). Rename all three together (§14).
 
@@ -213,38 +214,74 @@ Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `ev
 | `v` | Schema version, currently `0`. Additive changes (a new field or a new kind) do not bump it. A missing `v` reads as `0`; any other value is rejected on decode (see Compatibility below). |
 | `id` | ULID assigned at ingest: canonical form, 26 upper-case Crockford base32 characters. Monotonic within the process, so string order is ingest order, including events created in the same millisecond; total order within a session; used as the SSE event id. Generated in-package by `event.NewID` (ADR-019). On start the store seeds the generator with the last id of the recovered log (`event.FloorID`, or `(*Generator).Floor` on an injected generator), so new ids sort after the log even if the clock is now behind it; a floor never moves the generator backwards. |
 | `harness`, `session_id`, `change_id`, `agent.id`, `agent.parent_id` | Identifiers. `Validate` requires each one that is set to match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` (`event.MaxIdentLen` = 128) with no `..` (`event.ValidIdent`), because they name paths (`sessions/<session_id>/`) and are passed as CLI arguments (`openspec … --change <change_id>`): no path traversal, no leading `-` read as a flag. `"main"` passes. |
-| `ts` | Event time, RFC 3339. Adapters truncate it to whole milliseconds at ingest (`Truncate(time.Millisecond)`, matching `NewID`, which uses `UnixMilli`) (the resolution of the id's time part and of the browser's `Date`), so the Go and TypeScript reducers see the same value. The schema itself keeps whatever precision it is given. |
+| `harness_version` | The harness release, when the adapter knows it; omitted otherwise. Claude Code puts no version in its hook input, so the caller passes it in `adapter.Meta.HarnessVersion` (§13, FR-14, ADR-033). |
+| `ts` | Event time, RFC 3339. Claude Code payloads carry no timestamp, so its adapter uses the ingest time (`adapter.Meta.Now`). Adapters truncate it to whole milliseconds at ingest (`Truncate(time.Millisecond)`, matching `NewID`, which uses `UnixMilli`) (the resolution of the id's time part and of the browser's `Date`), so the Go and TypeScript reducers see the same value. The schema itself keeps whatever precision it is given. |
 | `agent.id` | `"main"` for the orchestrator. |
 | `agent.parent_source` | `explicit` (harness supplied it), `inferred` (correlator), or `unknown`. |
 | `kind` | See the table below. |
 | `stage` | Optional. When present, both `id` (`explore`, `propose`, `specs`, `design`, `tasks`, `apply`, `verify`, `archive`) and `status` (`queued`, `running`, `done`, `blocked`, `failed`) are required. |
 | `payload` | Kind-specific raw JSON. Content fields are subject to capture and redaction settings. |
-| `raw_ref` | Pointer to the original record for debugging; never dereferenced by the UI. |
+| `raw_ref` | Pointer to the original record for debugging; never dereferenced by the UI. The Claude Code adapter writes `hook:<event>#<first 16 hex digits of the body's HMAC-SHA-256 under the store's hash key>` (`hook:<event>` with no digest when it has no key; `hook:unknown…` when the event name is missing or not ASCII letters and digits); the body itself is kept only in `note` events. |
 
 ### Event kinds
 
 | Kind | Emitted when | Key payload |
 |---|---|---|
-| `session.start`, `session.end` | Session lifecycle | `cwd`, `permission_mode` |
+| `session.start`, `session.end` | Session lifecycle | `cwd`, `permission_mode`, `source`, `transcript_path`, `model` (start); `cwd`, `reason` (end) |
 | `stage.enter`, `stage.exit` | A change enters or leaves a stage | `source`: `skill`, `bash`, `cli` |
 | `change.sync` | OpenSpec reconciliation result | artifact graph, `completedTasks`, `totalTasks` |
-| `agent.spawn`, `agent.stop` | Sub-agent lifecycle | `transcript_path`, `exit` |
+| `agent.spawn`, `agent.stop` | Sub-agent lifecycle | `transcript_path`; on stop also `exit` (`done`), `resumed`, `background_count`, `text` |
 | `msg.brief`, `msg.report`, `msg.relay`, `msg.followup`, `msg.resume`, `msg.error` | Inter-agent messages | `from`, `to`, `text` |
-| `tool.pre`, `tool.post`, `tool.fail` | Tool calls | `tool`, `summary`, `duration_ms` |
-| `task.created`, `task.completed` | Harness task list | `task_id`, `subject` |
-| `approval.request`, `approval.decision` | Permission flow | `request_id`, `tool`, `command`, `outcome`, `by` |
+| `tool.pre`, `tool.post`, `tool.fail` | Tool calls | `tool`, `call_id`, `summary`, `input`; post adds `output`, `duration_ms`; fail adds `error`, `interrupted`, `duration_ms`. Agent tool: `child_type`, `background`, `prompt`, `prompt_hash`, `prompt_len`; post adds `child_id`, `status` |
+| `task.created`, `task.completed` | Harness task list | `task_id`, `subject`, `text` |
+| `approval.request`, `approval.decision` | Permission flow | `request_id`, `tool`, `summary`, `command`, `input` (request); `outcome`, `by` (decision) |
 | `steer.queued`, `steer.delivered`, `steer.expired`, `steer.withdrawn` | Steering notes | `note_id`, `text`, `via` (`tool.pre`, `tool.post`, `agent.stop`) |
 | `agent.pause`, `agent.resume` | Soft pause | `reason`: `user`, `expired` |
 | `worktree.create`, `worktree.remove` | Worktree lifecycle | `path`, `branch` |
 | `usage.tokens` | Transcript metering | `context_tokens`, `peak_context_tokens`, `window` |
-| `note` | Unknown or unsupported harness events | raw payload |
+| `note` | Harness events with no v0 kind, unknown events, and ingest problems | `type` (always), then per type (below) |
 
-The 30 kinds above are the v0 set, exported as `Kind` constants with `event.Kinds()` (table order) and `event.Known(k)`. The set is closed for producers and open for readers: `Validate` rejects any other kind, so a producer must send what it cannot map as `note` with the raw input in its payload (FR-13), while `Decode` keeps an unknown kind as it is. Adding a kind is additive and does not bump `v`.
+The 30 kinds above are the v0 set, exported as `Kind` constants with `event.Kinds()` (table order) and `event.Known(k)`. The set is closed for producers and open for readers: `Validate` rejects any other kind, so a producer must send what it cannot map as `note` with the raw input in its payload (FR-13; with capture off, its hash, length, and key names, below), while `Decode` keeps an unknown kind as it is. Adding a kind is additive and does not bump `v`.
+
+### Payload keys
+
+Payload keys are harness-neutral: no harness field name reaches a payload (§4, TRD §9). The Claude Code adapter (`internal/adapter/claudecode`, `add-claude-code-adapter`) writes the keys in the table above and these rules:
+
+- **Absent, not empty.** A key the harness did not send is left out, never written as `""` or `null`.
+- **Content keys and hashes.** `input`, `output`, `raw` (JSON values) and `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw_text` (strings) hold content. `K_hash` is lower-case hex HMAC-SHA-256 under the store's per-store hash key (§9) of the UTF-8 bytes, or of the compact form (`json.Compact`, escapes as the harness wrote them) for JSON values; `K_len` is the byte length of the same bytes. Hashes are only compared for equality inside one store (correlation), so they are keyed: a stored hash cannot be checked against a guessed prompt without the key. With no key the adapter writes no `K_hash` at all, never an unkeyed hash. `prompt_hash` and `prompt_len` are written whatever the capture setting, so correlation by prompt works with capture off (§7.2).
+- **Capture on.** A content value whose JSON-encoded form (escaping included) fits in 64 KiB (`claudecode.MaxContent`) is kept. A longer string is cut to fit on a character boundary; a longer JSON value is dropped; either way `K_truncated: true` is set with `K_hash` and `K_len` of the whole value. `input`, `output`, and `raw` always carry `K_hash` and `K_len`. A payload holds only a few content keys, so an event line stays far below the store's 2 MiB line cap even for a 1 MiB hook body of `<` (which would encode to 6 MiB).
+- **Capture off** (`store.capture_content: false`). Every content key `K` becomes `K_hash` and `K_len` only. The generic rule also covers notes: `unknown_event` and `invalid_identifier` keep `raw_hash`, `raw_len`, and the top-level key names that are identifier-shaped (`ValidIdent`; the others are only counted in `keys_omitted`, since a key name can carry content); `decode_error` keeps `raw_hash` and `raw_len` over the raw body bytes and drops `raw_text`; `task_notification` keeps `call_id` only when it is a short identifier-like token and `status` only from a fixed set (`completed`, `failed`, `killed`, `cancelled`, `running`, `pending`, `async_launched`, the same set used for the Agent tool's `status`).
+- **Short metadata** (`agent.type`, `agent.model`, `tool`, `call_id`, `task_id`, `skill`, `category`, the unknown `event` name, key names) has control characters removed and is cut to 128 characters (`event.MaxIdentLen`).
+- **Paths.** `cwd` is kept only when absolute and clean (`filepath.Clean(p) == p`, at most 4096 bytes). `transcript_path` additionally needs a `.jsonl` suffix, and a sub-agent's the shape `<session>/subagents/agent-<id>.jsonl` for its own session and agent id; a path that fails is dropped and the payload gets `transcript_rejected: true`. This is a shape check only: the transcript tailer must still confine its own reads (§7.3).
+- **`summary`** is the first non-empty line of the first string among the tool input's `command`, `file_path`, `notebook_path`, `url`, `pattern`, `path`, `query`, `description` (Agent tool: `description`, `subagent_type`), control characters removed, at most 200 characters, else the tool name. With capture off it is the tool name.
+- **`call_id`** is the harness's id for one tool call; `child_type` and `child_id` name the sub-agent an Agent call starts (its type, and on `tool.post` its agent id); both are kept only when identifier-shaped (`ValidIdent`). `background` is `true` for a background Agent call, whose `tool.post` arrives at once with `status: "async_launched"`.
+- **`request_id`** on `approval.request` is the event's own id: Claude Code sends no tool-call id on a permission request.
+- **`agent.model`** is set on `session.start` from the harness's model, when it sends one.
+- **`resumed`** is `true` when the agent was kept running by a `decision: "block"` reply; `background_count` is the number of background tasks still running when the agent stopped.
+
+`note` payload types (the Claude Code adapter's `Note*` constants):
+
+| `type` | From | Other keys |
+|---|---|---|
+| `user_prompt` | `UserPromptSubmit` typed by the user | `prompt`, `prompt_hash`, `prompt_len` |
+| `task_notification` | `UserPromptSubmit` whose prompt starts (after leading whitespace) with `<task-notification>`: a background agent's result, never user input, whatever follows. `<result>` runs from its first opening tag to its last closing tag, so a report that quotes `</task-notification>` stays intact. Ids, status, and summary are read only from the text around that result; if that outer text holds another task-notification tag, none of them is read | `call_id`, `child_id`, `status`, `summary` (capture on only), `text`; capture off as above |
+| `skill` | `UserPromptExpansion` (slash command or skill) | `skill`, `expansion`, `source`, `args`, `prompt`, `prompt_hash`, `prompt_len` |
+| `turn_end` | `Stop` (the orchestrator ended its turn) | `resumed`, `background_count`, `text` |
+| `notification` | `Notification` | `category`, `text` |
+| `version_warning` | `session.start` with `harness_version` below the minimum (FR-14) | `harness_version`, `min_version` |
+| `unknown_event` | A hook event outside FR-10 (FR-13), including `WorktreeCreate`/`WorktreeRemove` until `add-worktree-labels` | `event`, `raw_hash`, `raw_len`; with capture on `raw` (or `raw_truncated` above 64 KiB); with capture off `keys` (sorted identifier-shaped top-level key names, at most 64) and `keys_omitted` (how many others) |
+| `invalid_identifier` | `session_id` or `agent_id` fails `ValidIdent`, `agent_id` is `"main"`, or a sub-agent event has no `agent_id`; attributed to `main`, with `session_id` `unknown` when the session id is unusable | `field`, `event`, and the raw payload as for `unknown_event` |
+| `decode_error` | A body that is not a JSON object (FR-13) | `error`, `raw_hash` and `raw_len` over the raw body bytes; with capture on `raw_text` (cut to 64 KiB encoded, `raw_truncated` when cut); with capture off no `raw_text` |
+| `invalid_event` | Final guard: an event that failed `Validate` (none should) is replaced by this note | `error` |
+
+These four Claude Code events have no v0 kind and become typed notes rather than new kinds (ADR-032): `UserPromptSubmit`, `UserPromptExpansion`, `Stop`, `Notification`. `add-stage-detection` reads the `skill` note; `add-state-projector` and `add-message-stream` decide how notes show.
 
 **Payload keys the projector reads (`add-state-projector`).** `internal/project` reads a payload as a JSON object by exact key; a member that is absent or not a JSON string reads as `""`, a string is cut to its §6 limit (2,000 code points for content, 256 for identifiers), and a payload that is missing or not an object reads as empty (§6). It reads `session.start` `cwd`, `permission_mode`; `session.end` `reason`; `agent.stop` `exit`; `tool.*` `call_id`, and on `tool.pre` `summary`, `tool`; `approval.request` `request_id`, `tool`, `command`; `approval.decision` `request_id`, `outcome`, `by`; `msg.*` `from`, `to`, `via`, `text`. Two of these were not specified by the table above when the projector shipped, so the adapter must produce them as follows (spec gaps, recorded 2026-11-28):
 
 - **`agent.stop` `exit`.** The projector marks the agent `failed` only when `exit` is exactly `"error"` or `"failed"` (case-sensitive), and `done` for any other value or none. An adapter that cannot tell a failure from a normal end sends neither word.
 - **`tool.pre`, `tool.post`, `tool.fail` `call_id`.** The harness's id for one tool call, the same value on the call's `tool.pre` and on its `tool.post` or `tool.fail`. The projector clears an agent's activity only on the end event of the call that set it; an empty `call_id` on either side matches any call.
+
+The Claude Code adapter (`add-claude-code-adapter`) meets both: its `agent.stop` always carries `exit: "done"`, since `SubagentStop` reports no failure, and `tool.pre`, `tool.post`, and `tool.fail` carry the harness's tool-call id as `call_id`. A tool event without one has no `call_id` and so matches any call.
 
 **Mapping to OpenTelemetry GenAI.** `agent.id` → `gen_ai.agent.id`, `agent.type` → `gen_ai.agent.name`, `agent.spawn`/`agent.stop` → an `invoke_agent` span. The mapping is kept in `internal/event/otel.go` so an exporter can be added without touching the schema.
 
@@ -496,8 +533,8 @@ Signals are combined in priority order; a higher-priority signal overrides a low
 | Priority | Signal | Example | Produces |
 |---|---|---|---|
 | 1 | CLI reconciliation | `openspec status --all --json` | `change.sync`, authoritative per-artifact status |
-| 2 | Skill invocation | `UserPromptExpansion` for `openspec-apply-change` | `stage.enter apply` |
-| 3 | Bash command | `PostToolUse` Bash: `openspec archive add-auth` | `stage.enter/exit archive` |
+| 2 | Skill invocation | `UserPromptExpansion` for `openspec-apply-change` (a `note` of type `skill`, §5) | `stage.enter apply` |
+| 3 | Bash command | `PostToolUse` Bash: `openspec archive add-auth` (`tool.post` with `tool: "Bash"`) | `stage.enter/exit archive` |
 | 4 | Filesystem | change folder appears under `changes/archive/` | `stage.exit archive (done)` |
 
 **Skill names are discovered, not hard-coded.** At `session.start` the detector lists the installed OpenSpec skills and builds the name → stage table from them, with a built-in fallback table for known versions.
@@ -521,29 +558,31 @@ Stage status is computed from the artifact graph: `done` if the artifact is done
 
 ### 7.2 Parent correlation
 
-Hooks do not carry a parent id (RESEARCH.md §5.2). The correlator infers it.
+Hooks do not carry a parent id (RESEARCH.md §5.2). The correlator infers it. It reads the neutral payload keys of §5 (`call_id`, `child_type`, `prompt_hash`, `child_id`, `output`), never harness field names.
 
 ```text
-state: pending[agent_id] = FIFO of spawn intents
+state: pending[agent.id] = FIFO of spawn intents
 
 on tool.pre where tool ∈ {Agent, Task} from agent X:
-    push {tool_use_id, subagent_type, prompt_hash, ts} to pending[X]
+    push {call_id, child_type, prompt_hash, ts} to pending[X]
 
-on SubagentStart for agent S of type T:
-    candidates = all pending intents with subagent_type == T, across all X
+on agent.spawn for agent S of type T:
+    candidates = all pending intents with child_type == T, across all X
     pick, in order of preference:
-        1. intent whose tool_use_id matches S (if the harness exposes it)
+        1. intent whose call_id matches S (if the harness exposes it)
         2. oldest intent with a matching prompt_hash (if S's first message is known)
         3. oldest intent of type T
     S.parent_id     = intent's X
     S.parent_source = "inferred"  (or "explicit" for rule 1)
     emit msg.brief {from: X, to: S, text: intent.prompt}
 
-on tool.post for that tool_use_id:
-    emit msg.report {from: S, to: X, text: tool_response}
+on tool.post for that call_id:
+    emit msg.report {from: S, to: X, text: output}
 
-intents older than 60 s with no SubagentStart are dropped and logged
+intents older than 60 s with no agent.spawn are dropped and logged
 ```
+
+On Claude Code 2.1.332 the Agent `tool.post` carries `child_id` (the agent id it started). A background Agent call (`background: true`) gets its `tool.post` at once with `status: "async_launched"`; its report arrives later as a `note` of type `task_notification` carrying the same `call_id` and `child_id` (§5, RESEARCH.md §5.8). Handling both is `add-parent-correlation`'s job.
 
 When an explicit parent becomes available (an OTel `parent_agent_id`, or a future hook field) the adapter sets `parent_source: "explicit"` and the correlator is bypassed. The UI draws inferred links with a dashed wire.
 
@@ -556,6 +595,7 @@ When an explicit parent becomes available (an OTel `parent_agent_id`, or a futur
 - Emit `usage.tokens` when the peak changes, at most once per second per agent.
 - The context window comes from a model table shipped with the binary; unknown models hide the denominator.
 - Read errors disable the meter for that agent (FR-52); they never surface as errors.
+- **Confinement.** The adapter only checks a transcript path's shape (§5 Payload keys). Before reading, the tailer resolves symlinks, requires the result to stay under the Claude Code projects directory (`~/.claude/projects/`), and opens it read-only; anything else disables the meter for that agent (`add-context-meter`).
 
 ### 7.4 Approval hold
 
@@ -592,7 +632,7 @@ Rules:
 - The response body for a decision is `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`, or `"deny"` with a `message`. `decision` is an object.
 - The broker never produces `allow` or `deny` on its own. Timeout, shutdown, a disconnecting last viewer, and internal errors all produce an empty body.
 - The hold window (`approval.hold_seconds`, default 120) must be shorter than the hook's own 150 s timeout. `internal/config` enforces it at start: `MaxHoldSeconds` is 140 (`PermissionHookTimeoutSeconds` 150 minus a 10 s margin), and a larger value stops `serve` with a message citing the hook timeout. It is never clamped (user decision 2026-11-28, ADR-024); the broker can rely on the configured value being ≤ 140. Through the `specwave hook` forwarder the budget is the configured hold plus 5 s (at most 145 s), inside the 160 s command-hook timeout (§10); the forwarder also clamps the hold to 1–140 s as a backstop and falls back to 120 s when it cannot load the configuration.
-- Every request and decision is written to the event log, including who decided and how long it took.
+- Every request and decision is written to the event log, including who decided and how long it took. The Claude Code adapter already emits the `approval.request` event for each `PermissionRequest`, with `request_id` equal to the event id (the payload has no tool-call id), so the broker does not emit a second one. With capture off that event holds no command text, so the live card takes the command from the adapter's `Permission()` result in memory (`add-approval-broker`).
 - If the server restarts mid-hold, the connection drops, the hook fails open, and the terminal prompt appears.
 
 ### 7.5 Steering and pause
@@ -767,7 +807,8 @@ All four require the token.
 - **Append:** `O_APPEND` writes of one JSON object per line. A torn final line is discarded on recovery.
 - **Recovery:** on start, the current session's log is replayed through the projector. 100k events replay in well under a second. Lines longer than the 1 MiB hook body limit plus a margin are rejected before `event.Decode` (§5 Compatibility), and the id generator is seeded with the last id read (`event.FloorID`) so new ids sort after the log.
 - **Retention:** sessions older than 30 days are deleted at start, unless `store.keep` is `true`.
-- **Content capture:** when `store.capture_content` is `false`, adapters drop prompt and tool I/O text before the event is written; only hashes and lengths are kept so correlation still works.
+- **Content capture:** when `store.capture_content` is `false`, the adapter replaces prompt text, tool input and output, error text, task subjects and descriptions, and message bodies with a keyed hash and byte length before the event leaves it, so nothing downstream (enrichers, store, hub) ever holds the text; `prompt_hash` and `prompt_len` are kept so correlation still works, tool summaries shrink to the tool name, and a note for an unknown event keeps only the body's hash, length, and top-level key names (§5 Payload keys). The Claude Code adapter takes the setting as `claudecode.Options.CaptureContent`, whose zero value is capture off, so an adapter built without config stores no content; `internal/api` passes the configured value (`add-hook-ingest`).
+- **Content hashes are HMAC-SHA-256 with a per-store random key** (user decision 2026-11-28): correlation needs only equality inside one store, and a keyed hash stops a reader of the log or an export from confirming a guessed prompt or command. The adapter does no I/O; `add-hook-ingest` creates a 32-byte `crypto/rand` key once in `.specwave/run/` (`0600`, kept across restarts so hashes stay comparable within the store) and passes it as `claudecode.Options.HashKey`. With an empty key, or one shorter than 32 bytes (`MinHashKey`), the adapter fails closed and writes no hash (§5).
 - **Token on disk:** `run/token` is the only file that holds the plaintext token. `server.json` holds only `token_hash`, which a reader uses to confirm that the token file belongs to the live server. This amends the earlier rule that only the hash is kept on disk (ADR-023, §8).
 
 ---
@@ -846,13 +887,13 @@ A short skill that runs `specwave status --json`, then offers: open the live das
 | A web page in the user's browser calls the local API (CSRF, DNS rebinding) | On every route, in order: `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; `Origin`, when present, must match (`null` is rejected); mutating routes, the SSE stream, and the session-data reads require the bearer token (§8). No CORS headers are emitted |
 | Another local user reads the event log | Directories `0700`, files `0600` |
 | Another local process forges hook events | Accepted risk for v0.1: loopback is the trust boundary. Forged events can add noise but cannot approve anything, because decisions need the token |
-| A forged hook event carries an identifier that is a path or a flag (`session_id: "../x"`, `change_id: "-rf"`) | `event.Validate` at ingest accepts `harness`, `session_id`, `change_id`, `agent.id` and `agent.parent_id` only as 1 to 128 characters of `[A-Za-z0-9._-]`, starting with a letter or digit, with no `..` (§5). No path is built and no CLI argument passed from an event that fails `Validate` |
+| A forged hook event carries an identifier that is a path or a flag (`session_id: "../x"`, `change_id: "-rf"`) | `event.Validate` at ingest accepts `harness`, `session_id`, `change_id`, `agent.id` and `agent.parent_id` only as 1 to 128 characters of `[A-Za-z0-9._-]`, starting with a letter or digit, with no `..` (§5). No path is built and no CLI argument passed from an event that fails `Validate`. The Claude Code adapter turns a payload with an unusable `session_id` or `agent_id` into a `note` of type `invalid_identifier` attributed to `main` (session `unknown` when the session id is the bad one), and runs `Validate` on every event it returns |
 | Another local process approves a request | The decision endpoint requires the token. The token exists only in the server's memory, in `.specwave/run/token` (`0600` inside the `0700` run directory, so readable by the same user only, and removed on stop), in the `serve --open` output, and in the browser tab's memory. `server.json` holds only its hash, which is not usable as a token (ADR-023) |
 | The token leaks through logs | The request log writes `Authorization` and `token` query values as `[redacted]`; a detached child never prints the link, so `server.log` never contains it |
 | Another user on the same machine reads the dashboard link from the process list | **Accepted for v0.1.** While `open`, `xdg-open`, or `rundll32` runs, its argv contains the link, so another user's `ps` can see it for that moment. This happens only with `serve --open`, and the token changes at every start |
 | Agent output injects script into the dashboard | All agent text is rendered as text nodes; CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'` on every dashboard response, including 404s (`internal/web.CSP`). The bundle has no inline scripts, styles, or handlers, no `eval`, no `data:` assets, and no remote URLs; `pnpm --dir web lint` and the build's dist check enforce this |
 | A served file is interpreted as another content type, or the dashboard leaks its URL to another site | `internal/web` sets `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` on every response, beside the CSP; `index.html` also carries `<meta name="referrer" content="no-referrer">`. Fonts are bundled, so the page makes no request to another origin (NFR-10) |
-| Secrets appear in briefs, tool input, or output | `internal/redact` masks known secret patterns before events reach the hub; exports are metadata-only by default; `store.capture_content: false` keeps content off disk entirely |
+| Secrets appear in briefs, tool input, or output | `internal/redact` masks known secret patterns before events reach the hub; exports are metadata-only by default; `store.capture_content: false` keeps content off disk entirely: the adapter hashes it before any other package sees it (§9) |
 | A compromised release binary | Checksums pinned in the plugin and the npm launcher; signed `checksums.txt`; provenance attestation; SBOM |
 | Specwave is used to bypass permission policy | It cannot: settings-level `deny` beats a hook `allow`, and the broker never decides by itself |
 | The steering channel is used to inject instructions the user did not write | Notes are accepted only with the token, only as text typed into the composer, and are delivered verbatim inside a fixed envelope. No code path builds a note from agent output, tool results, or files. Every note is logged with its delivery |
@@ -918,28 +959,79 @@ The shell (`add-web-ui-shell`) ships the layout with six labelled, empty regions
 
 ## 13. Harness adapters
 
+As shipped by `add-claude-code-adapter` (ADR-031):
+
 ```go
-package adapter
+package adapter // imports internal/event only
 
 // Adapter converts one harness's native hook payloads into CrewEvents.
 type Adapter interface {
-    Name() string
-    // Normalize may return zero, one, or several events for a payload.
-    Normalize(raw []byte, now time.Time) ([]event.Event, error)
+    Name() string // the {harness} path segment and Event.Harness
+    // Normalize returns the events for one payload, possibly several (a
+    // session start plus a version warning). Unknown events, unknown fields,
+    // and malformed input become note events, never an error (FR-13); every
+    // returned event passes event.Validate.
+    Normalize(raw []byte, meta Meta) ([]event.Event, error)
     // Permission extracts a permission request, if the payload is one.
-    Permission(raw []byte) (*approval.Request, bool)
-    // Decision renders a decision in the harness's response format.
-    Decision(d approval.Decision) ([]byte, error)
+    Permission(raw []byte) (*PermissionRequest, bool)
+    // Decision renders a human decision in the harness's response format.
+    // An empty body means "no decision": the harness shows its own prompt.
+    Decision(d Decision) ([]byte, error)
     // TranscriptPath returns the transcript for an agent, if the harness has one.
-    TranscriptPath(sessionID, agentID string, hint string) string
+    TranscriptPath(sessionID, agentID, hint string) string
 }
+
+// Meta is what the caller knows about a payload beyond its bytes.
+type Meta struct {
+    Now            time.Time // ingest time; zero means time.Now(); truncated to ms
+    HarnessVersion string    // when learned outside the payload, else ""
+}
+
+type PermissionRequest struct {
+    SessionID, AgentID, Tool, Command string
+    Input                             json.RawMessage
+}
+
+type Outcome string // OutcomeAllow "allow", OutcomeDeny "deny"
+
+// Decision comes from the token-gated API (SEC-07). An empty By is not a
+// human decision, and no adapter may render allow for it.
+type Decision struct {
+    Outcome Outcome
+    Message string
+    By      string
+}
+
+func NewRegistry(adapters ...Adapter) (*Registry, error) // nil, invalid, or duplicate name is an error
+func (r *Registry) Lookup(name string) (Adapter, bool)
+func (r *Registry) Names() []string
 ```
+
+The permission types live in `internal/adapter`, not `internal/approval`, so the adapter still depends on `event` only (§4); `add-approval-broker` owns their semantics. Until it lands, the Claude Code adapter's `Permission` reports no request and `Decision` returns an empty body for every input, so Claude Code shows its own prompt. No rendered response may contain `updatedInput`, `updatedPermissions`, or `continue: false`, or an `allow` without a human `By` (`TestRenderedResponsesStayInContract`).
 
 Adding a harness means implementing this interface, adding recorded fixtures under `testdata/hooks/<harness>/`, and registering the adapter. Nothing else changes.
 
+**Claude Code mapping (FR-10, `internal/adapter/claudecode`).** `New(Options{CaptureContent, NewID})`, registered under `claude-code` (`claudecode.Harness`); ids come from `event.NewID` unless a generator is injected (golden tests). Events from the orchestrator get `agent.id` `"main"`; events with an `agent_id` get that id and `agent_type` (FR-30).
+
+| Hook event | CrewEvent |
+|---|---|
+| `SessionStart` | `session.start`, plus a `version_warning` note when `harness_version` is below 2.1.307 (FR-14) |
+| `SessionEnd` | `session.end` |
+| `UserPromptSubmit` | `note` `user_prompt`, or `note` `task_notification` when the prompt starts with `<task-notification>` (never treated as user input) |
+| `UserPromptExpansion` | `note` `skill` |
+| `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | `tool.pre`, `tool.post`, `tool.fail` |
+| `SubagentStart`, `SubagentStop` | `agent.spawn`, `agent.stop` |
+| `TaskCreated`, `TaskCompleted` | `task.created`, `task.completed` |
+| `PermissionRequest` | `approval.request` |
+| `Stop` | `note` `turn_end` |
+| `Notification` | `note` `notification` |
+| anything else | `note` `unknown_event` with the raw payload (FR-13) |
+
+The typed notes for `UserPromptSubmit`, `UserPromptExpansion`, `Stop`, and `Notification` are ADR-032. Payload keys and note types are in §5. `ts` is the ingest time truncated to whole milliseconds in UTC. A final guard replaces any event that fails `Validate` with an `invalid_event` note. `TranscriptPath` derives a sub-agent's transcript as `<session transcript without .jsonl>/subagents/agent-<id>.jsonl`. **Version:** Claude Code puts no version in hook input; command hooks inherit `AI_AGENT=claude-code_<major>-<minor>-<patch>_harness`, which `claudecode.VersionFromAgentEnv` parses. The `specwave hook` forwarder is to send that value as a request header and the hook handler to set `Meta.HarnessVersion` (ADR-033; follow-up for `add-hook-ingest`). Until then no live `SessionStart` gets a version or a warning. Fixtures and goldens: `testdata/hooks/claude-code/2.1.332/` and its `golden/` directory (`testdata/hooks/README.md`). `Normalize` validates the body once with `json.Valid` and then reads it with byte scanners (`claudecode/scan.go`, checked against `encoding/json` by `FuzzScan` and `FuzzJSONString`). On an Apple M2 Pro it costs 10.5–13.8 µs per recorded payload (p99 51–62 µs) and 2.9–5.2 ms for the slowest 1 MiB bodies (`BenchmarkNormalizeWorstCase`: an Agent prompt 4.0–4.5 ms, a permission command 4.0–4.5 ms, escaped control characters 4.8–5.2 ms), inside NFR-01's 20 ms. A hash key shorter than 32 bytes (`claudecode.MinHashKey`) counts as no key.
+
 | Harness | Status | Notes |
 |---|---|---|
-| Claude Code | v0.1 | HTTP hooks; `SessionStart` and `SessionEnd` as command hooks through `specwave hook`, or every event with `hooks/hooks.command.json` (§10) |
+| Claude Code | v0.1 | `internal/adapter/claudecode`. HTTP hooks; `SessionStart` and `SessionEnd` as command hooks through `specwave hook`, or every event with `hooks/hooks.command.json` (§10) |
 | Codex CLI | v0.2 | `~/.codex/hooks.json`; payload shape is close to Claude Code's |
 | OpenCode | community | JS plugin that forwards `tool.execute.*` and `permission.*` |
 | Gemini CLI | community | Lower priority while the product is in transition |
@@ -977,6 +1069,8 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | Server bound to `::1` or a LAN address (`--host`, `--unsafe-bind`) | The server runs and the CLI probes work, but the guard accepts only `127.0.0.1:<port>` and `localhost:<port>` as `Host`, so a browser that uses the bound address gets `403`. The `--open` link always uses `127.0.0.1`. Known limitation for v0.1 (§8) |
 | OpenSpec not installed or errors | Pipeline hidden with an explanation; crew and messages still work |
 | OpenSpec version unknown | Proceed; parse what is present; show a non-blocking notice |
+| Claude Code version unknown (an HTTP hook, or no `AI_AGENT` value passed on) | `harness_version` is left empty and no version warning is emitted; ingest is never refused (FR-14) |
+| Hook payload the adapter cannot map (not JSON, unknown event, unusable `session_id` or `agent_id`) | One `note` event (`decode_error`, `unknown_event`, or `invalid_identifier`, §5); the hook still gets its normal reply |
 | Transcript unreadable | Meter hidden for that agent |
 | Event log unwritable | Server continues in memory, shows a banner, and disables export |
 | Browser disconnects | Client reconnects with `Last-Event-ID`; pending approvals fall back to the terminal if it was the last viewer |
@@ -1025,4 +1119,7 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-026 | The Go-module licence policy is enforced by an in-repo, standard-library check (`scripts/licensecheck`) in `make lint`, not by `go-licenses` or another external tool; exceptions are reviewed and pinned per `module@version` and cannot waive a forbidden licence (§14) | Accepted 2026-11-28 (`add-config-loading`) |
 | ADR-027 | `open_browser` applies only to an interactive foreground `serve` or `npx @santekno/specwave`; `serve --detach` and `serve --quiet` never open a browser unless `--open` is passed, so the `SessionStart` hook never does (§10). An explicit `--open` always opens and `--open=false` never does; an attaching interactive `serve` opens like a fresh one. Wired on top of `serve --open` (ADR-023); the detached child always gets `--open=false` | Accepted 2026-11-28 by user decision (`add-config-loading`) |
 | ADR-028 | `SessionStart` and `SessionEnd` are command hooks through the `specwave hook` forwarder, not HTTP hooks: Claude Code 2.1.332 skips HTTP `SessionStart` hooks and shows the user a failed `SessionEnd` HTTP hook. All other events stay HTTP (§3, §10). The forwarder ships in the main binary; `hooks/hooks.command.json` routes every event through it for ports other than 4777 | Accepted 2026-11-28 by user decision (`add-hook-forwarder`, pulled forward for `add-claude-code-plugin`) |
+| ADR-031 | The adapter interface differs from the first draft of §13: `Normalize(raw []byte, meta adapter.Meta)` takes a `Meta{Now, HarnessVersion}` instead of a bare time, because Claude Code hook input carries no version; the permission types (`PermissionRequest`, `Decision`, `Outcome`) live in `internal/adapter`, not `internal/approval`, so the adapter depends on `event` only; `Normalize` never returns an error for bad input (it returns notes), and every event it returns passes `Validate`. Supersedes the `Normalize(raw, now)` / `approval.Request` signatures drafted in §13 | Accepted 2026-11-28 (`add-claude-code-adapter`) |
+| ADR-032 | Claude Code events with no v0 kind become typed `note` events, not new kinds: `UserPromptSubmit` → `user_prompt`, or `task_notification` when the prompt is a background agent's `<task-notification>` result (never user input); `UserPromptExpansion` → `skill`; `Stop` → `turn_end`; `Notification` → `notification` (§5). The v0 kind set stays closed | Accepted 2026-11-28 by user decision (`add-claude-code-adapter`) |
+| ADR-033 | FR-14 takes the Claude Code version from the undocumented `AI_AGENT=claude-code_<ver>_harness` variable that command hooks inherit, because no hook payload and no HTTP hook header carries it. The `specwave hook` forwarder is to send the value as a request header and the hook handler to set `adapter.Meta.HarnessVersion` (`add-hook-ingest`); `SessionStart` is a command hook (ADR-028), so the version check sees it. Without a version there is no warning, and ingest is never refused | Accepted 2026-11-28 by user decision (`add-claude-code-adapter`); forwarder and handler wiring pending |
 | ADR-034 | The projector is one common step plus a `map[event.Kind]handler` table that later changes extend, and its JSON is a contract shared with the TypeScript reducer: every field always present (`""`, `0`, `false`, `[]`, `{}`, and `dropped`), times in UTC with exactly three fractional digits or `null` (also for a UTC year outside 0–9999), message text cut at 2,000 Unicode code points with `truncated: true`, a 1,000-message ring, payload members read by exact key with non-strings as `""`, unknown kinds and `note` moving only `cursor`. State is bounded: content strings 2,000 and identifiers 256 code points (envelope ids cut before any rule), at most 512 agents plus the always-admitted `main`, 256 changes, 256 pending and 1,000 resolved requests (oldest `decided_at` evicted, `null` first, ties by smaller id), refusals counted in `dropped`; cut strings are copies, never sharing the input's memory. `blocked` holds while any request of the agent is pending, with no projector timeout; a `request_id` repeated while pending is ignored, a repeat after resolution replaces it, the first decision wins, and `outcome` is never interpreted; `agent.stop` is `failed` only for `exit` `"error"` or `"failed"`. `Apply` may modify the state it is given instead of using persistent data structures; snapshots take a deep `Clone`, and a request index is derived, never encoded. The TypeScript reducer reads only server-encoded events, so the HTML export inlines events re-encoded through `event.Decode` and `MarshalJSON`. `testdata/sessions/README.md` is the rule table and hazard list the port follows (§6, §12). `internal/archtest` now also enforces the `event`-only import rule, starting with `internal/project` (§4) | Accepted 2026-11-28 (`add-state-projector`) |

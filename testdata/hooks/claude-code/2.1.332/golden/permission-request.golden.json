@@ -1,0 +1,53 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000006",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "approval.request",
+      "payload": {
+        "command": "touch probe.txt",
+        "input": {
+          "command": "touch probe.txt",
+          "description": "Create empty probe.txt file via touch"
+        },
+        "input_hash": "ddf9c152d4ac0886d355b0b2bacd39e091b85f8778914aacc5b1b6fbe7ed7201",
+        "input_len": 83,
+        "request_id": "01M8G2AXQP0000000000000000",
+        "summary": "touch probe.txt",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PermissionRequest#b233e1453a4fe241"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000006",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "approval.request",
+      "payload": {
+        "command_hash": "f77efb42dc5fa36a1716fb561d154e9fef300e41df0a1189d891b8b004c0852e",
+        "command_len": 15,
+        "input_hash": "ddf9c152d4ac0886d355b0b2bacd39e091b85f8778914aacc5b1b6fbe7ed7201",
+        "input_len": 83,
+        "request_id": "01M8G2AXQP0000000000000000",
+        "summary": "Bash",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PermissionRequest#b233e1453a4fe241"
+    }
+  ]
+}

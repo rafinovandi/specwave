@@ -5,7 +5,8 @@ description: Claude Code hook request and response contract as Specwave uses it 
 
 # Hook contract
 
-Sources: `docs/RESEARCH.md` §5.1, §5.6, §5.8; `docs/ARCHITECTURE.md` §7.4, §7.5, §8, §10; `docs/TRD.md` §7.1.
+Sources: `docs/RESEARCH.md` §5.1, §5.6, §5.8; `docs/ARCHITECTURE.md` §5, §7.4, §7.5, §8, §10, §13; `docs/TRD.md` §7.1;
+`testdata/hooks/README.md` (recording, anonymising, `-update`).
 Re-check the live hooks reference (https://code.claude.com/docs/en/hooks) before relying on a
 field that is not in a recorded fixture. Record every new payload as a fixture under
 `testdata/hooks/claude-code/<version>/`.
@@ -15,16 +16,53 @@ field that is not in a recorded fixture. Record every new payload as a fixture u
 `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`,
 `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `TaskCreated`,
 `TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. Also `WorktreeCreate`/`WorktreeRemove`
-for FR-75. Anything else → `note` event with the raw payload (FR-13). `SessionStart` and `SessionEnd`
+for FR-75 (an `unknown_event` note until `add-worktree-labels`). Anything else → `note` of type
+`unknown_event` with the raw payload; with capture off only its hash, length, and top-level key
+names (FR-13). `SessionStart` and `SessionEnd`
 arrive through the `specwave hook` forwarder, all others as HTTP hooks (see Wiring below).
 
 Common input fields: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `agent_id`,
-`agent_type`, `hook_event_name`. Tool events inside a sub-agent carry that sub-agent's `agent_id`.
-No parent field exists (CC #100198): parent is inferred by the correlator (ARCH §7.2).
+`agent_type`, `hook_event_name`, and in the live reference also `prompt_id`, `scratchpad_dir`
+(2.1.257+), `effort` (RESEARCH §5.1; the adapter ignores these three). Tool events inside a sub-agent
+carry that sub-agent's `agent_id`. No parent field exists (CC #100198): parent is inferred by the
+correlator (ARCH §7.2). No payload carries the Claude Code version: command hooks inherit
+`AI_AGENT=claude-code_<maj>-<min>-<patch>_harness` (undocumented), parsed by
+`claudecode.VersionFromAgentEnv`; the forwarder is to send it as a header and ingest to set
+`adapter.Meta.HarnessVersion` (ADR-033, pending). HTTP hooks send `User-Agent: axios/<ver>`.
 
-Useful per-event fields: Agent/Task `PreToolUse` → `tool_input.prompt`, `tool_input.subagent_type`,
-`tool_use_id`; matching `PostToolUse` → `tool_response`; `SubagentStop` → `agent_transcript_path`;
-`UserPromptExpansion` matcher = skill name.
+## Adapter mapping as shipped (`internal/adapter/claudecode`, ARCH §5, §13)
+
+Harness field names stay in `internal/adapter/` (`internal/archtest` fails on them in non-test Go
+string literals elsewhere). `agent.id` = `agent_id`, else `main`; `agent.type` = `agent_type`. A bad
+`session_id`/`agent_id`, `agent_id: "main"`, or a `SubagentStart`/`SubagentStop` with no `agent_id`
+→ `invalid_identifier` note on `main`. Not JSON → `decode_error` note. `ts` = ingest time, ms, UTC.
+
+| Event | Kind | Fields read → neutral keys |
+|---|---|---|
+| `SessionStart` | `session.start` (+ `version_warning` note below 2.1.307) | `cwd`, `permission_mode`, `source`, `transcript_path`, `model` (also `agent.model`) |
+| `SessionEnd` | `session.end` | `cwd`, `reason` |
+| `UserPromptSubmit` | note `user_prompt` | `prompt` → `prompt`, `prompt_hash`, `prompt_len` |
+| `UserPromptSubmit`, prompt starts with `<task-notification>` (ids read outside `<result>` only) | note `task_notification` (never user input) | tags `task-id` → `child_id`, `tool-use-id` → `call_id`, `status`, `summary`, `result` → `text` |
+| `UserPromptExpansion` | note `skill` | `command_name` → `skill`, `expansion_type` → `expansion`, `command_source` → `source`, `command_args` → `args`, `prompt` |
+| `PreToolUse` / `PostToolUse` / `PostToolUseFailure` | `tool.pre` / `tool.post` / `tool.fail` | `tool_name` → `tool`, `tool_use_id` → `call_id`, `tool_input` → `input` + `summary`, `tool_response` → `output`, `duration_ms`, `error`, `is_interrupt` → `interrupted` |
+| Agent/Task tool, extra | same | `tool_input.subagent_type` → `child_type`, `.run_in_background` → `background`, `.prompt` → `prompt*`; post: `tool_response.agentId` → `child_id`, `.status` → `status` (`async_launched` for background) |
+| `SubagentStart` | `agent.spawn` | derived `transcript_path` (`<session>/subagents/agent-<id>.jsonl`) |
+| `SubagentStop` | `agent.stop` (`exit: "done"`) | `agent_transcript_path` → `transcript_path`, `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
+| `TaskCreated` / `TaskCompleted` | `task.created` / `task.completed` | `task_id`, `task_subject` → `subject`, `task_description` → `text` |
+| `PermissionRequest` | `approval.request` | `request_id` = event id (no `tool_use_id` sent), `tool_name` → `tool`, `tool_input.command` → `command`, `tool_input` → `input` + `summary` |
+| `Stop` | note `turn_end` | `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
+| `Notification` | note `notification` | `notification_type` → `category`, `message` → `text` |
+
+Summary keys tried in `tool_input`: `command`, `file_path`, `notebook_path`, `url`, `pattern`,
+`path`, `query`, `description` (Agent: `description`, `subagent_type`); five of these are from the
+reference only, not a fixture. Capture off (`Options.CaptureContent` false, the zero value):
+`input`, `output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text` become
+`K_hash` + `K_len`; `prompt_hash`/`prompt_len` always kept; `summary` = tool name. Hashes are
+HMAC-SHA-256 under `Options.HashKey` (per store; empty or < 32-byte key → no hash). Content capped at 64 KiB
+encoded. `cwd` and transcript paths kept only if absolute and clean (`transcript_rejected: true`
+otherwise); `agent_type`, `model`, `tool`, `call_id` printable, ≤ 128 chars. `raw_ref` =
+`hook:<event>#<16 hex of body HMAC>`. `Decision` is a stub returning an empty body; `Permission`
+reports nothing (`add-approval-broker`).
 
 ## Allowed responses
 
@@ -85,7 +123,10 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
 - R8, resolved on 2.1.332: `continue: false` stops only the issuing sub-agent, silently. The tool
   call still runs, no `SubagentStop` fires, and the orchestrator sees `completed` with empty
   content. Still forbidden in v0.1 (ADR-013).
-- Fixtures: `testdata/hooks/claude-code/2.1.332/`. 2.1.332 adds `prompt_id` (all but `SessionStart`),
-  `effort` (tool, stop events), and `background_tasks`, `session_crons`, `last_assistant_message`,
-  `stop_hook_active` (`SubagentStop`). A background Agent's result arrives as a `UserPromptSubmit`
-  whose `prompt` is a `<task-notification>` block, which is not user input (RESEARCH §5.8).
+- Fixtures: `testdata/hooks/claude-code/2.1.332/` (24, every FR-10 event), goldens in its `golden/`
+  (`go test ./internal/adapter/claudecode -run Golden -update`). 2.1.332 adds `prompt_id` (all but
+  `SessionStart`), `effort` (tool, permission, stop events), `scratchpad_dir` (interactive), and
+  `background_tasks`, `session_crons`, `last_assistant_message`, `stop_hook_active` (`SubagentStop`,
+  `Stop`). A background Agent's result arrives as a `UserPromptSubmit` whose `prompt` is a
+  `<task-notification>` block, which is not user input (RESEARCH §5.8). `Notification` fires only in
+  interactive sessions, not under `claude -p`.

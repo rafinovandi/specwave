@@ -193,8 +193,8 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 | FR-10 | Accept Claude Code hook payloads at `POST /v1/hooks/{harness}` for: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. Every event arrives as an HTTP hook except `SessionStart` and `SessionEnd`, which reach the endpoint through a command hook running `specwave hook` (§7.1): Claude Code 2.1.332 skips HTTP hooks on `SessionStart` and shows the user a failure line for a failed `SessionEnd` HTTP hook (RESEARCH.md §5.1, ARCHITECTURE ADR-028). | P0 | Recorded fixtures for each event normalize without loss. |
 | FR-11 | Normalize every payload to `CrewEvent` and append it to a durable log before acknowledging. | P0 | A crash after the 200 response loses no event. |
 | FR-12 | Observational hooks are answered in **under 20 ms p99** on localhost. | P0 | Load test at 200 events/s. |
-| FR-13 | Unknown events and unknown fields are stored raw and never cause an error response. | P0 | A fixture with extra fields is accepted. |
-| FR-14 | Detect the harness version at `SessionStart` and warn in the UI when it is below the supported minimum. | P1 | Banner appears with the required version. |
+| FR-13 | Unknown events and unknown fields never cause an error response. An unknown event is stored as a `note` with its raw payload (with `store.capture_content: false`, the payload's hash, length, and identifier-shaped top-level key names). Unknown fields on a known event are ignored for mapping and covered by the event's `raw_ref` (a hash of the body); the raw body is stored only in `note` events (ARCHITECTURE §5). | P0 | A fixture with extra fields is accepted and maps to the same fields; a `FutureEvent` payload gives one `note` and no error. |
+| FR-14 | Detect the harness version at `SessionStart` and warn in the UI when it is below the supported minimum. Claude Code puts no version in any hook payload, so the version comes from the undocumented `AI_AGENT=claude-code_<ver>_harness` variable that command hooks inherit: the `specwave hook` forwarder sends it to the server as a request header, and the hook handler passes it to the adapter (user decision 2026-11-28, ARCHITECTURE ADR-033). The adapter records it as `harness_version` and adds a `note` of type `version_warning` naming the minimum (§9). An unknown version gives no warning and never blocks ingest. | P1 | Adapter: a `SessionStart` at 2.1.300 yields a `version_warning` note naming 2.1.307, and 2.1.307 yields none (`add-claude-code-adapter`). End to end: the banner appears with the required version once the forwarder header and the handler wiring land (`add-hook-ingest`); until then no live session gets a version or a warning. |
 
 ### 5.3 OpenSpec stage tracking
 
@@ -399,13 +399,13 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 
 | Component | Minimum | Tested | Notes |
 |---|---|---|---|
-| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. 2.1.332 runs only command (and `mcp_tool`) hooks on `SessionStart`, so `SessionStart` and `SessionEnd` use command hooks (FR-10). |
+| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. 2.1.332 runs only command (and `mcp_tool`) hooks on `SessionStart`, so `SessionStart` and `SessionEnd` use command hooks (FR-10). The minimum is enforced as a warning only: a version below it gives a `version_warning` note (FR-14), never a refusal. Hook payloads carry no version; it comes from the command-hook environment (FR-14). |
 | OpenSpec CLI | 1.11.0 | 1.17.x, 2.2.x | Optional. Read through `--json` output only. |
 | Browsers | last 2 versions of Chrome, Edge, Firefox, Safari | | SSE and CSS `color-mix()` required. |
 | Go (build) | 1.23 | | Not needed by users. |
 | Node (launcher) | 18 | | Only for `npx`; the server itself does not use Node. |
 
-**Harness independence.** All harness-specific code lives behind an adapter that converts native payloads to `CrewEvent`. No package outside `internal/adapter/` may reference a harness-specific field name.
+**Harness independence.** All harness-specific code lives behind an adapter that converts native payloads to `CrewEvent`. No package outside `internal/adapter/` may reference a harness-specific field name. `internal/archtest` enforces this for Claude Code hook field names in string literals and struct tags of non-test Go files (ARCHITECTURE §4).
 
 ---
 

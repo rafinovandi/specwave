@@ -1,0 +1,46 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000007",
+      "agent": {
+        "id": "main",
+        "model": "claude-haiku-5-5"
+      },
+      "kind": "session.start",
+      "payload": {
+        "cwd": "/workspace/project",
+        "model": "claude-haiku-5-5",
+        "source": "startup",
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000007.jsonl"
+      },
+      "raw_ref": "hook:SessionStart#62b70d3184187163"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000007",
+      "agent": {
+        "id": "main",
+        "model": "claude-haiku-5-5"
+      },
+      "kind": "session.start",
+      "payload": {
+        "cwd": "/workspace/project",
+        "model": "claude-haiku-5-5",
+        "source": "startup",
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000007.jsonl"
+      },
+      "raw_ref": "hook:SessionStart#62b70d3184187163"
+    }
+  ]
+}

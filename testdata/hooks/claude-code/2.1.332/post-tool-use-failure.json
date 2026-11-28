@@ -1,0 +1,20 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000005",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000005.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "f556da68-6351-4591-8670-0aeac7aee258",
+  "permission_mode": "dontAsk",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "false",
+    "description": "Run false to confirm a non-zero exit"
+  },
+  "tool_use_id": "toolu_01Nrs4gQHUsMePeXiQsZzgs5",
+  "error": "Exit code 1",
+  "is_interrupt": false,
+  "duration_ms": 660
+}
