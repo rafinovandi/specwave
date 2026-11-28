@@ -1,4 +1,4 @@
-# Specwave — Logo Guidelines
+# Specwave for OpenSpec — Logo Guidelines
 
 <p>
   <img src="../assets/logo/specwave-lockup.svg" alt="Specwave lockup" height="52">
