@@ -1,0 +1,471 @@
+# Specwave — Technical Requirements Document
+
+| | |
+|---|---|
+| **Version** | 0.1 (MVP), document revision 2 |
+| **Status** | Draft for implementation |
+| **Date** | 28 November 2026 |
+| **Owner** | Ihsan Arif Rahman (Santekno) |
+| **Repository** | `github.com/santekno/specwave` |
+| **License** | MIT |
+| **Related** | [RESEARCH.md](./RESEARCH.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) |
+
+> "Specwave" is a working name. See RESEARCH.md §8 for the naming check before publishing to npm.
+
+---
+
+## 1. Overview
+
+### 1.1 Problem
+
+Running spec-driven development with OpenSpec and a crew of sub-agents happens almost entirely inside a terminal. A person watching, whether the engineer, a tech lead, or a client in a training session, cannot see:
+
+- which OpenSpec stage each change is in,
+- which sub-agents exist, who spawned them, and what each one is doing,
+- what the orchestrator and sub-agents told each other,
+- how much context each sub-agent has consumed, or
+- which action is waiting for human permission.
+
+Existing tools show either OpenSpec artifacts *or* agent events. None join them (RESEARCH.md §4.3).
+
+### 1.2 Product statement
+
+Specwave is a local, real-time dashboard that shows an OpenSpec change moving from explore to archive, with every sub-agent, hand-off, and approval, for a coding-agent session. It is a companion to OpenSpec and is not affiliated with or endorsed by the OpenSpec project.
+
+**The differentiator is real-time interaction with the crew**, not artifact viewing. A person can approve, steer, and pause individual sub-agents from the dashboard while they work. Features that existing OpenSpec viewers already do well are adopted only where they make that interaction clearer (RESEARCH.md §4.5).
+
+**Specwave attaches; it does not own the terminal.** The agent keeps running wherever the user started it. Specwave listens through hooks and answers through hook responses. This is what keeps installation to two commands, and it rules out embedded terminals by design.
+
+### 1.3 Goals
+
+| ID | Goal |
+|---|---|
+| G1 | A first-time user sees a live dashboard within **two commands** and under **60 seconds**. |
+| G2 | Stage status is derived from OpenSpec's own CLI output, never guessed from markdown. |
+| G3 | The crew tree, message stream, and context meters update within **1 second** of the underlying event. |
+| G4 | A permission request can be approved or denied from the dashboard, with safe fallback to the terminal. |
+| G5 | Any session can be exported and **replayed offline** for demos and training. |
+| G6 | Installation never compiles native code and requires no runtime other than the binary. |
+| G7 | A person can send a note to one running sub-agent and see it delivered, without touching the terminal. |
+
+### 1.4 Non-goals (v0.1)
+
+- Forking, patching, or re-implementing OpenSpec.
+- Editing OpenSpec artifacts from the UI.
+- Launching or managing agent sessions, worktrees, or terminals. No embedded PTY, now or later.
+- Running OpenSpec actions (continue, apply, verify, archive) from the UI. The agent runs them; Specwave shows them.
+- A configuration workbench, a skill/agent delivery registry, a native desktop app, or a tray daemon.
+- Remote or multi-user access; hosted dashboards.
+- Harnesses other than Claude Code (the design must allow them; see §9).
+- Cost accounting in currency.
+
+### 1.5 Personas
+
+| Persona | Need | Primary surface |
+|---|---|---|
+| **Presenter / trainer** | Show a room what the agents are doing; replay a known-good run | Live view, replay, export |
+| **Tech lead running parallel apply** | Know which of six sub-agents is blocked and why | Crew canvas, approval inbox |
+| **Solo developer** | Glance at progress without reading scrollback | Stage pipeline, counts |
+
+---
+
+## 2. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Change** | An OpenSpec change folder under `openspec/changes/<id>/`. |
+| **Stage** | A step in a change's lifecycle: `explore`, `propose`, `specs`, `design`, `tasks`, `apply`, `verify`, `archive`. |
+| **Orchestrator** | The main agent session. |
+| **Sub-agent** | An agent spawned by the orchestrator or by another sub-agent. |
+| **Crew** | The orchestrator plus all sub-agents working on a change. |
+| **Brief / Report** | The prompt given to a sub-agent / the result it returns. |
+| **Relay** | The orchestrator passing one sub-agent's output to another. |
+| **Harness** | The agent runtime (Claude Code, Codex CLI, …). |
+| **CrewEvent** | Specwave's normalized, harness-independent event record. |
+| **Projection** | The current state derived by folding CrewEvents. |
+
+---
+
+## 3. Scope
+
+### 3.1 In scope for v0.1
+
+| Area | Included |
+|---|---|
+| Distribution | Claude Code plugin, npm launcher (`npx specwave`), GitHub Release binaries |
+| Ingest | Claude Code hooks over HTTP |
+| Stage tracking | Skill name + Bash command detection, reconciled against `openspec status --all --json` |
+| Crew | Tree with parent inference, status, current activity, run count |
+| Messages | Brief, report, relay, follow-up, resume, error |
+| Metering | Peak context tokens per agent, from transcripts |
+| Approvals | `PermissionRequest` hold with terminal fallback |
+| Steering | Notes queued for one agent and delivered at its next hook; soft pause per agent (experimental flag) |
+| Change board | All changes grouped by phase, with task progress from the CLI |
+| Worktrees | Worktree and branch shown on each agent card |
+| Output | Live server, redacted HTML export, replay, bundled demo session |
+| UI | Single page, light and dark themes, English and Bahasa Indonesia |
+
+### 3.2 Deferred
+
+| Area | Target |
+|---|---|
+| Codex CLI adapter | v0.2 |
+| MCP `request_approval` for semantic approvals | v0.2 |
+| Read-only artifact viewer linked to agents (click a task, see who is working on it) | v0.2 |
+| Hard stop of one agent (`continue: false`), once its scope inside a sub-agent is confirmed | v0.2 |
+| Search across changes, messages, and agents | v0.3 |
+| OpenTelemetry receiver (`parent_agent_id`, cost) | v0.2 |
+| Custom pipelines (`specwave.yaml`, OpenSpec custom schemas) | v0.3 |
+| SQLite index, multi-session history, multi-repo | v0.3 |
+| OpenCode and Gemini adapters | community |
+
+---
+
+## 4. User flows
+
+### 4.1 Install and first run
+
+```bash
+# Inside Claude Code
+/plugin marketplace add santekno/specwave
+/plugin install specwave@specwave
+
+# Or without the plugin manager
+npx specwave            # starts the server on 127.0.0.1:4777 and opens the browser
+npx specwave --demo     # replays a bundled session; needs no agent at all
+```
+
+### 4.2 Live session
+
+```text
+/openspec-explore add passwordless login
+/specwave                      → [1] Live dashboard   [2] Export HTML   [3] Status
+/openspec-apply-change add-auth   "run 6 in parallel using worktrees"
+```
+
+The dashboard shows the change entering `apply`, six sub-agent cards appearing under the orchestrator, briefs travelling down the wires, and reports travelling back.
+
+### 4.3 Approval
+
+1. A sub-agent attempts an action that needs permission.
+2. A card appears in **Needs your permission** with the tool, the command, and the requesting agent.
+3. The user clicks **Approve** or **Deny**. The agent continues or receives the denial reason.
+4. If no dashboard is open, or nobody answers within the hold window, the normal terminal prompt appears.
+
+### 4.4 Steering a sub-agent
+
+1. The user selects an agent card and types a note: "Use the scratch database, not staging."
+2. The note shows as **Queued** on the card.
+3. At that agent's next tool call the note is injected into its context and the card shows **Delivered** with the time.
+4. If the agent finishes before the note is delivered, the note is returned to the orchestrator's queue and the user is told.
+
+**Pause** works the same way: while an agent is paused, its tool calls are denied with the reason "Paused from Specwave" until the user resumes it.
+
+### 4.5 Export and replay
+
+```bash
+specwave export --session latest -o run.html        # redacted by default
+specwave export --session latest --include-content  # explicit opt-in
+specwave replay run.events.jsonl --speed 4
+```
+
+---
+
+## 5. Functional requirements
+
+Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may slip.
+
+### 5.1 Installation and lifecycle
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-01 | Installable as a Claude Code plugin from a GitHub marketplace repo. | P0 | Two commands on a clean machine produce a working `/specwave` skill. |
+| FR-02 | Installable through `npx specwave`, which downloads the platform binary and verifies its SHA-256 before executing. | P0 | Tampered binary is rejected with a clear error. |
+| FR-03 | Prebuilt binaries for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64. | P0 | Release contains all five plus `checksums.txt`. |
+| FR-04 | The server starts on demand and is idempotent: a second start attaches to the running instance. | P0 | Two `specwave serve` calls leave one process. |
+| FR-05 | `specwave doctor` reports harness version, OpenSpec version, port, hook wiring, and the reason for any failed check. | P1 | Each failed check prints one remediation command. |
+| FR-06 | If the server is not running, hooks fail open and the agent session is unaffected. | P0 | Kill the server mid-session; the agent continues without error output. |
+
+### 5.2 Event ingest
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-10 | Accept Claude Code hook payloads over HTTP for: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. | P0 | Recorded fixtures for each event normalize without loss. |
+| FR-11 | Normalize every payload to `CrewEvent` and append it to a durable log before acknowledging. | P0 | A crash after the 200 response loses no event. |
+| FR-12 | Observational hooks are answered in **under 20 ms p99** on localhost. | P0 | Load test at 200 events/s. |
+| FR-13 | Unknown events and unknown fields are stored raw and never cause an error response. | P0 | A fixture with extra fields is accepted. |
+| FR-14 | Detect the harness version at `SessionStart` and warn in the UI when it is below the supported minimum. | P1 | Banner appears with the required version. |
+
+### 5.3 OpenSpec stage tracking
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-20 | Detect stage entry from OpenSpec skill invocations. | P0 | Invoking each OpenSpec skill moves the change to the matching stage. |
+| FR-21 | Detect stage progress from `openspec …` Bash commands observed in tool events. | P0 | `openspec archive <id>` marks Archive running, then done. |
+| FR-22 | Reconcile with `openspec status --all --json` and `openspec list --json` on stage-relevant events and at most every 5 s while a session is active. The CLI output is the source of truth when it disagrees with inference. | P0 | Manually editing `tasks.md` updates the task count within 5 s. |
+| FR-23 | Show per-change: id, title, current stage, per-stage status (`queued / running / done / blocked / failed`), and `completedTasks / totalTasks`. | P0 | Matches `openspec list --json`. |
+| FR-24 | Mark a change archived when its folder appears under `changes/archive/`. | P0 | — |
+| FR-25 | Work without OpenSpec installed: show the crew and messages, hide the pipeline, and say why. | P1 | Generic session renders with an explanatory notice. |
+| FR-26 | Support OpenSpec `>=1.11` (first release with `status --all --json`) through the current 2.x line. Never refuse to start because of an OpenSpec version. | P0 | Tested against 1.17.x and 2.2.x. |
+
+### 5.4 Crew
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-30 | Show one card for the orchestrator and one per sub-agent, with type, model when known, status, and current activity. | P0 | — |
+| FR-31 | Infer each sub-agent's parent by correlating the spawning tool call with the next `SubagentStart`. Mark the link `inferred` when it was not matched by an explicit id. | P0 | A recorded six-way parallel fan-out reconstructs the correct tree. |
+| FR-32 | Group repeated runs of the same role under one card with a run count. | P1 | — |
+| FR-33 | Associate each agent with a change when one can be determined; otherwise show it under "Unassigned". | P0 | — |
+| FR-34 | Agent status transitions: `queued → running → done / failed`, plus `blocked` while an approval is pending. | P0 | — |
+| FR-35 | Selecting a card opens a detail panel with role, parent, timing, tasks, token usage, and the last messages. | P1 | — |
+
+### 5.5 Messages
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-40 | Derive `brief` from the spawn tool input and `report` from its result. | P0 | — |
+| FR-41 | Classify `relay`, `followup`, `resume`, and `error` messages. | P1 | — |
+| FR-42 | Show a per-change message stream, newest first, limited to the latest 150 in the DOM. | P0 | — |
+| FR-43 | Animate a hand-off along the wire between sender and receiver; clicking a message replays its animation. | P1 | Honours `prefers-reduced-motion`. |
+| FR-44 | Message bodies are truncated to 2,000 characters in the projection; the full text stays in the event log. | P0 | — |
+
+### 5.6 Context metering
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-50 | Read sub-agent transcripts and compute peak context tokens per agent, de-duplicated by message id. | P0 | Within 2% of a manual sum on a fixture. |
+| FR-51 | Label the meter "peak context", show it against the model's context window, and switch to warning at 80% and critical at 95%. | P0 | — |
+| FR-52 | When a transcript cannot be read, hide the meter instead of showing zero. | P0 | — |
+
+### 5.7 Approvals
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-60 | Hold a `PermissionRequest` while at least one dashboard client is connected, up to a configurable window (default 120 s). | P0 | — |
+| FR-61 | With no connected client, respond immediately with an empty body so the terminal prompt appears. | P0 | Verified with the browser closed. |
+| FR-62 | On timeout, respond with an empty body. Specwave never auto-approves and never auto-denies. | P0 | — |
+| FR-63 | Show tool, command or arguments, requesting agent, change, and age. | P0 | — |
+| FR-64 | Decisions require the session token and are recorded as events with timestamp and outcome. | P0 | A request without the token is rejected with 401. |
+| FR-65 | A denial may include a reason that is returned to the agent. | P1 | — |
+| FR-66 | Keep a collapsed list of decided requests. | P2 | — |
+
+### 5.8 Steering and pause
+
+Enabled with `interaction.steer: true` (default `false` in v0.1 while delivery inside sub-agents is being validated; see R7).
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-67 | Queue a text note for one agent from its card. Notes require the session token, are limited to 2,000 characters, and are stored as events. | P1 | A note without the token is rejected with 401. |
+| FR-68 | Deliver the oldest queued note for an agent in the response to that agent's next `PreToolUse` or `PostToolUse` hook, as `hookSpecificOutput.additionalContext`. The response must still meet NFR-01. | P1 | In a recorded session the agent's next turn references the note. |
+| FR-69 | If an agent reaches `SubagentStop` with notes still queued, respond with `decision: "block"` and the note as `reason` at most once per agent, so the agent handles it before finishing. | P1 | The agent continues, then stops normally on the next attempt. |
+| FR-6A | Show each note's state on the card: `queued`, `delivered` (with time), or `expired`. Notes for an agent that has ended are marked expired and surfaced to the user. | P1 | — |
+| FR-6B | Delivered text is prefixed with a fixed line identifying it as a note from the user via Specwave, so the agent and the transcript show its origin. | P1 | — |
+| FR-6C | Soft pause: while an agent is paused, answer its `PreToolUse` hooks with `permissionDecision: "deny"` and a fixed reason. Resume clears it. A pause expires automatically after 10 minutes. | P2 | A paused agent makes no tool calls; resuming restores normal flow. |
+| FR-6D | Steering never changes a tool's input and never approves anything. `updatedInput` is not used. | P0 | Code review check; no code path sets it. |
+
+### 5.9 Change board and worktrees
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-74 | In the "All changes" view, group changes into lanes by phase: no tasks, in progress, complete, archived. Counts and task progress come from `openspec list --json`. | P1 | Matches the CLI output. |
+| FR-75 | Show the worktree path (shortened) and branch on each agent card when the harness reports them (`WorktreeCreate`, or the agent's `cwd`). | P1 | Six parallel agents in six worktrees each show their own. |
+| FR-76 | Selecting a change on the board opens its crew view. | P1 | — |
+
+### 5.10 Export, replay, demo
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-70 | Export a session as one self-contained HTML file plus an `events.jsonl`. | P0 | Opens from `file://` with no network. |
+| FR-71 | Exports are **redacted by default**: tool names, paths, stages, timings, and token counts only. Prompts, tool input, tool output, and message bodies require `--include-content`. | P0 | Grep of a default export finds no fixture secret. |
+| FR-72 | Replay any `events.jsonl` at 1×, 2×, 4×, 8× with pause and scrub. | P0 | Final state equals the live final state. |
+| FR-73 | Ship one bundled demo session (multi-agent, with an approval) that runs with `--demo`. | P0 | Works on a machine with no agent installed. |
+
+### 5.11 User interface
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-80 | One page with: approval inbox, change switcher with counts, change board, stage pipeline, crew canvas with a note composer in the agent detail panel, message stream. | P0 | — |
+| FR-81 | Light and dark themes following the system setting, with a manual override. | P0 | — |
+| FR-82 | English and Bahasa Indonesia, switchable at runtime. | P1 | — |
+| FR-83 | Live connection indicator with automatic reconnect and state resync. | P0 | Restarting the server recovers without a page reload. |
+| FR-84 | Full keyboard operation and WCAG 2.2 AA contrast, per the Specwave design system. | P0 | Axe reports no serious issues. |
+| FR-85 | Status is never conveyed by colour alone; every status has a word and an icon. | P0 | — |
+
+### 5.12 The `/specwave` skill
+
+| ID | Requirement | Pri | Acceptance |
+|---|---|---|---|
+| FR-90 | Offers: open live dashboard, export HTML, show status. | P0 | — |
+| FR-91 | Prints the local URL and, when possible, opens the browser. | P0 | — |
+| FR-92 | Works whether or not an OpenSpec change is active. | P0 | — |
+
+---
+
+## 6. Non-functional requirements
+
+| ID | Category | Requirement |
+|---|---|---|
+| NFR-01 | Performance | Hook acknowledgement p99 < 20 ms; event-to-pixel < 1 s. |
+| NFR-02 | Scale | 50 concurrent sub-agents, 100k events per session, 10 SSE clients, with RSS < 150 MB. |
+| NFR-03 | Startup | Cold start to listening < 300 ms. |
+| NFR-04 | Footprint | Binary < 25 MB; no runtime dependencies; `CGO_ENABLED=0`. |
+| NFR-05 | Reliability | Fail open: no Specwave failure may block or alter an agent session, except an explicit user denial. |
+| NFR-06 | Durability | Append-only event log with fsync batching (≤ 100 ms); crash-safe recovery by replay. |
+| NFR-07 | Compatibility | Additive schema evolution; `CrewEvent.v` bumps only for breaking changes; logs from older versions remain replayable. |
+| NFR-08 | Portability | macOS 13+, Linux (glibc and musl), Windows 10+. |
+| NFR-09 | Accessibility | WCAG 2.2 AA; reduced-motion support; visible focus. |
+| NFR-10 | Privacy | No telemetry. No network egress except the optional update check, which is off by default. |
+| NFR-11 | Maintainability | Unit coverage ≥ 80% for normalizers and projectors; fixtures for every supported hook event. |
+| NFR-12 | Supply chain | Reproducible builds via GoReleaser; signed checksums; SBOM; provenance attestation. |
+
+---
+
+## 7. External interfaces
+
+### 7.1 CLI
+
+| Command | Purpose |
+|---|---|
+| `specwave serve [--port 4777] [--open] [--detach]` | Start or attach to the server. |
+| `specwave stop` | Stop the server for this project. |
+| `specwave status [--json]` | Show server, session, and change state. |
+| `specwave export [--session <id\|latest>] [-o file] [--include-content]` | Write an HTML export. |
+| `specwave replay <events.jsonl> [--speed n]` | Serve a recorded session. |
+| `specwave demo` | Serve the bundled demo session. |
+| `specwave hook` | Read a hook payload on stdin and forward it; fallback when HTTP hooks are unavailable. |
+| `specwave doctor` | Diagnose the installation. |
+| `specwave version` | Print version, commit, and build date. |
+
+### 7.2 HTTP API (summary)
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/v1/hooks/{harness}` | Ingest a hook payload. |
+| `GET` | `/v1/state` | Full projection snapshot. |
+| `GET` | `/v1/stream` | Server-Sent Events; supports `Last-Event-ID`. |
+| `POST` | `/v1/approvals/{id}/decision` | Approve or deny. Requires the token. |
+| `POST` | `/v1/agents/{id}/notes` | Queue a steering note. Requires the token. |
+| `DELETE` | `/v1/agents/{id}/notes/{note_id}` | Withdraw a note that is still queued. Requires the token. |
+| `PUT` / `DELETE` | `/v1/agents/{id}/pause` | Pause or resume one agent. Requires the token. |
+| `GET` | `/v1/sessions` | List recorded sessions. |
+| `GET` | `/v1/export` | Download an export. |
+| `GET` | `/healthz` | Liveness and version. |
+
+Full contracts are in ARCHITECTURE.md §8.
+
+### 7.3 Configuration
+
+Precedence: flags > environment > `./.specwave/config.yaml` > `~/.config/specwave/config.yaml` > defaults.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `port` | `4777` | Listen port on `127.0.0.1`. |
+| `open_browser` | `true` | Open the dashboard on start. |
+| `approval.hold_seconds` | `120` | Maximum hold for a permission request. |
+| `interaction.steer` | `false` | Enable steering notes and pause. |
+| `interaction.pause_max_seconds` | `600` | A pause lifts by itself after this long. |
+| `openspec.poll_seconds` | `5` | Reconciliation interval while active. |
+| `store.dir` | `./.specwave` | Event logs and runtime files. |
+| `store.capture_content` | `true` | Store prompts and tool I/O locally. Set `false` to record metadata only. |
+| `export.redact` | `true` | Redact exports unless overridden per export. |
+| `ui.language` | `auto` | `en`, `id`, or `auto`. |
+
+---
+
+## 8. Data requirements
+
+- **Event log:** one append-only JSONL file per session at `<store.dir>/sessions/<session_id>/events.jsonl`. This is the system of record.
+- **Projection:** in memory, rebuilt by replaying the log; collections `changes`, `agents`, `messages`, `requests`.
+- **Retention:** sessions older than 30 days are pruned on start unless `store.keep` is set. Nothing leaves the machine.
+- **Git hygiene:** `specwave serve` adds `.specwave/` to `.git/info/exclude` when it creates the directory. It never edits `.gitignore`.
+
+The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
+
+---
+
+## 9. Compatibility
+
+| Component | Minimum | Tested | Notes |
+|---|---|---|---|
+| Claude Code | 2.1.307 | latest | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. |
+| OpenSpec CLI | 1.11.0 | 1.17.x, 2.2.x | Optional. Read through `--json` output only. |
+| Browsers | last 2 versions of Chrome, Edge, Firefox, Safari | | SSE and CSS `color-mix()` required. |
+| Go (build) | 1.23 | | Not needed by users. |
+| Node (launcher) | 18 | | Only for `npx`; the server itself does not use Node. |
+
+**Harness independence.** All harness-specific code lives behind an adapter that converts native payloads to `CrewEvent`. No package outside `internal/adapter/` may reference a harness-specific field name.
+
+---
+
+## 10. Security and privacy requirements
+
+| ID | Requirement |
+|---|---|
+| SEC-01 | Bind to `127.0.0.1` only. Non-loopback binds require an explicit `--unsafe-bind` flag and print a warning. |
+| SEC-02 | Generate a random 256-bit token per server start. All mutating endpoints and the SSE stream require it. The token is delivered in the opened URL fragment and never logged. |
+| SEC-03 | Validate `Host` and `Origin` on every request to defeat DNS rebinding and cross-site requests. |
+| SEC-04 | The hook endpoint accepts loopback connections only and enforces a 1 MiB body limit. |
+| SEC-05 | Runtime files are created with mode `0600`, directories `0700`. |
+| SEC-06 | Redact by default on export (FR-71). Apply secret-pattern masking (API keys, bearer tokens, private keys, `.env` values) to stored content before it reaches the UI. |
+| SEC-07 | Never auto-approve. A dashboard decision is a human action tied to the token. Settings-level `deny` rules are never overridden. |
+| SEC-08 | Serve the UI with a strict Content-Security-Policy: no remote scripts, no inline event handlers, no `eval`. |
+| SEC-09 | All agent-originated text is rendered as text, never as HTML. |
+| SEC-10 | No telemetry, analytics, or remote logging. |
+| SEC-11 | Steering notes are text typed by the token holder, nothing else. Specwave never composes, rewrites, or auto-sends a note, and never forwards one agent's output as a note. Every note and its delivery is logged. |
+| SEC-12 | Pause can only deny. No interaction feature can grant a permission, change tool input, or bypass a settings-level rule. |
+
+---
+
+## 11. Testing and acceptance
+
+| Layer | Approach |
+|---|---|
+| Normalizers | Table tests over recorded hook fixtures per harness version. |
+| Projector | Golden-file tests: `events.jsonl` in, projection JSON out. Replay must be deterministic. |
+| Correlation | Synthetic and recorded parallel fan-outs (2, 6, 20 agents; nested spawns; interleaved starts). |
+| Approval | Integration test with a fake harness: hold, approve, deny, timeout, no-viewer, server restart mid-hold. |
+| API | Contract tests for auth, Origin/Host checks, body limits, and SSE resume. |
+| UI | Component tests plus one Playwright flow against the demo session; axe accessibility scan. |
+| Install | CI matrix that installs from the release artifact on each OS and runs `specwave demo` headless. |
+
+**Release gate for v0.1.** All P0 requirements pass; the demo session replays identically on all five platforms; a clean-machine install meets G1.
+
+---
+
+## 12. Milestones
+
+| Milestone | Days | Deliverable |
+|---|---|---|
+| **M0 Skeleton and spikes** | 1–2 | Repo, CI, GoReleaser, `serve`, `/healthz`, embedded placeholder UI, plugin manifest. Two spikes: does `additionalContext` returned to a sub-agent's tool hook reach that sub-agent, and what does `continue: false` stop |
+| **M1 Ingest and store** | 3–4 | Hook endpoint, normalizer, JSONL store, projector, `/v1/state`, SSE |
+| **M2 Crew and messages** | 5–7 | Parent correlation, agent cards, message stream, transcript meter |
+| **M3 Stages** | 8–9 | Skill and Bash detection, OpenSpec reconciliation, pipeline UI, change board, worktree labels |
+| **M4 Approvals and steering** | 10–11 | Hold, decision API, inbox UI, fallback paths; note queue and delivery behind the experimental flag |
+| **M5 Export, replay, demo** | 12–13 | Redacted export, replay controls, bundled demo |
+| **M6 Release** | 14 | npm launcher, docs, README GIF, v0.1.0 |
+
+---
+
+## 13. Risks and open questions
+
+| # | Item | Plan |
+|---|---|---|
+| R1 | The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url` (checked 28 Nov 2026). A dynamic port cannot be assumed. | Fixed port 4777 in v0.1. A `specwave hook` command forwarder is the fallback for anyone who must change it. |
+| R2 | Parent inference may be wrong under heavy parallel fan-out. | Mark links `inferred`; adopt OTel `parent_agent_id` in v0.2; adopt a native hook field if one ships. |
+| R3 | Exact OpenSpec 2.x skill names are unverified. | Read names from the installed skills directory at start instead of hard-coding. |
+| R4 | Hook latency may be felt in long sessions. | Enforce NFR-01; make every hook except `PermissionRequest` return immediately. |
+| R5 | Upstream or the harness vendor ships an overlapping feature. | Keep the differentiators in §1: OpenSpec awareness, approvals, replay. |
+| R6 | Name conflict with existing "SpecWeave" and "SpecWave" projects. | Decide before the first npm publish. The binary and package name are a single constant. |
+| R7 | `additionalContext` is documented for tool hooks, and hooks run inside sub-agents, but the docs do not state that context returned to a sub-agent's hook lands in that sub-agent's conversation. | M0 spike. Steering ships behind `interaction.steer` until it passes. If it fails, notes are delivered to the orchestrator with the target agent named. |
+| R8 | The scope of `continue: false` inside a sub-agent is undocumented: it may stop the whole session. | Not used in v0.1. Pause uses `permissionDecision: "deny"`, whose effect is documented. |
+| R9 | Scope creep toward a general OpenSpec UI. | The adopt/skip table in RESEARCH.md §4.5 is the boundary. New viewer features need a link to an interaction use case. |
+
+---
+
+## 14. Licensing and trust
+
+- **License:** MIT, matching OpenSpec and most of the surrounding ecosystem.
+- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code may be copied in; this excludes reuse of `spec-workflow-mcp` source.
+- **Fonts:** Inter and JetBrains Mono, both SIL OFL 1.1.
+- **Attribution:** the README states that Specwave is an independent project and that OpenSpec is a project of Fission AI.
+- **Repository hygiene expected before v0.1.0:** `LICENSE`, `SECURITY.md` with a private reporting channel, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, signed release checksums, and an SBOM attached to each release.

@@ -1,0 +1,745 @@
+# Specwave — System Design & Architecture
+
+| | |
+|---|---|
+| **Version** | 0.1 (MVP) |
+| **Date** | 28 November 2026 |
+| **Related** | [TRD.md](./TRD.md) · [RESEARCH.md](./RESEARCH.md) |
+
+This document describes how Specwave is built. Requirement ids (`FR-…`, `NFR-…`, `SEC-…`) refer to the TRD.
+
+---
+
+## 1. Design principles
+
+1. **Fail open.** Specwave observes; it must never be the reason an agent session stalls. The only blocking path is a permission request that a human is actively looking at.
+2. **The event log is the truth.** Everything on screen is a pure fold over an append-only log. Live view, replay, and export are the same code path.
+3. **Read OpenSpec through its public contract.** Only `openspec … --json`. No markdown parsing, no reliance on internal file layout beyond what the CLI reports.
+4. **One schema, thin adapters.** Harness payloads are converted to `CrewEvent` at the edge. Nothing downstream knows which harness produced an event.
+5. **One static binary.** Pure Go, `CGO_ENABLED=0`, UI embedded. Installing must never invoke a compiler.
+6. **Local and private by default.** Loopback only, token-gated, redacted exports, no telemetry.
+7. **Attach, never own.** Specwave does not launch the agent or hold its terminal. Everything it sends back travels in a hook response. Interaction is therefore limited to what hook responses can express, and that limit is deliberate.
+
+---
+
+## 2. System context
+
+```mermaid
+flowchart LR
+  user(["Engineer / presenter"])
+  subgraph machine["Developer machine"]
+    cc["Claude Code<br/>orchestrator + sub-agents"]
+    os[OpenSpec CLI]
+    sw["specwave server<br/>127.0.0.1:4777"]
+    fs[(".specwave/<br/>event logs")]
+    tr[("Harness transcripts<br/>~/.claude/projects")]
+    br[Browser dashboard]
+  end
+
+  user -->|prompts| cc
+  cc -->|runs| os
+  cc -->|hooks: HTTP POST| sw
+  sw -->|"status --all --json"| os
+  sw -->|tail| tr
+  sw <-->|append / replay| fs
+  sw -->|SSE| br
+  br -->|approve / deny / note / pause| sw
+  sw -->|hook response: decision, note, pause| cc
+  user -->|watches, decides| br
+```
+
+Nothing crosses the machine boundary.
+
+---
+
+## 3. Containers
+
+```mermaid
+flowchart TB
+  subgraph plugin["Claude Code plugin"]
+    hk["hooks/hooks.json"]
+    sk["skills/specwave/SKILL.md"]
+    bn["bin/specwave launcher"]
+  end
+
+  subgraph server["specwave binary"]
+    api[HTTP API]
+    ad["Adapters<br/>claude-code · codex · …"]
+    en["Enrichers<br/>correlator · stage detector<br/>transcript tailer · openspec poller"]
+    st["Store<br/>JSONL per session"]
+    pj["Projector<br/>changes · agents · messages · requests"]
+    hub[SSE hub]
+    ap[Approval broker]
+    sq["Steer queue<br/>notes · pauses"]
+    ui["Embedded UI<br/>go:embed"]
+  end
+
+  hk --> api
+  api --> ad --> en --> st --> pj --> hub
+  api --> ap
+  api --> sq
+  ap --> st
+  sq --> st
+  ui --- api
+  hub --> ui
+```
+
+| Container | Responsibility | Technology |
+|---|---|---|
+| **Plugin** | Wires hooks, provides the `/specwave` skill, locates or downloads the binary | JSON, Markdown, a small POSIX/PowerShell launcher |
+| **Server** | Ingest, normalize, enrich, persist, project, stream, broker approvals | Go 1.23, standard library `net/http` |
+| **UI** | Render the projection; send approval decisions | TypeScript, Preact, Vite; built to static files and embedded |
+| **npm launcher** | `npx specwave`: download, verify, exec the binary | ~100 lines of dependency-free Node |
+
+### Why these choices
+
+| Decision | Chosen | Rejected | Reason |
+|---|---|---|---|
+| Server language | Go | Node, Rust | Static binary, fast start, long-running daemon, maintainer expertise |
+| Transport to UI | SSE | WebSocket | One-way stream with built-in reconnect and `Last-Event-ID`; decisions are plain POSTs |
+| Persistence | JSONL | SQLite | Zero dependencies, human-readable, replayable, trivially exportable. A pure-Go SQLite index can be added later without changing the log |
+| UI framework | Preact | React, vanilla | 4 KB runtime, familiar component model, keeps the binary small |
+| Hook transport | HTTP hook | Command hook per event | No process spawn per event; no script files to maintain |
+| Relationship to OpenSpec | Companion | Fork | Upstream ships breaking changes within weeks (RESEARCH.md §2) |
+| Relationship to the terminal | Attach through hooks | Own a PTY and launch the agent inside it | Owning the terminal needs a native PTY dependency, widens the attack surface, and forces users to start their agent from Specwave. It is also the ground an existing tool already holds (RESEARCH.md §4.5) |
+| Talking back to agents | Hook responses | Typing into the agent's terminal | Works with any terminal the user already has; every message is attributable and logged |
+
+---
+
+## 4. Repository layout
+
+```text
+specwave/
+├── .claude-plugin/
+│   ├── plugin.json
+│   └── marketplace.json
+├── hooks/
+│   └── hooks.json
+├── skills/
+│   └── specwave/SKILL.md
+├── bin/
+│   ├── specwave            # POSIX launcher: finds or downloads the binary
+│   └── specwave.ps1
+├── cmd/
+│   └── specwave/main.go
+├── internal/
+│   ├── adapter/            # harness payload → CrewEvent
+│   │   ├── adapter.go
+│   │   ├── claudecode/
+│   │   └── codex/          # v0.2
+│   ├── event/              # CrewEvent types, ULID, validation
+│   ├── enrich/
+│   │   ├── correlate/      # parent inference
+│   │   ├── stage/          # OpenSpec stage detection
+│   │   ├── transcript/     # token metering
+│   │   └── openspec/       # CLI poller
+│   ├── store/              # JSONL append, replay, retention
+│   ├── project/            # fold events → State
+│   ├── approval/           # hold, decide, timeout
+│   ├── steer/              # note queue, pause flags, delivery
+│   ├── hub/                # SSE fan-out
+│   ├── api/                # handlers, auth, CSP, Origin/Host checks
+│   ├── export/             # HTML export, redaction
+│   ├── redact/             # secret masking
+│   └── web/                # go:embed of web/dist
+├── web/                    # Preact + Vite source
+│   ├── src/
+│   └── tokens/             # generated from the design system
+├── npm/                    # the `specwave` launcher package
+├── testdata/
+│   ├── hooks/claude-code/<version>/*.json
+│   └── sessions/*.events.jsonl
+├── assets/logo/
+├── docs/
+├── .goreleaser.yaml
+├── LICENSE
+└── README.md
+```
+
+Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. A lint check forbids imports of `internal/adapter/...` from anywhere except `internal/api`.
+
+---
+
+## 5. The CrewEvent schema
+
+```json
+{
+  "v": 0,
+  "id": "01JDK3W8Q2M7X4T9B6N5R0C1ZA",
+  "ts": "2026-11-28T03:14:15.926Z",
+  "harness": "claude-code",
+  "harness_version": "2.1.320",
+  "session_id": "b1f0…",
+  "change_id": "add-auth",
+  "agent": {
+    "id": "a1cf…",
+    "type": "backend-engineer",
+    "parent_id": "main",
+    "parent_source": "inferred",
+    "model": "claude-sonnet"
+  },
+  "kind": "msg.brief",
+  "stage": { "id": "apply", "status": "running" },
+  "payload": {},
+  "raw_ref": "…/session.jsonl#L4182"
+}
+```
+
+| Field | Notes |
+|---|---|
+| `v` | Schema version. Additive changes do not bump it. |
+| `id` | ULID assigned at ingest; total order within a session; used as the SSE event id. |
+| `agent.id` | `"main"` for the orchestrator. |
+| `agent.parent_source` | `explicit` (harness supplied it), `inferred` (correlator), or `unknown`. |
+| `kind` | See the table below. |
+| `payload` | Kind-specific. Content fields are subject to capture and redaction settings. |
+| `raw_ref` | Pointer to the original record for debugging; never dereferenced by the UI. |
+
+### Event kinds
+
+| Kind | Emitted when | Key payload |
+|---|---|---|
+| `session.start`, `session.end` | Session lifecycle | `cwd`, `permission_mode` |
+| `stage.enter`, `stage.exit` | A change enters or leaves a stage | `source`: `skill`, `bash`, `cli` |
+| `change.sync` | OpenSpec reconciliation result | artifact graph, `completedTasks`, `totalTasks` |
+| `agent.spawn`, `agent.stop` | Sub-agent lifecycle | `transcript_path`, `exit` |
+| `msg.brief`, `msg.report`, `msg.relay`, `msg.followup`, `msg.resume`, `msg.error` | Inter-agent messages | `from`, `to`, `text` |
+| `tool.pre`, `tool.post`, `tool.fail` | Tool calls | `tool`, `summary`, `duration_ms` |
+| `task.created`, `task.completed` | Harness task list | `task_id`, `subject` |
+| `approval.request`, `approval.decision` | Permission flow | `request_id`, `tool`, `command`, `outcome`, `by` |
+| `steer.queued`, `steer.delivered`, `steer.expired`, `steer.withdrawn` | Steering notes | `note_id`, `text`, `via` (`tool.pre`, `tool.post`, `agent.stop`) |
+| `agent.pause`, `agent.resume` | Soft pause | `reason`: `user`, `expired` |
+| `worktree.create`, `worktree.remove` | Worktree lifecycle | `path`, `branch` |
+| `usage.tokens` | Transcript metering | `context_tokens`, `peak_context_tokens`, `window` |
+| `note` | Unknown or unsupported harness events | raw payload |
+
+**Mapping to OpenTelemetry GenAI.** `agent.id` → `gen_ai.agent.id`, `agent.type` → `gen_ai.agent.name`, `agent.spawn`/`agent.stop` → an `invoke_agent` span. The mapping is kept in `internal/event/otel.go` so an exporter can be added without touching the schema.
+
+### Go types
+
+```go
+package event
+
+type Kind string
+
+type Event struct {
+    V              int             `json:"v"`
+    ID             string          `json:"id"`
+    TS             time.Time       `json:"ts"`
+    Harness        string          `json:"harness"`
+    HarnessVersion string          `json:"harness_version,omitempty"`
+    SessionID      string          `json:"session_id"`
+    ChangeID       string          `json:"change_id,omitempty"`
+    Agent          Agent           `json:"agent"`
+    Kind           Kind            `json:"kind"`
+    Stage          *Stage          `json:"stage,omitempty"`
+    Payload        json.RawMessage `json:"payload,omitempty"`
+    RawRef         string          `json:"raw_ref,omitempty"`
+}
+
+type Agent struct {
+    ID           string `json:"id"`
+    Type         string `json:"type,omitempty"`
+    ParentID     string `json:"parent_id,omitempty"`
+    ParentSource string `json:"parent_source,omitempty"`
+    Model        string `json:"model,omitempty"`
+}
+```
+
+---
+
+## 6. Event pipeline
+
+```mermaid
+flowchart LR
+  A["POST /v1/hooks"] --> B["Adapter<br/>decode + normalize"]
+  B --> C{PermissionRequest?}
+  C -- no --> D[enqueue]
+  C -- yes --> H["Approval broker<br/>hold"]
+  B --> Q["Steer queue lookup<br/>by agent_id"]
+  Q -. note or pause in the response .-> A
+  D --> E[Enrichers]
+  E --> F["Store<br/>append + fsync batch"]
+  F --> G[Projector]
+  G --> I[SSE hub]
+  H --> D
+```
+
+### Concurrency model
+
+- **Handlers** decode, normalize, and push onto a bounded channel (capacity 4,096), then respond. This keeps hook acknowledgement inside NFR-01.
+- **One pipeline goroutine per session** drains the channel in order: enrich → append → project → publish. A single writer means the projector needs no locks and ordering is trivially total.
+- **The store** batches fsync every 100 ms or 256 events, whichever comes first.
+- **The hub** gives each SSE client a buffered channel (256). A client that falls behind is dropped and resynchronizes with `/v1/state` on reconnect, so one slow tab cannot stall the pipeline.
+- **Backpressure:** if the ingest channel is full, the handler still returns 200 and records a `note` event with a drop counter. Observability is best-effort; the agent is never slowed (principle 1).
+- **Enrichers that do I/O** (transcript tailer, OpenSpec poller) run in their own goroutines and feed results back as ordinary events.
+
+### Projection model
+
+```go
+package project
+
+type State struct {
+    Session  Session            `json:"session"`
+    Changes  map[string]*Change `json:"changes"`
+    Agents   map[string]*Agent  `json:"agents"`
+    Messages []Message          `json:"messages"`   // ring buffer, newest last
+    Requests map[string]*Request `json:"requests"`
+    Cursor   string             `json:"cursor"`     // last applied event id
+}
+
+type Change struct {
+    ID, Title      string
+    Order          int
+    Stages         map[string]StageStatus // explore … archive
+    CompletedTasks int
+    TotalTasks     int
+    Archived       bool
+}
+
+type Agent struct {
+    ID, Type, Model  string
+    ParentID         string
+    ParentSource     string
+    ChangeID         string
+    Status           string // queued | running | blocked | done | failed
+    Activity         string
+    PeakContext      int
+    ContextWindow    int
+    Worktree, Branch string
+    Paused           bool
+    Notes            []Note // queued, delivered, expired
+    Runs             int
+    StartedAt        time.Time
+    EndedAt          *time.Time
+}
+```
+
+`project.Apply(state, event) state` is a pure function. Golden-file tests assert `fold(events) == expected`.
+
+---
+
+## 7. Core algorithms
+
+### 7.1 OpenSpec stage detection
+
+Signals are combined in priority order; a higher-priority signal overrides a lower one.
+
+| Priority | Signal | Example | Produces |
+|---|---|---|---|
+| 1 | CLI reconciliation | `openspec status --all --json` | `change.sync`, authoritative per-artifact status |
+| 2 | Skill invocation | `UserPromptExpansion` for `openspec-apply-change` | `stage.enter apply` |
+| 3 | Bash command | `PostToolUse` Bash: `openspec archive add-auth` | `stage.enter/exit archive` |
+| 4 | Filesystem | change folder appears under `changes/archive/` | `stage.exit archive (done)` |
+
+**Skill names are discovered, not hard-coded.** At `session.start` the detector lists the installed OpenSpec skills and builds the name → stage table from them, with a built-in fallback table for known versions.
+
+**Artifact → stage mapping** for the default `spec-driven` schema:
+
+| OpenSpec artifact / action | Stage |
+|---|---|
+| explore skill | `explore` |
+| `proposal` | `propose` |
+| `specs` | `specs` |
+| `design` | `design` |
+| `tasks` | `tasks` |
+| apply skill, task checkboxes changing | `apply` |
+| `openspec validate`, verify skill | `verify` |
+| `openspec archive`, folder moved | `archive` |
+
+Stage status is computed from the artifact graph: `done` if the artifact is done; `running` if it is the active stage; `blocked` if it has missing dependencies; otherwise `queued`. `apply` is `running` while `0 < completedTasks < totalTasks`.
+
+**Reconciliation cadence:** immediately after any signal of priority 2–4, and every `openspec.poll_seconds` while the session has had activity in the last 60 s. The poller runs the CLI with a 3 s timeout and skips a cycle if the previous one is still running.
+
+### 7.2 Parent correlation
+
+Hooks do not carry a parent id (RESEARCH.md §5.2). The correlator infers it.
+
+```text
+state: pending[agent_id] = FIFO of spawn intents
+
+on tool.pre where tool ∈ {Agent, Task} from agent X:
+    push {tool_use_id, subagent_type, prompt_hash, ts} to pending[X]
+
+on SubagentStart for agent S of type T:
+    candidates = all pending intents with subagent_type == T, across all X
+    pick, in order of preference:
+        1. intent whose tool_use_id matches S (if the harness exposes it)
+        2. oldest intent with a matching prompt_hash (if S's first message is known)
+        3. oldest intent of type T
+    S.parent_id     = intent's X
+    S.parent_source = "inferred"  (or "explicit" for rule 1)
+    emit msg.brief {from: X, to: S, text: intent.prompt}
+
+on tool.post for that tool_use_id:
+    emit msg.report {from: S, to: X, text: tool_response}
+
+intents older than 60 s with no SubagentStart are dropped and logged
+```
+
+When an explicit parent becomes available (an OTel `parent_agent_id`, or a future hook field) the adapter sets `parent_source: "explicit"` and the correlator is bypassed. The UI draws inferred links with a dashed wire.
+
+**Relay detection.** If the orchestrator sends a brief to agent B within 30 s of receiving a report from agent A, and the brief text contains a ≥ 80-character substring of A's report, the message is classified as `msg.relay` with `via: A`.
+
+### 7.3 Context metering
+
+- On `agent.spawn`, start tailing `…/subagents/agent-<id>.jsonl`; for the orchestrator, tail `transcript_path`.
+- For each assistant record, take `usage.input_tokens + cache_read_input_tokens + cache_creation_input_tokens` as the context size for that turn. De-duplicate by `message.id` because streaming writes partial records.
+- Emit `usage.tokens` when the peak changes, at most once per second per agent.
+- The context window comes from a model table shipped with the binary; unknown models hide the denominator.
+- Read errors disable the meter for that agent (FR-52); they never surface as errors.
+
+### 7.4 Approval hold
+
+```mermaid
+sequenceDiagram
+  participant A as Sub-agent
+  participant CC as Claude Code
+  participant S as specwave
+  participant UI as Dashboard
+  participant U as User
+
+  A->>CC: tool call needs permission
+  CC->>S: POST PermissionRequest
+  alt no dashboard connected
+    S-->>CC: 200, empty body
+    CC->>U: terminal prompt
+  else dashboard connected
+    S->>UI: approval.request (SSE)
+    UI->>U: card in "Needs your permission"
+    alt user decides in time
+      U->>UI: Approve / Deny
+      UI->>S: POST decision
+      S-->>CC: 200, decision object
+      CC->>A: continue or denial reason
+    else hold window expires
+      S-->>CC: 200, empty body
+      CC->>U: terminal prompt
+    end
+  end
+```
+
+Rules:
+
+- The response body for a decision is `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`, or `"deny"` with a `message`. `decision` is an object.
+- The broker never produces `allow` or `deny` on its own. Timeout, shutdown, a disconnecting last viewer, and internal errors all produce an empty body.
+- The hold window (`approval.hold_seconds`, default 120) must be shorter than the hook's own timeout.
+- Every request and decision is written to the event log, including who decided and how long it took.
+- If the server restarts mid-hold, the connection drops, the hook fails open, and the terminal prompt appears.
+
+### 7.5 Steering and pause
+
+Hook responses are the only channel back to an agent. The hooks reference (checked 28 Nov 2026) documents four response shapes that matter here, and states that HTTP hooks return the same JSON as command hooks:
+
+| Response | Documented effect | Used for |
+|---|---|---|
+| `hookSpecificOutput.additionalContext` on `PreToolUse` / `PostToolUse` | The text is inserted next to the tool result as a system reminder | Delivering a note |
+| Top-level `decision: "block"` with `reason` on `SubagentStop` / `Stop` | The agent is sent back to keep working | Delivering a note to an agent that is about to finish |
+| `hookSpecificOutput.permissionDecision: "deny"` with `permissionDecisionReason` on `PreToolUse` | The tool call is refused with that reason | Soft pause |
+| `continue: false` with `stopReason` | Processing stops entirely | **Not used in v0.1.** Its scope inside a sub-agent is undocumented |
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant UI as Dashboard
+  participant S as specwave
+  participant CC as Claude Code
+  participant A as Sub-agent
+
+  U->>UI: type a note on the agent card
+  UI->>S: POST note (token)
+  S->>UI: steer.queued (SSE)
+  A->>CC: next tool call
+  CC->>S: POST PreToolUse (agent_id)
+  S-->>CC: 200, additionalContext = note
+  CC->>A: note appears beside the tool result
+  S->>UI: steer.delivered (SSE)
+```
+
+Rules:
+
+- **Lookup is O(1) and non-blocking.** The queue is a map keyed by `agent_id`, read on the handler path. A hook with nothing queued returns `{}` exactly as before, so NFR-01 holds.
+- **One note per hook response**, oldest first. Remaining notes wait for the next hook.
+- **Fixed envelope.** Delivered text is `Note from the user, sent through Specwave:` followed by the note verbatim. Specwave adds nothing else and never edits the text.
+- **At `SubagentStop`** with notes still queued, block once with the note as `reason`. A per-agent flag prevents a second block, so an agent can always finish.
+- **Expiry.** When an agent ends, its undelivered notes become `steer.expired` and the UI offers to resend them to the orchestrator.
+- **Pause** sets a flag for the agent. Each `PreToolUse` from that agent is answered with `permissionDecision: "deny"` and `permissionDecisionReason: "Paused from Specwave. Wait for the user to resume."` The flag clears on resume or after `interaction.pause_max_seconds`.
+- **Never** set `updatedInput`, never return `allow` from this path, and never emit `continue: false`.
+- **Server down or flag off:** hooks get `{}` or fail open. Notes cannot be queued, and the UI says so.
+
+**Open point (TRD R7).** The docs say hooks run inside sub-agents and that tool events carry the sub-agent's `agent_id`. They do not state that `additionalContext` returned for a sub-agent's tool hook is inserted into that sub-agent's own conversation. The M0 spike settles it. If it is not, the fallback is to deliver the note to the orchestrator at its next hook, prefixed with the target agent's name, and let the orchestrator relay it.
+
+---
+
+## 8. HTTP API
+
+All endpoints are served on `127.0.0.1`. Authenticated endpoints require `Authorization: Bearer <token>`; the SSE endpoint also accepts `?token=` because `EventSource` cannot set headers.
+
+### `POST /v1/hooks/{harness}`
+
+Loopback only, no token (hooks cannot easily carry one; SEC-04 compensates). Body: the harness's native hook JSON, ≤ 1 MiB.
+
+| Case | Response |
+|---|---|
+| Observational event | `200` with `{}` immediately after enqueue |
+| Tool event for an agent with a queued note | `200` with `hookSpecificOutput.additionalContext` |
+| `PreToolUse` for a paused agent | `200` with `permissionDecision: "deny"` |
+| `SubagentStop` for an agent with a queued note (first time only) | `200` with `decision: "block"` and `reason` |
+| `PermissionRequest`, held and decided | `200` with the decision object |
+| `PermissionRequest`, not held or expired | `200` with an empty body |
+| Malformed JSON | `200` with `{}`; a `note` event records the error |
+
+The endpoint never returns a non-2xx status for a well-formed HTTP request, so a harness cannot interpret a Specwave problem as a blocking failure. Bodies are always either empty or a JSON object: a non-empty non-JSON 2xx body is treated by the harness as a hook error.
+
+### `GET /v1/state`
+
+Returns the full `State` projection for the current session (`?session=<id>` for another).
+
+### `GET /v1/stream`
+
+`text/event-stream`. Each message:
+
+```text
+id: 01JDK3W8Q2M7X4T9B6N5R0C1ZA
+event: crew
+data: {"v":0,"kind":"agent.spawn",…}
+```
+
+On connect with `Last-Event-ID`, the server replays events after that id from the log, then continues live. A `: ping` comment is sent every 15 s.
+
+### `POST /v1/approvals/{id}/decision`
+
+```json
+{ "outcome": "allow" }
+{ "outcome": "deny", "message": "Use the scratch database instead." }
+```
+
+`200` on success, `401` without a valid token, `404` for an unknown id, `409` if already decided or expired.
+
+### Steering
+
+| Endpoint | Body | Result |
+|---|---|---|
+| `POST /v1/agents/{id}/notes` | `{ "text": "Use the scratch database." }` | `201` with `note_id`; `409` if the agent has ended; `403` if `interaction.steer` is off |
+| `DELETE /v1/agents/{id}/notes/{note_id}` | — | `204` if still queued; `409` if already delivered |
+| `PUT /v1/agents/{id}/pause` | — | `204` |
+| `DELETE /v1/agents/{id}/pause` | — | `204` |
+
+All four require the token.
+
+### Others
+
+| Endpoint | Returns |
+|---|---|
+| `GET /v1/sessions` | Recorded sessions with start time, change ids, and event counts |
+| `GET /v1/export?session=&content=0\|1` | A self-contained HTML export |
+| `GET /healthz` | `{"ok":true,"version":"0.1.0","pid":…}` (no token) |
+
+---
+
+## 9. Storage
+
+```text
+.specwave/
+├── run/
+│   ├── server.json          # pid, port, token hash, started_at   (0600)
+│   └── server.log
+├── sessions/
+│   └── <session_id>/
+│       ├── events.jsonl     # append-only system of record
+│       └── meta.json        # harness, versions, first/last ts
+└── config.yaml              # optional
+```
+
+- **Append:** `O_APPEND` writes of one JSON object per line. A torn final line is discarded on recovery.
+- **Recovery:** on start, the current session's log is replayed through the projector. 100k events replay in well under a second.
+- **Retention:** sessions older than 30 days are deleted at start.
+- **Content capture:** when `store.capture_content` is `false`, adapters drop prompt and tool I/O text before the event is written; only hashes and lengths are kept so correlation still works.
+
+---
+
+## 10. Plugin packaging
+
+### `.claude-plugin/plugin.json`
+
+```json
+{
+  "name": "specwave",
+  "version": "0.1.0",
+  "description": "Live dashboard for OpenSpec changes and the sub-agents working on them.",
+  "author": { "name": "Santekno", "url": "https://github.com/santekno" },
+  "license": "MIT",
+  "homepage": "https://github.com/santekno/specwave"
+}
+```
+
+### `hooks/hooks.json`
+
+Illustrative. Field names must be checked against the current hooks reference during M0.
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [
+        { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/specwave serve --detach --quiet" },
+        { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 }
+      ] }
+    ],
+    "PreToolUse":        [ { "matcher": "*", "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PostToolUse":       [ { "matcher": "*", "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "SubagentStart":     [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "SubagentStop":      [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "UserPromptExpansion": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PermissionRequest": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 150 } ] } ],
+    "Stop":              [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ]
+  }
+}
+```
+
+Notes:
+
+- Hooks live in the plugin's own `hooks/hooks.json`. Hooks declared on a marketplace entry do not run.
+- Observational hooks use a 2 s timeout. `PermissionRequest` uses 150 s, above the 120 s hold window.
+- **Port strategy.** The MVP uses fixed port 4777. If the port is taken, `serve` exits with a message naming the process. The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url`, so a configurable port cannot rely on it. The fallback is a command hook: `specwave hook`, which reads the payload on stdin, reads the port from `.specwave/run/server.json`, forwards it, and prints the response.
+- **Steering needs no extra hooks.** Notes and pauses ride on the `PreToolUse`, `PostToolUse`, and `SubagentStop` hooks that are already registered.
+
+### `bin/specwave` launcher
+
+1. If a `specwave` binary of the plugin's version is on `PATH` or in `~/.cache/specwave/<version>/`, exec it.
+2. Otherwise download the release asset for the current OS/arch from GitHub Releases, verify its SHA-256 against the value pinned in the plugin, store it in the cache, and exec it.
+3. Any failure exits 0 with a one-line message on stderr, so a missing binary never blocks a session.
+
+### `skills/specwave/SKILL.md`
+
+A short skill that runs `specwave status --json`, then offers: open the live dashboard (prints the URL), export HTML, or show status in the terminal.
+
+---
+
+## 11. Security model
+
+| Threat | Control |
+|---|---|
+| A web page in the user's browser calls the local API (CSRF, DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; `Origin`, when present, must match; mutating routes require the bearer token; no CORS headers are emitted |
+| Another local user reads the event log | Directories `0700`, files `0600` |
+| Another local process forges hook events | Accepted risk for v0.1: loopback is the trust boundary. Forged events can add noise but cannot approve anything, because decisions need the token |
+| Another local process approves a request | Decision endpoint requires the token, which exists only in the server's memory, the `0600` runtime file (as a hash), and the browser tab |
+| Agent output injects script into the dashboard | All agent text is rendered as text nodes; CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'` |
+| Secrets appear in briefs, tool input, or output | `internal/redact` masks known secret patterns before events reach the hub; exports are metadata-only by default; `store.capture_content: false` keeps content off disk entirely |
+| A compromised release binary | Checksums pinned in the plugin and the npm launcher; signed `checksums.txt`; provenance attestation; SBOM |
+| Specwave is used to bypass permission policy | It cannot: settings-level `deny` beats a hook `allow`, and the broker never decides by itself |
+| The steering channel is used to inject instructions the user did not write | Notes are accepted only with the token, only as text typed into the composer, and are delivered verbatim inside a fixed envelope. No code path builds a note from agent output, tool results, or files. Every note is logged with its delivery |
+| A local process without the token tries to steer by forging hooks | Hooks cannot enqueue notes; only the token-gated API can |
+
+---
+
+## 12. Frontend
+
+```text
+web/src/
+├── main.tsx
+├── state/
+│   ├── store.ts         # holds State; applies CrewEvents with the same rules as project.Apply
+│   ├── stream.ts        # EventSource, reconnect, resync from /v1/state
+│   └── replay.ts        # drives the store from a recorded log at a chosen speed
+├── components/
+│   ├── ApprovalInbox.tsx
+│   ├── ChangeSwitcher.tsx
+│   ├── ChangeBoard.tsx  # lanes by phase in the "All changes" view
+│   ├── SteerComposer.tsx # note box and pause toggle in the agent detail panel
+│   ├── StagePipeline.tsx
+│   ├── CrewCanvas.tsx   # layout + SVG wires + hand-off animation
+│   ├── AgentCard.tsx
+│   ├── MessageStream.tsx
+│   └── StatusBadge.tsx
+├── i18n/{en,id}.json
+└── tokens.css           # generated from the design system's tokens.json
+```
+
+- **One reducer, three drivers.** Live SSE, replay, and static export all feed the same store. An export is the UI bundle plus an inlined `events.jsonl`, driven by `replay.ts`.
+- **Reducer parity.** The TypeScript reducer mirrors `project.Apply`. A shared golden test set (`testdata/sessions`) runs against both.
+- **Layout.** The crew canvas is plain DOM (flex and grid) with one absolutely positioned SVG for wires, recomputed on resize and state change. No graph library.
+- **Motion.** Hand-off sparks are queued so simultaneous messages animate in sequence. `prefers-reduced-motion` disables them and status changes are announced through an `aria-live` region instead.
+- **Design tokens.** Colours, type, spacing, and radii come from the Specwave design system. Components never use literal colour values.
+
+---
+
+## 13. Harness adapters
+
+```go
+package adapter
+
+// Adapter converts one harness's native hook payloads into CrewEvents.
+type Adapter interface {
+    Name() string
+    // Normalize may return zero, one, or several events for a payload.
+    Normalize(raw []byte, now time.Time) ([]event.Event, error)
+    // Permission extracts a permission request, if the payload is one.
+    Permission(raw []byte) (*approval.Request, bool)
+    // Decision renders a decision in the harness's response format.
+    Decision(d approval.Decision) ([]byte, error)
+    // TranscriptPath returns the transcript for an agent, if the harness has one.
+    TranscriptPath(sessionID, agentID string, hint string) string
+}
+```
+
+Adding a harness means implementing this interface, adding recorded fixtures under `testdata/hooks/<harness>/`, and registering the adapter. Nothing else changes.
+
+| Harness | Status | Notes |
+|---|---|---|
+| Claude Code | v0.1 | HTTP hooks |
+| Codex CLI | v0.2 | `~/.codex/hooks.json`; payload shape is close to Claude Code's |
+| OpenCode | community | JS plugin that forwards `tool.execute.*` and `permission.*` |
+| Gemini CLI | community | Lower priority while the product is in transition |
+
+---
+
+## 14. Build and release
+
+- **Build:** `make build` runs `pnpm --dir web build`, then `go build` with `-trimpath -ldflags "-s -w -X main.version=…"` and `CGO_ENABLED=0`.
+- **Release:** a tag triggers GoReleaser: five platform archives, `checksums.txt`, cosign signature, SBOM, GitHub provenance attestation.
+- **Channels:**
+  1. Claude Code plugin marketplace: this repository, via `.claude-plugin/marketplace.json`.
+  2. npm: package `specwave`, a launcher that downloads and verifies the binary.
+  3. Homebrew tap `santekno/tap` and a `curl | sh` installer that verifies checksums.
+- **Versioning:** SemVer. The plugin, binary, and npm package share one version.
+- **CI:** lint, unit tests, golden tests, Playwright against `specwave demo`, and an install test from the built artifact on macOS, Linux, and Windows.
+
+---
+
+## 15. Failure modes
+
+| Failure | Behaviour |
+|---|---|
+| Server not running | HTTP hooks fail and the harness continues. `/specwave` offers to start it |
+| Port in use | `serve` exits with the owning process named |
+| OpenSpec not installed or errors | Pipeline hidden with an explanation; crew and messages still work |
+| OpenSpec version unknown | Proceed; parse what is present; show a non-blocking notice |
+| Transcript unreadable | Meter hidden for that agent |
+| Event log unwritable | Server continues in memory, shows a banner, and disables export |
+| Browser disconnects | Client reconnects with `Last-Event-ID`; pending approvals fall back to the terminal if it was the last viewer |
+| Parent cannot be inferred | Agent is attached to the orchestrator with `parent_source: "unknown"` |
+| Agent ends with a note still queued | Note becomes `steer.expired`; the UI offers to resend it to the orchestrator |
+| User forgets a paused agent | The pause lifts after `interaction.pause_max_seconds` and the card says so |
+| Ingest queue full | Events are dropped and counted; the agent is never slowed |
+
+---
+
+## 16. Decision log
+
+| # | Decision | Status |
+|---|---|---|
+| ADR-001 | Companion plugin, not a fork of OpenSpec | Accepted |
+| ADR-002 | Go single binary with embedded UI; no native dependencies | Accepted |
+| ADR-003 | Append-only JSONL as the system of record; projection in memory | Accepted |
+| ADR-004 | SSE for server-to-UI; plain POST for decisions | Accepted |
+| ADR-005 | Own `CrewEvent` schema, mappable to OTel GenAI conventions | Accepted |
+| ADR-006 | Approvals fail open to the terminal; the broker never decides | Accepted |
+| ADR-007 | Fixed default port 4777 for the MVP | Accepted, revisit after M0 |
+| ADR-008 | Exports redacted by default | Accepted |
+| ADR-009 | OpenSpec state read only through `--json` CLI output | Accepted |
+| ADR-010 | MIT license | Accepted |
+| ADR-011 | Attach through hooks; never own a PTY or launch the agent | Accepted |
+| ADR-012 | Talk back to agents only through documented hook responses: `additionalContext`, `decision: "block"`, `permissionDecision: "deny"` | Accepted, sub-agent delivery pending the M0 spike |
+| ADR-013 | Do not use `continue: false` until its scope inside a sub-agent is confirmed | Accepted |
+| ADR-014 | Adopt viewer features only where they serve interaction: change board, worktree labels, later a read-only artifact viewer | Accepted |
