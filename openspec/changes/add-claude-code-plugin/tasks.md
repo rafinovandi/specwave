@@ -23,8 +23,9 @@
 - [x] 3.1 Write `bin/specwave` (POSIX sh): PATH lookup, cache lookup, download, SHA-256 verify, atomic cache, exec, exit 0 on any failure; verify with `shellcheck` and a test against a local fake release (good, tampered, offline, cached reuse)
   - `TestLauncherFakeRelease` (loopback fake release, temp `HOME`/`XDG_CACHE_HOME`) passes under direct exec, `/bin/sh` and `dash` on macOS: good, tampered, offline, cached reuse, plus pinned mismatch, no pin, altered cache, PATH match or mismatch, own and other launcher copies on PATH, relative PATH entries, exit-status pass-through, probe guard, bad version. `sh -n`, `bash -n`, `dash -n` clean. A real 0.1.0 binary via `file://` started with exit 0 and 0 bytes on stdout. **shellcheck not run (not installed locally); it must run in CI before archive.**
   - Loop round 1: for `hook` the launcher never downloads and is silent unless `SPECWAVE_DEBUG=1`; stdin reaches the binary untouched. New cases: no binary (silent, no request, well under 3 s), debug line, no pin, altered cache, cached binary gets stdin byte for byte, PATH binary. Download-skip and quiet mutations are caught. Real 0.1.0 binary: the `SessionStart` chain from a subdirectory creates `.specwave/run/` at the project root, and `SessionEnd` exits 0 silently. A warm `hook` path takes about 90 ms.
-- [ ] 3.2 Write `bin/specwave.ps1` with the same behaviour; verify the same four cases on Windows CI (owner `specwave-release-engineer` for the CI job)
+- [x] 3.2 Write `bin/specwave.ps1` with the same behaviour; verify the same four cases on Windows CI (owner `specwave-release-engineer` for the CI job)
   - Written; the same `TestLauncherFakeRelease` runs it through `powershell`/`pwsh` when found. No PowerShell is installed locally, so it has not run yet. Open until the Windows CI job passes.
+  - PR #12 CI, 2026-11-28/29 (runs 46196269982, 46196274123 at `634f7e6`): the Windows job passes `TestLauncherFakeRelease/powershell`, `/pwsh` and `/gitbash` (Git Bash hand-over to the `.ps1`). The job's guard step requires all three. Unix-only cases skip there by design (POSIX permissions, symlinks, shell scripts). PowerShell timing: 280 ms for a whole run under `powershell`, 530 ms under `pwsh`. Before the .NET-only rewrite (`5a320e9`) a run took about 22 s from module auto-loading. macOS and Linux `pwsh` pass too.
 - [x] 3.3 Add `bin/checksums.txt` format and a script that regenerates it from release assets; verify the launcher rejects a mismatching entry
   - `scripts/pin-checksums.sh SOURCE [OUTPUT]` takes a GoReleaser `checksums.txt` or an asset directory. `TestPinChecksumsScript` checks both sources give identical output, the launcher accepts the result and rejects a mismatched entry, and a missing asset exits 1 and leaves no output. `TestPinnedChecksumsFormat` checks the shipped file. No release yet, so the shipped file pins nothing ("no pinned checksum" case).
 
@@ -47,9 +48,13 @@
 
 ## 6. Tests
 
-- [ ] 6.1 Run the TEST SCOPE for high risk: `go vet ./...`, `go test -race ./...` (includes the hooks.json contract test), `shellcheck bin/specwave`, and the launcher fake-release suite on macOS, Linux, Windows; verify all pass and record counts in the Review group
+- [x] 6.1 Run the TEST SCOPE for high risk: `go vet ./...`, `go test -race ./...` (includes the hooks.json contract test), `shellcheck bin/specwave`, and the launcher fake-release suite on macOS, Linux, Windows; verify all pass and record counts in the Review group
   - Stage 1, macOS arm64 only, 2026-11-28: `make lint` clean, `go test -race ./...` all ok, plugin package 80 subtests pass and none skip.
-  - Loop round 1, macOS arm64: see the Review group for counts. Still open: Linux (CI), Windows (CI, PowerShell), and `shellcheck bin/specwave scripts/pin-checksums.sh`.
+  - Loop round 1, macOS arm64: see the Review group for counts.
+  - PR #12 CI, all six checks green at `634f7e6`:
+    - ubuntu `lint and test`: `make lint test`, which includes `go vet` and `go test -race`, plus `shellcheck bin/specwave scripts/pin-checksums.sh`.
+    - macOS launchers: 160 pass, 0 skip.
+    - Windows launchers: 104 pass, 20 skip (Unix-only cases), 0 fail. Still open: Linux (CI), Windows (CI, PowerShell), and `shellcheck bin/specwave scripts/pin-checksums.sh`.
 
 ## 7. Documentation
 
@@ -81,6 +86,11 @@
     - **Files:** `.gitattributes` (LF, `TestGitAttributes`). Both hook files use `"$CLAUDE_PLUGIN_ROOT/bin/specwave"`, and the tests reject `${`.
     - **Docs:** ARCHITECTURE §10 states the `hooks.command.json` cost (p50 49 ms, max 57 ms over 40 runs with `sha256sum`; about 90 ms with `shasum`).
     - **Rerun:** full scope. New launcher cases: slow fake on PATH, hung script, bad-interpreter and non-executable cache in hook mode, group-writable and symlinked cache dirs, `~/.curlrc` with a dead proxy, planted tools in the working directory. Six launcher mutations (PATH clean, stderr discard, watchdog, private-dir check, `curl -q`, hook child run) are each caught.
+  - PR #12 CI loop (harness-adapter), at `abbedc2`, all failing on paths that never ran locally:
+    - Linux and macOS `pwsh`: no file after `Invoke-WebRequest -OutFile -PassThru`; a non-executable cached binary went to `xdg-open`; a planted `chmod` ran because `$env:PATH` was not cleaned.
+    - Windows: package timeout, about 22 s per PowerShell run.
+    - CI round 1 (`5a320e9`): the `.ps1` was rewritten to .NET-only (`WebRequest` streaming with an HTTPS and 100 MiB check, SHA-256 and file I/O through .NET); `PATH` cleaned; execute bit required on Unix; a 30 s per-run test budget that fails the case by name; a fuller Windows test environment; a timing diagnostic. Windows and macOS turned green; Linux failed only on shellcheck SC2086 and SC2046.
+    - CI round 2 (`634f7e6`): scoped shellcheck directives for the two deliberate field splits. All six checks green.
   - Task 6.1 counts, macOS arm64, 2026-11-28:
     - `go test -v ./...`: 1328 `--- PASS` (tests and subtests), 0 fail, 0 skip; the plugin package has 128.
     - Web: 7 files, 107 tests.
