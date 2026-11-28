@@ -38,7 +38,7 @@ flowchart LR
 
   user -->|prompts| cc
   cc -->|runs| os
-  cc -->|hooks: HTTP POST| sw
+  cc -->|"hooks: HTTP POST, or command hook via specwave hook"| sw
   sw -->|"status --all --json"| os
   sw -->|tail| tr
   sw <-->|append / replay| fs
@@ -99,7 +99,7 @@ flowchart TB
 | Transport to UI | SSE | WebSocket | One-way stream with built-in reconnect and `Last-Event-ID`; decisions are plain POSTs |
 | Persistence | JSONL | SQLite | Zero dependencies, human-readable, replayable, trivially exportable. A pure-Go SQLite index can be added later without changing the log |
 | UI framework | Preact | React, vanilla | 4 KB runtime, familiar component model, keeps the binary small |
-| Hook transport | HTTP hook | Command hook per event | No process spawn per event; no script files to maintain |
+| Hook transport | HTTP hook, except `SessionStart` and `SessionEnd`, which run the `specwave hook` command forwarder (ADR-028) | Command hook for every event | No process spawn per event; no script files to maintain. Claude Code 2.1.332 skips HTTP hooks on `SessionStart` and shows a failure line for a failed `SessionEnd` HTTP hook, so those two events need a command hook (RESEARCH.md §5.1) |
 | Relationship to OpenSpec | Companion | Fork | Upstream ships breaking changes within weeks (RESEARCH.md §2) |
 | Relationship to the terminal | Attach through hooks | Own a PTY and launch the agent inside it | Owning the terminal needs a native PTY dependency, widens the attack surface, and forces users to start their agent from Specwave. It is also the ground an existing tool already holds (RESEARCH.md §4.5) |
 | Talking back to agents | Hook responses | Typing into the agent's terminal | Works with any terminal the user already has; every message is attributable and logged |
@@ -114,7 +114,8 @@ specwave/
 │   ├── plugin.json
 │   └── marketplace.json
 ├── hooks/
-│   └── hooks.json
+│   ├── hooks.json          # default wiring: HTTP hooks to 4777, forwarder for SessionStart/SessionEnd
+│   └── hooks.command.json  # every event through `specwave hook` (any port)
 ├── skills/
 │   └── specwave/SKILL.md
 ├── bin/
@@ -123,9 +124,10 @@ specwave/
 ├── .github/workflows/
 │   └── ci.yml              # pnpm web lint and test, make lint test, make build, make smoke
 ├── cmd/
-│   └── specwave/main.go    # subcommands: serve, stop, version
+│   └── specwave/main.go    # subcommands: serve, stop, hook, version
 ├── internal/
 │   ├── brand/              # the product name constant (TRD R6)
+│   ├── forward/            # `specwave hook`: loopback-only POST, response classification (harness-neutral)
 │   ├── archtest/           # dependency-rule check, run as a Go test
 │   ├── config/             # TRD §7.3 keys: defaults, files, SPECWAVE_* env, flags, validation
 │   ├── adapter/            # harness payload → CrewEvent
@@ -487,7 +489,7 @@ Rules:
 
 - The response body for a decision is `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`, or `"deny"` with a `message`. `decision` is an object.
 - The broker never produces `allow` or `deny` on its own. Timeout, shutdown, a disconnecting last viewer, and internal errors all produce an empty body.
-- The hold window (`approval.hold_seconds`, default 120) must be shorter than the hook's own 150 s timeout. `internal/config` enforces it at start: `MaxHoldSeconds` is 140 (`PermissionHookTimeoutSeconds` 150 minus a 10 s margin), and a larger value stops `serve` with a message citing the hook timeout. It is never clamped (user decision 2026-11-28, ADR-024); the broker can rely on the configured value being ≤ 140.
+- The hold window (`approval.hold_seconds`, default 120) must be shorter than the hook's own 150 s timeout. `internal/config` enforces it at start: `MaxHoldSeconds` is 140 (`PermissionHookTimeoutSeconds` 150 minus a 10 s margin), and a larger value stops `serve` with a message citing the hook timeout. It is never clamped (user decision 2026-11-28, ADR-024); the broker can rely on the configured value being ≤ 140. Through the `specwave hook` forwarder the budget is the configured hold plus 5 s (at most 145 s), inside the 160 s command-hook timeout (§10); the forwarder also clamps the hold to 1–140 s as a backstop and falls back to 120 s when it cannot load the configuration.
 - Every request and decision is written to the event log, including who decided and how long it took.
 - If the server restarts mid-hold, the connection drops, the hook fails open, and the terminal prompt appears.
 
@@ -589,12 +591,14 @@ Loopback only, no token (hooks cannot easily carry one; SEC-04 compensates). Bod
 | Observational event | `200` with `{}` immediately after enqueue |
 | Tool event for an agent with a queued note | `200` with `hookSpecificOutput.additionalContext` |
 | `PreToolUse` for a paused agent | `200` with `permissionDecision: "deny"` |
-| `SubagentStop` for an agent with a queued note (first time only) | `200` with `decision: "block"` and `reason` |
+| `SubagentStop` for an agent with a queued note (first time only), or `Stop` for the orchestrator with one | `200` with `decision: "block"` and `reason` |
 | `PermissionRequest`, held and decided | `200` with the decision object |
 | `PermissionRequest`, not held or expired | `200` with an empty body |
 | Malformed JSON | `200` with `{}`; a `note` event records the error |
 
 The endpoint never returns a non-2xx status for a well-formed HTTP request that passes the Host/Origin guard (§8), so a harness cannot interpret a Specwave problem as a blocking failure. Bodies are always either empty or a JSON object: a non-empty non-JSON 2xx body is treated by the harness as a hook error. The guard runs before the hook handler: a request with a foreign `Host` or any non-matching `Origin` gets 403. Claude Code always sends `Host: 127.0.0.1:<port>` and no `Origin`, the forwarder sends the same `Host`, and the harness treats a non-2xx hook reply as non-blocking, so NFR-05 holds for real hook traffic.
+
+Command hooks reach this route through `specwave hook` (§10, TRD §7.1), which POSTs the payload unchanged with `Host: 127.0.0.1:<port>` and `Content-Type: application/json` and checks the reply again before printing it.
 
 ### `GET /v1/state`
 
@@ -683,24 +687,29 @@ All four require the token.
 
 ### `hooks/hooks.json`
 
-Illustrative. Field names must be checked against the current hooks reference during M0.
+The default wiring for the 14 FR-10 events. The file itself ships with `add-claude-code-plugin`; `SessionStart` and `SessionEnd` are command hooks through the `specwave hook` forwarder (ADR-028, below), every other event is an HTTP hook.
 
 ```json
 {
   "hooks": {
     "SessionStart": [
       { "hooks": [
-        { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/specwave serve --detach --quiet" },
-        { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 }
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" serve --detach --quiet </dev/null; \"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "async": true }
       ] }
     ],
-    "PreToolUse":        [ { "matcher": "*", "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
-    "PostToolUse":       [ { "matcher": "*", "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
-    "SubagentStart":     [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
-    "SubagentStop":      [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "SessionEnd":          [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "UserPromptSubmit":    [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
     "UserPromptExpansion": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
-    "PermissionRequest": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 150 } ] } ],
-    "Stop":              [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ]
+    "PreToolUse":          [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PostToolUse":         [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PostToolUseFailure":  [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "SubagentStart":       [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "SubagentStop":        [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "TaskCreated":         [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "TaskCompleted":       [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "PermissionRequest":   [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 150 } ] } ],
+    "Stop":                [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "Notification":        [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ]
   }
 }
 ```
@@ -708,9 +717,12 @@ Illustrative. Field names must be checked against the current hooks reference du
 Notes:
 
 - Hooks live in the plugin's own `hooks/hooks.json`. Hooks declared on a marketplace entry do not run.
-- Observational hooks use a 2 s timeout. `PermissionRequest` uses 150 s, above the hold window (default 120 s, at most 140 s by config validation, §7.4).
+- Observational HTTP hooks use a 2 s timeout. `PermissionRequest` uses 150 s, above the hold window (default 120 s, at most 140 s by config validation, §7.4).
 - **No browser from the hook.** The `SessionStart` command runs `serve --detach --quiet`, so it never opens a browser: `open_browser` applies only to an interactive foreground `serve` or `npx @santekno/specwave`, and `--detach` or `--quiet` open one only with an explicit `--open` (ADR-027).
-- **Port strategy.** The MVP uses fixed port 4777. If the port is taken, `serve` exits 1 with a message naming the owning process when the OS reports it (`lsof` or `netstat`, best effort); if the holder is another Specwave server, the message gives its pid and version and suggests `specwave stop` in that project. `serve --port 0` picks a free port and records it in `.specwave/run/server.json`; the hooks below still target 4777, so this is for tests and development. The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url`, so a configurable port cannot rely on it. The fallback is a command hook: `specwave hook`, which reads the payload on stdin, reads the port from `.specwave/run/server.json`, forwards it, and prints the response.
+- **Why `SessionStart` and `SessionEnd` are command hooks (ADR-028).** Claude Code 2.1.332 runs only command and `mcp_tool` hooks on `SessionStart` and skips an HTTP one ("HTTP hooks are not supported for SessionStart"), and a failed `SessionEnd` HTTP hook prints `SessionEnd hook [...] failed: connect ECONNREFUSED` to the user, which breaks FR-06. Handlers of one event run in parallel, so `serve` and the forwarder share one command and run in order; `</dev/null` keeps the payload on stdin for `hook`. The `SessionStart` hook is `async`, which also means the harness applies no timeout to it. Plain stdout from a `SessionStart` command hook becomes Claude context, which is why the forwarder prints nothing unless the reply is one JSON object (RESEARCH.md §5.1).
+- **Port strategy.** The MVP uses fixed port 4777 for HTTP hooks (ADR-007). If the port is taken, `serve` exits 1 with a message naming the owning process when the OS reports it (`lsof` or `netstat`, best effort); if the holder is another Specwave server, the message gives its pid and version and suggests `specwave stop` in that project. The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url`, so the HTTP hooks cannot follow a configurable port (TRD R1). `serve --port <n>` and `serve --port 0` record the port in `.specwave/run/server.json`; only the forwarder follows it.
+- **`hooks/hooks.command.json` (any port).** An opt-in alternative to `hooks.json` that registers the same 14 FR-10 events, each as one command hook `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true` (`SessionStart` as in `hooks.json`). Harness timeouts are 3 s, and 160 s for `PermissionRequest`, so the harness never kills a forwarder that is about to exit 0 on its own. Use it when port 4777 is not available or an admin restricts HTTP hook targets with `allowedHttpHookUrls`. It costs one process per event: measured round trip p99 19–28 ms with process spawn (benchmark p50 5.4 ms) on an Apple M2 Pro, against under 20 ms for an HTTP hook (NFR-01).
+- **`specwave hook` forwarder (TRD §7.1).** Reads at most 1 MiB of stdin (a larger payload is not sent), reads only `port` from `.specwave/run/server.json` in the working directory, and POSTs to `127.0.0.1:<port>` with no proxy and no redirects; a host recorded in the file is ignored (SEC-01, SEC-04). It dials `127.0.0.1` only, so a server started with `--host ::1` (or any other address) receives no forwarded hooks. Nothing in the runtime tree is trusted (SEC-05): `.specwave/` and `run/` must be directories owned by the user with no group or other permission bits, and `server.json` a regular, single-link, user-owned file with no group or other bits, opened without following a symlink and without blocking (`O_NOFOLLOW`, `O_NONBLOCK`; Lstat and descriptor checks on Windows). The read runs inside the same deadline as stdin, and `SIGINT`/`SIGTERM` end the forwarder at once with exit 0. `serve`, `stop`, and `serve --detach` read `server.json` through the same non-blocking, private-file reader. The budget, measured from process start, is 2 s, or `approval.hold_seconds` + 5 s for `PermissionRequest`; the hold is loaded with `internal/config` for held events only (project file, user file, `SPECWAVE_*`), falls back to 120 on any configuration error or warning without output, and is clamped to 1–140 s as a backstop (at most 145 s). It prints the reply only when it is a 2xx with an empty body or exactly one JSON object that is a contract shape for the payload's event, as a second guard behind the server (SEC-12, ADR-013): `{}` for any event; a note (`hookSpecificOutput` with `hookEventName` and `additionalContext`) on `PreToolUse`/`PostToolUse`; the pause (`permissionDecision: "deny"` with a reason) on `PreToolUse`; `decision: "block"` with `reason` on `SubagentStop`/`Stop`; `decision.behavior` `allow` or `deny` (with optional `message`) on `PermissionRequest`. Everything else is dropped, including `continue`, `updatedInput`, `updatedPermissions`, `permissionDecision` `allow`/`ask`, the legacy `decision: "approve"`, extra keys, and a `hookEventName` that does not match the payload. Every other outcome prints nothing. It always exits 0 and writes to stderr only with `SPECWAVE_DEBUG=1` (FR-06, NFR-05). Harness parts (which event is held, which fields are forbidden) come from `internal/adapter/claudecode` through `internal/api`; `internal/forward` stays harness-neutral.
 - **Steering needs no extra hooks.** Notes and pauses ride on the `PreToolUse`, `PostToolUse`, and `SubagentStop` hooks that are already registered.
 
 ### `bin/specwave` launcher
@@ -743,6 +755,7 @@ A short skill that runs `specwave status --json`, then offers: open the live das
 | Specwave is used to bypass permission policy | It cannot: settings-level `deny` beats a hook `allow`, and the broker never decides by itself |
 | The steering channel is used to inject instructions the user did not write | Notes are accepted only with the token, only as text typed into the composer, and are delivered verbatim inside a fixed envelope. No code path builds a note from agent output, tool results, or files. Every note is logged with its delivery |
 | A local process without the token tries to steer by forging hooks | Hooks cannot enqueue notes; only the token-gated API can |
+| A tampered or stale `.specwave/run/server.json` sends hook payloads elsewhere, or a bad reply reaches the agent through `specwave hook` | The forwarder refuses a `server.json` or run directory that is a symlink, not regular (FIFO, device), foreign-owned, hard-linked, or group/other-accessible, reads it without blocking, reads only `port`, and dials `127.0.0.1` alone, with no proxy and no redirects; it prints only an empty body or one JSON object that is a contract shape for the event; every failure prints nothing and exits 0 (§10) |
 
 ---
 
@@ -824,7 +837,7 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 
 | Harness | Status | Notes |
 |---|---|---|
-| Claude Code | v0.1 | HTTP hooks |
+| Claude Code | v0.1 | HTTP hooks; `SessionStart` and `SessionEnd` as command hooks through `specwave hook`, or every event with `hooks/hooks.command.json` (§10) |
 | Codex CLI | v0.2 | `~/.codex/hooks.json`; payload shape is close to Claude Code's |
 | OpenCode | community | JS plugin that forwards `tool.execute.*` and `permission.*` |
 | Gemini CLI | community | Lower priority while the product is in transition |
@@ -852,7 +865,8 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 
 | Failure | Behaviour |
 |---|---|
-| Server not running | HTTP hooks fail and the harness continues. `/specwave` offers to start it |
+| Server not running | HTTP hooks fail and the harness continues. Command hooks run `specwave hook`, which finds no `server.json` or a refused connection, prints nothing, and exits 0. `/specwave` offers to start it |
+| `specwave hook` gets no usable reply (timeout, non-2xx, redirect, non-JSON or forbidden body, stdin over 1 MiB) | Prints nothing and exits 0; the harness proceeds as if no hook had answered. Diagnostics only with `SPECWAVE_DEBUG=1` |
 | Port in use | `serve` exits 1 with the owning process named when the OS reports it; if this project's own server won a concurrent start, `serve` attaches to it instead |
 | Stale `.specwave/run/server.json` (pid dead, or `/healthz` does not answer with that pid) | `serve` and `stop` remove the record and continue; a server only removes the record if it still names its own pid, and removes `run/token` only if it hashes to that record's `token_hash` |
 | `serve --open` finds `run/token` missing or not matching `token_hash` | Exits 1 without a link and suggests `specwave stop`, then `specwave serve --open` for a new token |
@@ -905,3 +919,4 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-025 | Configuration in `internal/config`: one immutable `Config` resolved at start, merged key by key from flags > `SPECWAVE_*` > project file > user file > defaults with the source of each value kept; files parsed with `go.yaml.in/yaml/v3` (MIT and Apache-2.0, pure Go; approved by the user 2026-11-28) as strict YAML 1.2, not a hand-written parser or JSON; unknown keys warn, invalid values stop `serve`; no reload | Accepted 2026-11-28 (`add-config-loading`) |
 | ADR-026 | The Go-module licence policy is enforced by an in-repo, standard-library check (`scripts/licensecheck`) in `make lint`, not by `go-licenses` or another external tool; exceptions are reviewed and pinned per `module@version` and cannot waive a forbidden licence (§14) | Accepted 2026-11-28 (`add-config-loading`) |
 | ADR-027 | `open_browser` applies only to an interactive foreground `serve` or `npx @santekno/specwave`; `serve --detach` and `serve --quiet` never open a browser unless `--open` is passed, so the `SessionStart` hook never does (§10). An explicit `--open` always opens and `--open=false` never does; an attaching interactive `serve` opens like a fresh one. Wired on top of `serve --open` (ADR-023); the detached child always gets `--open=false` | Accepted 2026-11-28 by user decision (`add-config-loading`) |
+| ADR-028 | `SessionStart` and `SessionEnd` are command hooks through the `specwave hook` forwarder, not HTTP hooks: Claude Code 2.1.332 skips HTTP `SessionStart` hooks and shows the user a failed `SessionEnd` HTTP hook. All other events stay HTTP (§3, §10). The forwarder ships in the main binary; `hooks/hooks.command.json` routes every event through it for ports other than 4777 | Accepted 2026-11-28 by user decision (`add-hook-forwarder`, pulled forward for `add-claude-code-plugin`) |

@@ -16,6 +16,9 @@ needs to break one stops and asks the user for an explicit decision. Never work 
    - Malformed payload gets `{}` plus a `note` event.
    - Full ingest queue drops and counts; never slows the handler.
    - Observational hooks answer in < 20 ms p99 (NFR-01).
+   - `specwave hook` (the command-hook forwarder, ADR-028) always exits 0, prints only an empty body or
+     one JSON object (never `continue: false`, `updatedInput`, `updatedPermissions`), dials
+     `127.0.0.1` only, and writes stderr only with `SPECWAVE_DEBUG=1`.
 2. **Never decide for the user (SEC-07).** The approval broker never emits `allow`/`deny` by itself.
    Timeout, shutdown, last viewer leaving, internal error all give an empty body.
 3. **Attach, never own (ADR-011, ADR-012, ADR-013).** No PTY, no launching the agent. Only channels back:

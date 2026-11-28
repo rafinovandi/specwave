@@ -93,7 +93,7 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 | Area | Included |
 |---|---|
 | Distribution | Claude Code plugin, npm launcher (`npx @santekno/specwave`), GitHub Release binaries |
-| Ingest | Claude Code hooks over HTTP |
+| Ingest | Claude Code hooks over HTTP; `SessionStart` and `SessionEnd` through the `specwave hook` command forwarder |
 | Stage tracking | Skill name + Bash command detection, reconciled against `openspec status --all --json` |
 | Crew | Tree with parent inference, status, current activity, run count |
 | Messages | Brief, report, relay, follow-up, resume, error |
@@ -190,7 +190,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-10 | Accept Claude Code hook payloads over HTTP for: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. | P0 | Recorded fixtures for each event normalize without loss. |
+| FR-10 | Accept Claude Code hook payloads at `POST /v1/hooks/{harness}` for: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. Every event arrives as an HTTP hook except `SessionStart` and `SessionEnd`, which reach the endpoint through a command hook running `specwave hook` (§7.1): Claude Code 2.1.332 skips HTTP hooks on `SessionStart` and shows the user a failure line for a failed `SessionEnd` HTTP hook (RESEARCH.md §5.1, ARCHITECTURE ADR-028). | P0 | Recorded fixtures for each event normalize without loss. |
 | FR-11 | Normalize every payload to `CrewEvent` and append it to a durable log before acknowledging. | P0 | A crash after the 200 response loses no event. |
 | FR-12 | Observational hooks are answered in **under 20 ms p99** on localhost. | P0 | Load test at 200 events/s. |
 | FR-13 | Unknown events and unknown fields are stored raw and never cause an error response. | P0 | A fixture with extra fields is accepted. |
@@ -332,7 +332,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | `specwave export [--session <id\|latest>] [-o file] [--include-content]` | Write an HTML export. |
 | `specwave replay <events.jsonl> [--speed n]` | Serve a recorded session. |
 | `specwave demo` | Serve the bundled demo session. |
-| `specwave hook` | Read a hook payload on stdin and forward it; fallback when HTTP hooks are unavailable. |
+| `specwave hook [--harness claude-code]` | Command-hook forwarder. Reads one hook payload (≤ 1 MiB) on stdin, reads the port from `.specwave/run/server.json` in the working directory, and POSTs the payload unchanged to `http://127.0.0.1:<port>/v1/hooks/<harness>`. Connects to `127.0.0.1` only: no proxy, no redirects, any host in the file ignored. Refuses a `server.json` or runtime directory that is a symlink, not a regular file or directory, foreign-owned, hard-linked, or group/other-accessible, and reads it without blocking (SEC-05). Prints the reply only when it is empty or exactly one JSON object that is a contract response for the payload's event (never `continue`, `updatedInput`, or `updatedPermissions`); otherwise prints nothing. Budget: 2 s, or `approval.hold_seconds` + 5 s for `PermissionRequest` (hold clamped to 1–140, so at most 145 s). Always exits 0; writes to stderr only with `SPECWAVE_DEBUG=1` (or for `-h`). Wired for `SessionStart` and `SessionEnd` by the plugin, and for every event by `hooks/hooks.command.json` when the port is not 4777 (ARCHITECTURE §10). |
 | `specwave doctor` | Diagnose the installation. |
 | `specwave version` | Print version, commit, and build date. |
 
@@ -400,7 +400,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 
 | Component | Minimum | Tested | Notes |
 |---|---|---|---|
-| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. |
+| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. 2.1.332 runs only command (and `mcp_tool`) hooks on `SessionStart`, so `SessionStart` and `SessionEnd` use command hooks (FR-10). |
 | OpenSpec CLI | 1.11.0 | 1.17.x, 2.2.x | Optional. Read through `--json` output only. |
 | Browsers | last 2 versions of Chrome, Edge, Firefox, Safari | | SSE and CSS `color-mix()` required. |
 | Go (build) | 1.23 | | Not needed by users. |
@@ -463,7 +463,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 
 | # | Item | Plan |
 |---|---|---|
-| R1 | The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url` (checked 28 Nov 2026). A dynamic port cannot be assumed. | Fixed port 4777 in v0.1. A `specwave hook` command forwarder is the fallback for anyone who must change it. |
+| R1 | The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url` (checked 28 Nov 2026). A dynamic port cannot be assumed. | **Fallback exists (`add-hook-forwarder`, 28 Nov 2026).** HTTP hooks keep fixed port 4777 in v0.1 (ADR-007). Anyone who must use another port, or whose admin restricts HTTP hook targets with `allowedHttpHookUrls`, points the plugin at `hooks/hooks.command.json`, where every event runs the `specwave hook` forwarder (§7.1), which reads the port from `.specwave/run/server.json`. Measured cost: forwarder round trip p99 19–28 ms with process spawn (ARCHITECTURE §10). |
 | R2 | Parent inference may be wrong under heavy parallel fan-out. | Mark links `inferred`; adopt OTel `parent_agent_id` in v0.2; adopt a native hook field if one ships. |
 | R3 | Exact OpenSpec 2.x skill names are unverified. | Read names from the installed skills directory at start instead of hard-coding. |
 | R4 | Hook latency may be felt in long sessions. | Enforce NFR-01; make every hook except `PermissionRequest` return immediately. |

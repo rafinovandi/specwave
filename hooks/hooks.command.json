@@ -1,0 +1,25 @@
+{
+  "description": "Specwave, command-hook variant: every event goes through the specwave hook forwarder, which reads the server port from .specwave/run/server.json, so any port works. Every hook fails open.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" serve --detach --quiet </dev/null; \"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "async": true }
+        ]
+      }
+    ],
+    "SessionEnd": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "UserPromptExpansion": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "PreToolUse": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "PostToolUse": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "PostToolUseFailure": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "SubagentStart": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "SubagentStop": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "TaskCreated": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "TaskCompleted": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "PermissionRequest": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 160 } ] } ],
+    "Stop": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "Notification": [ { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/specwave\" hook || true", "timeout": 3 } ] } ]
+  }
+}

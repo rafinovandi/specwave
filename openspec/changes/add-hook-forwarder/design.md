@@ -20,6 +20,8 @@ ARCHITECTURE §10 keeps HTTP hooks as the default (no process per event) and nam
 - **Event kind detected from `hook_event_name` in the payload** to pick the timeout, without a full decode; only the top-level field is read.
 - **Response validated as empty or JSON object before printing.** A non-JSON stdout is a hook error for the harness, so anything else is dropped.
 - **Exit 0 always, diagnostics to stderr only with `SPECWAVE_DEBUG=1`.** Harnesses surface non-zero exits and stderr to the user; silence keeps fail-open (NFR-05).
+- **Only contract shapes pass, per event.** Beyond "empty or one JSON object", the reply must be a row of the hook contract for the payload's `hook_event_name` (exact key sets, matching `hookEventName`); everything else is dropped, so a wrong or tampered server cannot make the forwarder emit `permissionDecision: "allow"`, `updatedInput`, `continue`, or a decision on the wrong event (FR-6D, SEC-12, ADR-012, ADR-013). Alternative: forbid only `continue: false`, `updatedInput`, `updatedPermissions`; rejected in security review round 2 as a denylist. The shapes live in `internal/adapter/claudecode`.
+- **Hold from configuration, defaulting silently.** For `PermissionRequest` only, the forwarder loads `approval.hold_seconds` with `internal/config` (project file, user file, `SPECWAVE_*` from its environment) inside the stdin/runtime-file deadline; the budget is that hold + 5 s. Any load error or warning, or a timeout, keeps the default 120 without output, and the 1..140 clamp stays as a backstop, so the budget is at most 145 s, inside the 160 s harness timeout. Observational events never parse YAML.
 - **Keep it in the main binary.** No second binary to ship; startup must stay under NFR-03 so the per-event cost is a fast exec.
 
 ## Flows
@@ -53,7 +55,7 @@ sequenceDiagram
   F->>R: read port, ignore any host
   F->>F: read hook_event_name only
   alt PermissionRequest
-    F->>S: POST, timeout hold_seconds plus 30 s
+    F->>S: POST, timeout hold_seconds plus 5 s (max 145 s, harness kills at 160 s)
     S-->>F: decision object or empty body
   else observational
     F->>S: POST, timeout 2 s

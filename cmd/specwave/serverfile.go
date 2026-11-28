@@ -71,10 +71,12 @@ func hashToken(token string) string {
 // maxServerJSON bounds what readServerInfo reads; a real record is ~250 bytes.
 const maxServerJSON = 64 << 10
 
-// readServerInfo loads server.json. A missing file returns fs.ErrNotExist.
+// readServerInfo loads server.json through readPrivateFile: a symlink, a
+// FIFO, a device, or a foreign-owned or group/other-accessible file is
+// refused without blocking. A missing file returns fs.ErrNotExist.
 func readServerInfo(path string) (serverInfo, error) {
 	var s serverInfo
-	data, err := readFileChecked(path, maxServerJSON)
+	data, err := readPrivateFile(path, maxServerJSON)
 	if err != nil {
 		return s, err
 	}
