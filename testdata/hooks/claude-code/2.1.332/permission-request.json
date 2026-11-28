@@ -1,0 +1,30 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000006",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000006.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "633ac6f1-8df9-454b-92ad-275e65dc8a3a",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "touch probe.txt",
+    "description": "Create empty probe.txt file via touch"
+  },
+  "permission_suggestions": [
+    {
+      "type": "addDirectories",
+      "directories": [
+        "/workspace/project"
+      ],
+      "destination": "session"
+    },
+    {
+      "type": "setMode",
+      "mode": "acceptEdits",
+      "destination": "session"
+    }
+  ]
+}

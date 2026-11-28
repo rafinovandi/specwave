@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000007",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000007.jsonl",
+  "cwd": "/workspace/project",
+  "scratchpad_dir": "/tmp/claude/-workspace-project/00000000-0000-4000-8000-000000000007/scratchpad",
+  "prompt_id": "754dd0b7-cf19-49a8-a9b8-89b8dd44d6c8",
+  "hook_event_name": "Notification",
+  "message": "Claude needs your permission",
+  "notification_type": "permission_prompt"
+}

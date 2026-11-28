@@ -57,10 +57,10 @@ On `SessionStart` the adapter SHALL record the Claude Code version as `harness_v
 - **THEN** a version-warning note naming minimum 2.1.307 is emitted
 
 ### Requirement: Content capture off
-When `store.capture_content` is false, prompt text, tool input, tool output, and message bodies SHALL be replaced by a SHA-256 hash and byte length before the event leaves the adapter (TRD §7.3 `store.capture_content`, ARCHITECTURE §9).
+When `store.capture_content` is false, prompt text, tool input, tool output, and message bodies SHALL be replaced by a keyed hash (HMAC-SHA-256 with a per-store key; no hash without a key) and byte length before the event leaves the adapter (TRD §7.3 `store.capture_content`, ARCHITECTURE §9).
 
 #### Scenario: Capture disabled
-- **WHEN** capture is off and a `PreToolUse` for the Agent tool with a prompt is normalized
+- **WHEN** capture is off, a hash key is configured, and a `PreToolUse` for the Agent tool with a prompt is normalized
 - **THEN** the event contains the prompt's hash and length and no prompt text
 
 ### Requirement: Harness field isolation

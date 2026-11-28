@@ -1,0 +1,13 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000005",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000005.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "f556da68-6351-4591-8670-0aeac7aee258",
+  "permission_mode": "dontAsk",
+  "hook_event_name": "UserPromptExpansion",
+  "expansion_type": "slash_command",
+  "command_name": "rec:probe",
+  "command_args": "",
+  "command_source": "plugin",
+  "prompt": "/rec:probe"
+}

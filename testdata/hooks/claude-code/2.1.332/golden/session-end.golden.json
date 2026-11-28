@@ -1,0 +1,40 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "session.end",
+      "payload": {
+        "cwd": "/workspace/project",
+        "reason": "other"
+      },
+      "raw_ref": "hook:SessionEnd#398adba76edefa0f"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "session.end",
+      "payload": {
+        "cwd": "/workspace/project",
+        "reason": "other"
+      },
+      "raw_ref": "hook:SessionEnd#398adba76edefa0f"
+    }
+  ]
+}

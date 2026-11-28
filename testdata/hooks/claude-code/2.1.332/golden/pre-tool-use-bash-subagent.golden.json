@@ -1,0 +1,52 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "a66ac15846127ede3",
+        "type": "spike-a"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_012QcvX4zLxXTDKFEWMfhc2y",
+        "input": {
+          "command": "echo alpha-1",
+          "description": "Echo alpha-1"
+        },
+        "input_hash": "7bca3ab60d1cde516af8b35ce3bb94e51d080a42fd846af80df06df750ce5256",
+        "input_len": 55,
+        "summary": "echo alpha-1",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PreToolUse#5c82782c5ac02488"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "a66ac15846127ede3",
+        "type": "spike-a"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_012QcvX4zLxXTDKFEWMfhc2y",
+        "input_hash": "7bca3ab60d1cde516af8b35ce3bb94e51d080a42fd846af80df06df750ce5256",
+        "input_len": 55,
+        "summary": "Bash",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PreToolUse#5c82782c5ac02488"
+    }
+  ]
+}

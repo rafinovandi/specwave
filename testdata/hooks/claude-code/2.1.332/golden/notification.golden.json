@@ -1,0 +1,43 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000007",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "category": "permission_prompt",
+        "text": "Claude needs your permission",
+        "type": "notification"
+      },
+      "raw_ref": "hook:Notification#5ed273ff17097aa8"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000007",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "category": "permission_prompt",
+        "text_hash": "b40468863ffa4cedf8d31bb0172f8bd436dd55e6802b4ebfd2757db315ff5dd2",
+        "text_len": 28,
+        "type": "notification"
+      },
+      "raw_ref": "hook:Notification#5ed273ff17097aa8"
+    }
+  ]
+}

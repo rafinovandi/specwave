@@ -1,0 +1,132 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000004",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_01DHEmXvMgPQYFko1Ro6srEf",
+        "child_id": "afdeed22bc498323d",
+        "child_type": "spike-a",
+        "duration_ms": 2379,
+        "input": {
+          "description": "Spike A echo runs",
+          "prompt": "Run `echo alpha-1`, then `echo alpha-2`, then `echo alpha-3`, with Bash, one call at a time, then report.",
+          "subagent_type": "spike-a",
+          "run_in_background": false
+        },
+        "input_hash": "372a92c2f56b1158737fec34e0d03a07dbc64223a830c93188187daa9721b8b7",
+        "input_len": 204,
+        "output": {
+          "status": "completed",
+          "prompt": "Run `echo alpha-1`, then `echo alpha-2`, then `echo alpha-3`, with Bash, one call at a time, then report.",
+          "agentId": "afdeed22bc498323d",
+          "agentType": "spike-a",
+          "toolsUsed": [
+            "Bash"
+          ],
+          "harnessNoteCount": 0,
+          "harnessTailCount": 0,
+          "harnessSectionHash": "5feceb66ffc86f38",
+          "content": [],
+          "resolvedModel": "claude-haiku-5-5",
+          "totalDurationMs": 2378,
+          "totalTokens": 3208,
+          "totalToolUseCount": 1,
+          "usage": {
+            "output_tokens_details": {
+              "thinking_tokens": 77
+            },
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 723,
+            "cache_read_input_tokens": 2324,
+            "output_tokens": 159,
+            "server_tool_use": {
+              "web_search_requests": 0,
+              "web_fetch_requests": 0
+            },
+            "service_tier": "standard",
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 723
+            },
+            "inference_geo": "global",
+            "iterations": [
+              {
+                "input_tokens": 2,
+                "output_tokens": 159,
+                "cache_read_input_tokens": 2324,
+                "cache_creation_input_tokens": 723,
+                "cache_creation": {
+                  "ephemeral_5m_input_tokens": 723,
+                  "ephemeral_1h_input_tokens": 0
+                },
+                "type": "message"
+              }
+            ],
+            "speed": "standard",
+            "fallback_credit": null
+          },
+          "toolStats": {
+            "readCount": 0,
+            "searchCount": 0,
+            "bashCount": 1,
+            "editFileCount": 0,
+            "linesAdded": 0,
+            "linesRemoved": 0,
+            "otherToolCount": 0
+          },
+          "canContinueAgent": false
+        },
+        "output_hash": "bb123790e5778dc91fe27c56d04b6d315ba0dfbdc2ba0673e1f42ca43eacca23",
+        "output_len": 1175,
+        "prompt": "Run `echo alpha-1`, then `echo alpha-2`, then `echo alpha-3`, with Bash, one call at a time, then report.",
+        "prompt_hash": "2c70d015a4c48b81e30810dd45a71b3d536761dab3284036020ee63e6c744cef",
+        "prompt_len": 105,
+        "status": "completed",
+        "summary": "Spike A echo runs",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PostToolUse#586f19ee27f008b0"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000004",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_01DHEmXvMgPQYFko1Ro6srEf",
+        "child_id": "afdeed22bc498323d",
+        "child_type": "spike-a",
+        "duration_ms": 2379,
+        "input_hash": "372a92c2f56b1158737fec34e0d03a07dbc64223a830c93188187daa9721b8b7",
+        "input_len": 204,
+        "output_hash": "bb123790e5778dc91fe27c56d04b6d315ba0dfbdc2ba0673e1f42ca43eacca23",
+        "output_len": 1175,
+        "prompt_hash": "2c70d015a4c48b81e30810dd45a71b3d536761dab3284036020ee63e6c744cef",
+        "prompt_len": 105,
+        "status": "completed",
+        "summary": "Agent",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PostToolUse#586f19ee27f008b0"
+    }
+  ]
+}

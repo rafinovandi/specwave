@@ -14,7 +14,8 @@ from `event.NewID` at ingest, monotonic, total order per session, SSE id; the st
 generator from the last logged id with `event.FloorID` / `(*Generator).Floor`, never backwards; a floor > 24 h ahead
 returns `ErrFloorAhead`; ids saturate at the max ULID, never wrap),
 `ts` (adapters truncate
-to whole ms at ingest), `harness`, `harness_version`, `session_id`, `change_id`, `agent{id,type,
+to whole ms at ingest; Claude Code: ingest time), `harness`, `harness_version` (from `adapter.Meta`; Claude Code hook input
+has none), `session_id`, `change_id`, `agent{id,type,
 parent_id,parent_source,model}`, `kind`, `stage{id,status}` (both required when present),
 `payload` (raw JSON), `raw_ref`, plus Go-only `Extra map[string]json.RawMessage` (`json:"-"`) for
 unknown top-level fields. `agent.id == "main"` for the orchestrator. `parent_source` ∈
@@ -28,6 +29,19 @@ Kinds (30, `event.Kinds()`, `event.Known(k)`): `session.start/end`, `stage.enter
 `tool.pre/post/fail`, `task.created/completed`, `approval.request/decision`,
 `steer.queued/delivered/expired/withdrawn`, `agent.pause/resume`, `worktree.create/remove`,
 `usage.tokens`, `note`. Adding a kind is additive (no `v` bump).
+
+Payload keys are harness-neutral (ARCH §5 "Payload keys"): `tool`, `call_id`, `summary` (≤ 200
+chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `duration_ms`,
+`child_type`, `child_id`, `background`, `status`, `prompt`, `prompt_hash`, `prompt_len`,
+`request_id` (= event id on `approval.request`), `command`, `task_id`, `subject`, `text`, `exit`,
+`resumed`, `background_count`, `cwd`, `permission_mode`, `source`, `reason`, `transcript_path`,
+`model`. Absent keys are omitted, never empty. With capture off every content key `K` (`input`,
+`output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`) becomes
+`K_hash` + `K_len` in the adapter; `prompt_hash`/`prompt_len` are always present. `note` payloads
+always have `type`: `user_prompt`, `task_notification`, `skill`, `turn_end`, `notification`
+(Claude Code events with no v0 kind, ADR-032), `version_warning`, `unknown_event`,
+`invalid_identifier`, `decode_error`, `invalid_event`. `raw_ref` from the Claude Code adapter is
+`hook:<event>#<16 hex of the body's HMAC>` (no `#…` without a key); the raw body is kept only in notes.
 
 Compatibility (NFR-07, ARCH §5, ADR-020):
 - `Decode` (readers): never rejects an unknown kind (consumers use `Known` to treat it as a
@@ -125,4 +139,9 @@ last line discarded on recovery; lines over 1 MiB plus a margin rejected before 
 generator seeded with the last id via `FloorID`) + `meta.json`. `.specwave/run/server.json` holds pid, host, port,
 `token_hash`, started_at, version (`0600`); `.specwave/run/token` holds this start's token for
 `serve --open` (`0600`, removed on stop). Retention 30 days at start unless `store.keep: true`. `store.capture_content: false` keeps only
-hashes and lengths of prompts and tool I/O.
+hashes and lengths of prompts, tool I/O, and message bodies, applied in the adapter (ARCH §9). Every
+`K_hash` is HMAC-SHA-256 under a per-store random key (`Options.HashKey`, created by
+`add-hook-ingest` in `.specwave/run`, `0600`); no key or a key shorter than 32 bytes means no hash, never plain SHA-256. Capture on
+caps each content value at 64 KiB encoded (`K_truncated` + `K_hash` + `K_len`), so lines stay under
+the store's 2 MiB cap. `decode_error`: `raw_hash`/`raw_len` over the raw bytes; `raw_text` only with
+capture on.
