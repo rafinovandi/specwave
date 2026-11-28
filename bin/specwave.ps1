@@ -15,7 +15,11 @@
 # For the "hook" subcommand it skips the download, writes nothing on stderr
 # unless SPECWAVE_DEBUG=1, and exits 0 even when the binary cannot start.
 #
-# Works on Windows PowerShell 5.1 and PowerShell 7 on any OS.
+# Works on Windows PowerShell 5.1 and PowerShell 7 on any OS. It uses .NET
+# APIs rather than module cmdlets (Get-FileHash, ConvertFrom-Json,
+# Invoke-WebRequest, Test-Path, ...), so it never waits for PowerShell to
+# load modules, which can take many seconds on a machine with large module
+# paths.
 #
 # Environment: SPECWAVE_RELEASE_BASE_URL, SPECWAVE_DEBUG and
 # SPECWAVE_LAUNCHER_PROBE, as in bin/specwave.
@@ -57,12 +61,32 @@ function Test-FullPath([string]$Path) {
     return $Path.StartsWith('/')
 }
 
+# Keep only fully qualified PATH entries before any program runs, so a
+# chmod or ls planted in the project directory is never found.
+$pathSep = [IO.Path]::PathSeparator
+$keptPath = [System.Collections.Generic.List[string]]::new()
+foreach ($entry in ("$env:PATH" -split [regex]::Escape([string]$pathSep))) {
+    if (Test-FullPath $entry) { $keptPath.Add($entry) }
+}
+$env:PATH = [string]::Join([string]$pathSep, $keptPath.ToArray())
+
+# Test-Runnable FILE: a regular file that is not a link and, off Windows,
+# has its execute bit set (an unexecutable file would be opened as a
+# document instead of run).
+function Test-Runnable([string]$Path) {
+    if (-not [IO.File]::Exists($Path)) { return $false }
+    if (([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+    if ($onWindows) { return $true }
+    & test -x $Path
+    return ($LASTEXITCODE -eq 0)
+}
+
 # Test-Version PATH WANT TIMEOUTMS: true when PATH prints "<name> <want> ..."
 # and exits 0 within TIMEOUTMS; a slower candidate is killed.
 function Test-Version([string]$Path, [string]$Want, [int]$TimeoutMs) {
     $p = $null
     try {
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi = [System.Diagnostics.ProcessStartInfo]::new()
         $psi.FileName = $Path
         $psi.Arguments = 'version'
         $psi.UseShellExecute = $false
@@ -93,19 +117,22 @@ function Test-Version([string]$Path, [string]$Want, [int]$TimeoutMs) {
 }
 
 function Get-Sha256([string]$Path) {
-    return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $fs = [IO.File]::OpenRead($Path)
+    try {
+        $hash = $sha.ComputeHash($fs)
+    } finally {
+        $fs.Dispose()
+        $sha.Dispose()
+    }
+    return [BitConverter]::ToString($hash).Replace('-', '').ToLowerInvariant()
 }
 
 # Test-PrivateDir DIR: DIR is a real directory, not a symlink or junction; off
 # Windows it must also belong to this user with no group or other write.
 function Test-PrivateDir([string]$Dir) {
-    try {
-        $item = Get-Item -LiteralPath $Dir -Force
-    } catch {
-        return $false
-    }
-    if (-not $item.PSIsContainer) { return $false }
-    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+    if (-not [IO.Directory]::Exists($Dir)) { return $false }
+    if (([IO.File]::GetAttributes($Dir) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
     if ($onWindows) { return $true }
     $fields = ("$(& ls -ldn -- $Dir 2>$null)".Trim()) -split '\s+'
     $uid = "$(& id -u 2>$null)".Trim()
@@ -115,14 +142,71 @@ function Test-PrivateDir([string]$Dir) {
     return $true
 }
 
+function Remove-Quietly([string]$Path) {
+    try { if ([IO.File]::Exists($Path)) { [IO.File]::Delete($Path) } } catch { }
+}
+
+# Save-Download URL PATH INSECUREOK: streams URL into a new file PATH (never
+# an existing one). Returns $null on success or a one-line reason. Unless
+# INSECUREOK, the final address after redirects must be HTTPS. More than
+# $MaxDownloadBytes is refused while streaming.
+function Save-Download([string]$Url, [string]$Path, [bool]$InsecureOk) {
+    $resp = $null
+    $in = $null
+    $out = $null
+    try {
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        } catch { }
+        $req = [System.Net.WebRequest]::Create($Url)
+        $http = $req -as [System.Net.HttpWebRequest]
+        if ($http) {
+            $http.AllowAutoRedirect = $true
+            $http.MaximumAutomaticRedirections = 10
+            $http.Timeout = 300000
+            $http.ReadWriteTimeout = 300000
+        }
+        $resp = $req.GetResponse()
+        $final = $resp.ResponseUri
+        if (-not $InsecureOk -and (-not $final -or $final.Scheme -ne 'https')) {
+            return "download of $Url did not end on an HTTPS address; refusing it"
+        }
+        if ($resp.ContentLength -gt $MaxDownloadBytes) {
+            return "download of $Url is larger than $MaxDownloadBytes bytes; refusing it"
+        }
+        $in = $resp.GetResponseStream()
+        $out = [System.IO.FileStream]::new($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        $buf = [byte[]]::new(65536)
+        $total = [long]0
+        while ($true) {
+            $n = $in.Read($buf, 0, $buf.Length)
+            if ($n -le 0) { break }
+            $total += $n
+            if ($total -gt $MaxDownloadBytes) {
+                return "download of $Url is larger than $MaxDownloadBytes bytes; refusing it"
+            }
+            $out.Write($buf, 0, $n)
+        }
+        return $null
+    } catch {
+        return "cannot download $Url"
+    } finally {
+        if ($out) { $out.Dispose() }
+        if ($in) { $in.Dispose() }
+        if ($resp) { $resp.Close() }
+    }
+}
+
 $bin = $null
 try {
     # --- locate the plugin ---------------------------------------------------
-    $selfDir = (Resolve-Path -LiteralPath (Split-Path -Parent $PSCommandPath)).ProviderPath
-    $root = Split-Path -Parent $selfDir
-    $manifest = Join-Path (Join-Path $root '.claude-plugin') 'plugin.json'
+    $selfDir = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($PSCommandPath))
+    $root = [IO.Path]::GetDirectoryName($selfDir)
+    $manifest = [IO.Path]::Combine($root, '.claude-plugin', 'plugin.json')
+    $version = $null
     try {
-        $version = [string](Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json).version
+        $m = [regex]::Match([IO.File]::ReadAllText($manifest), '"version"\s*:\s*"([^"]*)"')
+        if ($m.Success) { $version = $m.Groups[1].Value }
     } catch {
         Stop-Launcher "cannot read $manifest"
     }
@@ -149,21 +233,24 @@ try {
     $exeName = "$Name$ext"
 
     # --- 1. a matching binary on PATH ----------------------------------------
-    foreach ($dir in ($env:PATH -split [IO.Path]::PathSeparator)) {
-        if (-not (Test-FullPath $dir)) { continue }
-        $candidate = Join-Path $dir $exeName
-        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
-        try { $realDir = (Resolve-Path -LiteralPath $dir).ProviderPath } catch { continue }
-        if ($realDir.TrimEnd('\', '/') -eq $selfDir.TrimEnd('\', '/')) { continue }
+    foreach ($dir in $keptPath) {
+        try {
+            $candidate = [IO.Path]::Combine($dir, $exeName)
+            if (-not (Test-Runnable $candidate)) { continue }
+            $realDir = [IO.Path]::GetFullPath($dir).TrimEnd('\', '/')
+        } catch {
+            continue
+        }
+        if ($realDir -eq $selfDir.TrimEnd('\', '/')) { continue }
         if (Test-Version $candidate $version 1000) { $bin = $candidate; break }
     }
 
     if (-not $bin) {
         # --- 2. the verified cache -------------------------------------------
-        $sumsFile = Join-Path $selfDir 'checksums.txt'
-        if (-not (Test-Path -LiteralPath $sumsFile -PathType Leaf)) { Stop-Launcher "cannot read pinned checksums $sumsFile" }
+        $sumsFile = [IO.Path]::Combine($selfDir, 'checksums.txt')
+        if (-not [IO.File]::Exists($sumsFile)) { Stop-Launcher "cannot read pinned checksums $sumsFile" }
         $pinned = $null
-        foreach ($line in (Get-Content -LiteralPath $sumsFile)) {
+        foreach ($line in [IO.File]::ReadAllLines($sumsFile)) {
             $f = "$line".Trim() -split '\s+'
             if ($f.Count -ne 2 -or $f[0].StartsWith('#')) { continue }
             if ($f[1] -eq $asset -or $f[1] -eq "*$asset") { $pinned = $f[0].ToLowerInvariant(); break }
@@ -178,27 +265,26 @@ try {
             $homeDir = $env:HOME
             if (-not (Test-FullPath $homeDir)) { $homeDir = [Environment]::GetFolderPath('UserProfile') }
             if (-not $homeDir) { Stop-Launcher 'HOME is not set; cannot locate the cache' }
-            $cacheRoot = Join-Path $homeDir '.cache'
+            $cacheRoot = [IO.Path]::Combine($homeDir, '.cache')
         }
-        $nameDir = Join-Path $cacheRoot $Name
-        $cacheDir = Join-Path $nameDir $version
-        $cached = Join-Path $cacheDir $exeName
+        $nameDir = [IO.Path]::Combine($cacheRoot, $Name)
+        $cacheDir = [IO.Path]::Combine($nameDir, $version)
+        $cached = [IO.Path]::Combine($cacheDir, $exeName)
 
         # An existing cache directory that is a link, belongs to someone else,
         # or is writable by others is not used at all.
         foreach ($d in @($nameDir, $cacheDir)) {
-            if ((Test-Path -LiteralPath $d) -and -not (Test-PrivateDir $d)) {
+            if (([IO.Directory]::Exists($d) -or [IO.File]::Exists($d)) -and -not (Test-PrivateDir $d)) {
                 Stop-Launcher "cache directory $d is not a private directory of this user; not using it"
             }
         }
 
-        if (Test-Path -LiteralPath $cached) {
-            $item = Get-Item -LiteralPath $cached -Force
-            if (-not $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Get-Sha256 $cached) -eq $pinned) {
+        if ([IO.File]::Exists($cached)) {
+            if ((Test-Runnable $cached) -and (Get-Sha256 $cached) -eq $pinned) {
                 $bin = $cached
             } else {
                 # stale or altered copy: fetch a fresh one
-                Remove-Item -LiteralPath $cached -Force -ErrorAction SilentlyContinue
+                Remove-Quietly $cached
             }
         }
 
@@ -209,7 +295,7 @@ try {
             $base = if ($overridden) { $env:SPECWAVE_RELEASE_BASE_URL } else { $DefaultBase }
             $url = "$base/v$version/$asset"
             try {
-                New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+                $null = [IO.Directory]::CreateDirectory($cacheDir)
                 if (-not $onWindows) {
                     & chmod 700 $nameDir $cacheDir
                     if ($LASTEXITCODE -ne 0) { throw 'chmod failed' }
@@ -221,54 +307,40 @@ try {
                 if (-not (Test-PrivateDir $d)) { Stop-Launcher "cache directory $d is not a private directory of this user; not using it" }
             }
             # Keep the extension: Windows runs only .exe files as programs.
-            $tmp = Join-Path $cacheDir (".$Name.download." + [Guid]::NewGuid().ToString('N') + $ext)
-            try {
-                try {
-                    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-                } catch { }
-                try {
-                    $resp = Invoke-WebRequest -Uri $url -OutFile $tmp -PassThru -UseBasicParsing -TimeoutSec 300 -MaximumRedirection 10
-                } catch {
-                    Stop-Launcher "cannot download $url"
-                }
-                # The final address after redirects: ResponseUri on Windows
-                # PowerShell 5.1, RequestMessage.RequestUri on PowerShell 7.
-                $finalUri = $null
-                try { $finalUri = $resp.BaseResponse.ResponseUri } catch { }
-                if (-not $finalUri) { try { $finalUri = $resp.BaseResponse.RequestMessage.RequestUri } catch { } }
-                if (-not $overridden -and (-not $finalUri -or $finalUri.Scheme -ne 'https')) {
-                    Stop-Launcher "download of $asset did not end on an HTTPS address; refusing it"
-                }
-                if ((Get-Item -LiteralPath $tmp).Length -gt $MaxDownloadBytes) {
-                    Stop-Launcher "downloaded $asset is larger than $MaxDownloadBytes bytes; refusing it"
-                }
+            $tmp = [IO.Path]::Combine($cacheDir, ".$Name.download." + [Guid]::NewGuid().ToString('N') + $ext)
+            $problem = Save-Download $url $tmp $overridden
+            if (-not $problem) {
                 $got = Get-Sha256 $tmp
                 if ($got -ne $pinned) {
-                    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-                    Stop-Launcher "checksum mismatch for ${asset}: got $got, pinned $pinned; deleted it and will not run it"
+                    $problem = "checksum mismatch for ${asset}: got $got, pinned $pinned; deleted it and will not run it"
                 }
-                if (-not $onWindows) {
-                    & chmod 755 $tmp
-                    if ($LASTEXITCODE -ne 0) { Stop-Launcher "cannot make $tmp executable" }
-                }
-                # A first run may wait for an OS security scan, so the new binary gets 10 s.
-                if (-not (Test-Version $tmp $version 10000)) { Stop-Launcher "downloaded $asset verified but does not run here or is not version $version" }
-                try {
-                    Move-Item -LiteralPath $tmp -Destination $cached -Force
-                } catch {
-                    Stop-Launcher "cannot move the verified binary into $cacheDir"
-                }
-                $bin = $cached
-            } finally {
-                if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
             }
+            if (-not $problem -and -not $onWindows) {
+                & chmod 755 $tmp
+                if ($LASTEXITCODE -ne 0) { $problem = "cannot make $tmp executable" }
+            }
+            # A first run may wait for an OS security scan, so the new binary gets 10 s.
+            if (-not $problem -and -not (Test-Version $tmp $version 10000)) {
+                $problem = "downloaded $asset verified but does not run here or is not version $version"
+            }
+            if (-not $problem) {
+                try {
+                    Remove-Quietly $cached
+                    [IO.File]::Move($tmp, $cached)
+                    $bin = $cached
+                } catch {
+                    $problem = "cannot move the verified binary into $cacheDir"
+                }
+            }
+            Remove-Quietly $tmp
+            if ($problem) { Stop-Launcher $problem }
         }
     }
 } catch {
     Stop-Launcher "unexpected error: $($_.Exception.Message)"
 }
 
-Remove-Item Env:SPECWAVE_LAUNCHER_PROBE -ErrorAction SilentlyContinue
+$env:SPECWAVE_LAUNCHER_PROBE = $null
 if ($HookMode) {
     # The forwarder always exits 0; a binary that cannot start ends the hook
     # the same way, silently unless SPECWAVE_DEBUG=1.

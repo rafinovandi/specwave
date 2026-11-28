@@ -6,7 +6,7 @@ See proposal.md. ARCHITECTURE §10 gives the `hooks.json` wiring. The port is fi
 
 ## Goals / Non-Goals
 
-**Goals:** two-command install; hooks that never block; launcher with no runtime beyond `sh`/PowerShell and `curl`/`Invoke-WebRequest`.
+**Goals:** two-command install; hooks that never block; launcher with no runtime beyond `sh` and `curl`, or PowerShell alone (.NET APIs, no module cmdlets).
 
 **Non-Goals:** the real `/specwave` skill (later change); Homebrew and `curl | sh` installers; dynamic ports.
 
@@ -14,7 +14,7 @@ See proposal.md. ARCHITECTURE §10 gives the `hooks.json` wiring. The port is fi
 
 - **Pinned checksums in `bin/checksums.txt`**, written at release time for the five FR-03 targets by `scripts/pin-checksums.sh`, from the release's `checksums.txt` or the asset directory. Alternative: fetch `checksums.txt` from the release. Rejected: an attacker who controls the release controls both.
 - **Release assets are raw binaries plus archives** (user decision 2026-11-28, owned by `add-release-pipeline`). The launchers download the raw binary `specwave_<version>_<os>_<arch>` (`.exe` on windows) from `…/releases/download/v<version>/`, so a cached copy can be re-verified against its pinned SHA-256 on every run with no `tar` or `unzip`.
-- **Version from `plugin.json`**, read by the launcher with `sed` or `ConvertFrom-Json` to avoid a `jq` dependency. A version outside `[0-9A-Za-z.+-]` is refused.
+- **Version from `plugin.json`**, read by the launcher with `sed` or a PowerShell regular expression to avoid a `jq` dependency. A version outside `[0-9A-Za-z.+-]` is refused.
 - **Atomic cache write:** download to a temp file in the cache directory, verify, `chmod 0755`, check that it runs and reports the version, then rename.
 - **SessionStart and SessionEnd through the forwarder (ADR-028).** `SessionStart` is one command, `serve --detach --quiet </dev/null; hook || true`. Handlers of one event run in parallel, so start-then-forward must be one command; `</dev/null` leaves the payload on stdin for `hook`. `SessionEnd` is `hook || true` with timeout 3, which leaves room for the launcher around the forwarder's 2 s budget. Both are prefixed with `[ -z "$CLAUDE_PROJECT_DIR" ] || cd "$CLAUDE_PROJECT_DIR" 2>/dev/null;` so `serve` and `hook` agree on the project's `.specwave/run/server.json` even after the session has changed directory. The variable is read from the environment and not substituted into the string, so a path with quotes cannot break the command. Every other FR-10 event stays an HTTP hook. The earlier "command hook first, HTTP hook second in one group" decision is withdrawn: the order is not guaranteed.
 - **D1 `async` SessionStart.** Claude Code waits for synchronous `SessionStart` hooks before the first response, and a timeout would kill a first-run download. `async: true` never delays the session; the harness applies no timeout to it, so the launcher bounds its own download (`--connect-timeout 10 --max-time 300`, 100 MiB cap).

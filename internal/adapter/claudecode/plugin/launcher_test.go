@@ -168,16 +168,25 @@ type launcher struct {
 	name   string
 	script string // path below the plugin root
 	argv   func(script string) []string
+	// hung is set once a run of this launcher exceeds runBudget; every later
+	// case of the same launcher then fails at once instead of waiting again.
+	hung *atomic.Bool
 }
+
+// runBudget bounds one launcher run, so a hang fails its own case by name
+// instead of the whole package hitting go test's 10-minute timeout. The
+// slowest legitimate run (download plus a first-run security scan of the new
+// binary) takes a few seconds.
+const runBudget = 30 * time.Second
 
 func launchers(t *testing.T) []launcher {
 	t.Helper()
 	var out []launcher
 	if runtime.GOOS != "windows" {
-		out = append(out, launcher{"exec", filepath.Join("bin", brand.Name), func(s string) []string { return []string{s} }})
-		out = append(out, launcher{"sh", filepath.Join("bin", brand.Name), func(s string) []string { return []string{"/bin/sh", s} }})
+		out = append(out, launcher{"exec", filepath.Join("bin", brand.Name), func(s string) []string { return []string{s} }, new(atomic.Bool)})
+		out = append(out, launcher{"sh", filepath.Join("bin", brand.Name), func(s string) []string { return []string{"/bin/sh", s} }, new(atomic.Bool)})
 		if p, err := exec.LookPath("dash"); err == nil {
-			out = append(out, launcher{"dash", filepath.Join("bin", brand.Name), func(s string) []string { return []string{p, s} }})
+			out = append(out, launcher{"dash", filepath.Join("bin", brand.Name), func(s string) []string { return []string{p, s} }, new(atomic.Bool)})
 		}
 	}
 	ps := []string{"pwsh"}
@@ -188,7 +197,7 @@ func launchers(t *testing.T) []launcher {
 		if p, err := exec.LookPath(name); err == nil {
 			out = append(out, launcher{name, filepath.Join("bin", brand.Name+".ps1"), func(s string) []string {
 				return []string{p, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", s}
-			}})
+			}, new(atomic.Bool)})
 		}
 	}
 	// Windows with Git Bash: Claude Code runs the shell-form hook command
@@ -199,7 +208,7 @@ func launchers(t *testing.T) []launcher {
 		if bash := gitBash(); bash != "" {
 			out = append(out, launcher{"gitbash", filepath.Join("bin", brand.Name), func(s string) []string {
 				return []string{bash, filepath.ToSlash(s)}
-			}})
+			}, new(atomic.Bool)})
 		}
 	}
 	if len(out) == 0 {
@@ -345,7 +354,10 @@ func (s *sandbox) env() []string {
 		env = append(env, envBaseURL+"="+s.baseURL)
 	}
 	// Windows needs these to start processes and PowerShell at all.
-	for _, k := range []string{"SYSTEMROOT", "SystemRoot", "WINDIR", "windir", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PSModulePath", "ProgramFiles", "ProgramData"} {
+	for _, k := range []string{"SYSTEMROOT", "SystemRoot", "SystemDrive", "WINDIR", "windir", "COMSPEC", "PATHEXT", "TEMP", "TMP",
+		"USERPROFILE", "USERNAME", "USERDOMAIN", "COMPUTERNAME", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA",
+		"PSModulePath", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "CommonProgramFiles", "ALLUSERSPROFILE",
+		"PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OS"} {
 		if v, ok := os.LookupEnv(k); ok {
 			env = append(env, k+"="+v)
 		}
@@ -360,17 +372,30 @@ type result struct {
 
 func (s *sandbox) run(l launcher, args ...string) result {
 	s.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	if l.hung != nil && l.hung.Load() {
+		s.t.Fatalf("%s: not run: an earlier case of launcher %q exceeded %v", s.t.Name(), l.name, runBudget)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), runBudget)
 	defer cancel()
 	argv := append(l.argv(filepath.Join(s.root, l.script)), args...)
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = s.env()
 	cmd.Dir = s.home
 	cmd.Stdin = strings.NewReader(s.stdin)
+	// A child left holding the output pipes must not stall Wait after a kill.
+	cmd.WaitDelay = 5 * time.Second
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
+	began := time.Now()
 	err := cmd.Run()
 	r := result{stdout: norm(out.String()), stderr: norm(errb.String())}
+	if ctx.Err() != nil {
+		if l.hung != nil {
+			l.hung.Store(true)
+		}
+		s.t.Fatalf("%s: launcher %q %v timed out after %v (budget %v)\nstdout %q\nstderr %q",
+			s.t.Name(), l.name, args, time.Since(began).Round(time.Millisecond), runBudget, r.stdout, r.stderr)
+	}
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
@@ -1199,4 +1224,32 @@ func TestPinChecksumsScript(t *testing.T) {
 			t.Errorf("temp files left behind: %v", left)
 		}
 	})
+}
+
+// TestPowerShellLauncherTiming logs, never fails: how long PowerShell takes
+// to start the launcher and stop at the probe guard, against a hook run that
+// works through the whole script and stops at the missing pin. A large gap
+// points at the script body, as module auto-loading once did on Windows
+// runners (about 22 s per run).
+func TestPowerShellLauncherTiming(t *testing.T) {
+	for _, l := range launchers(t) {
+		if !strings.HasSuffix(l.script, ".ps1") && l.name != "gitbash" {
+			continue
+		}
+		t.Run(l.name, func(t *testing.T) {
+			s := newSandbox(t, string(readFile(t, filepath.Join(repoRoot(t), "bin", "checksums.txt"))))
+			s.baseURL = deadURL(t)
+			timeRun := func(extra ...string) time.Duration {
+				saved := s.extra
+				s.extra = append(append([]string{}, saved...), extra...)
+				defer func() { s.extra = saved }()
+				began := time.Now()
+				s.run(l, "hook")
+				return time.Since(began)
+			}
+			guard := timeRun(envProbe + "=1")
+			body := timeRun()
+			t.Logf("%s: start to probe guard %v, whole script to the missing pin %v", l.name, guard.Round(time.Millisecond), body.Round(time.Millisecond))
+		})
+	}
 }
