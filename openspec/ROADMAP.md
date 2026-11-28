@@ -4,6 +4,8 @@ Breakdown of TRD v0.1 (rev 2) and ARCHITECTURE.md v0.1 into small OpenSpec chang
 Each change is sized for one implementation session, owns one capability, and names the
 sub-agent that should implement it (`.claude/agents/`).
 
+Status markers: "archived <date> (#PR)" = merged and archived; "merged (#PR)" = on main, archive pending.
+
 Rules for working this roadmap:
 
 - Apply changes in wave order. Inside a wave, changes whose dependencies are met can run in parallel.
@@ -15,12 +17,12 @@ Rules for working this roadmap:
 
 | Agent | Owns |
 |---|---|
-| `specwave-go-backend` | `cmd/`, `internal/{event,store,project,hub,api,approval,steer,redact,export}` |
-| `specwave-harness-adapter` | `internal/adapter/`, `internal/forward/`, `cmd/specwave/hook.go`, `testdata/hooks/`, `hooks/`, `.claude-plugin/`, `skills/specwave/`, hook-response contract |
+| `specwave-go-backend` | `cmd/`, `internal/{event,store,project,hub,api,approval,steer,redact,export,config}`, `internal/enrich/{correlate,transcript}` |
+| `specwave-harness-adapter` | `internal/adapter/`, `internal/forward/`, `cmd/specwave/hook.go`, `testdata/hooks/`, `hooks/`, `.claude-plugin/`, `bin/` (plugin launcher), `skills/specwave/`, hook-response contract |
 | `specwave-openspec-integration` | `internal/enrich/{stage,openspec}`, OpenSpec CLI contract and fixtures |
 | `specwave-frontend` | `web/`, `internal/web/`, tokens, i18n, accessibility |
 | `specwave-qa-engineer` | golden sessions, reducer parity, load test, Playwright + axe, demo session fixtures |
-| `specwave-release-engineer` | Makefile, CI, GoReleaser, npm launcher, plugin launcher, repo hygiene |
+| `specwave-release-engineer` | Makefile, CI, GoReleaser, npm launcher, repo hygiene |
 | `specwave-security-reviewer` | Read-only review against SEC-01…SEC-12 and the hook-response rules |
 | `specwave-docs-keeper` | Documentation group and archive sweep: TRD, ARCHITECTURE, RESEARCH, README, CLAUDE.md, ROADMAP, project skills |
 
@@ -32,22 +34,22 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 01 | `bootstrap-go-skeleton` | `server-lifecycle` | FR-04, SEC-01, SEC-05, NFR-03, NFR-04, TRD §8 git hygiene, `serve`/`stop`/`version`, `/healthz`, `internal/brand` name constant, `internal/archtest` adapter import rule, Makefile + CI | go-backend + release-engineer | — |
-| 02 | `add-config-loading` | `configuration` | TRD §7.3 keys, `SPECWAVE_*` env, precedence, `store.keep`, hold ≤ 140 s (ARCH §7.4), `docs/CONFIG.md`, Go-module licence check in `make lint` | go-backend + release-engineer | 01 |
-| 03 | `spike-hook-response-scope` | none (`skip_specs`) | M0 spikes R7, R8 | harness-adapter | — |
-| 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, ARCH §10 — **SEC** | harness-adapter | 01 |
-| 05 | `add-web-ui-shell` | `dashboard-shell` | FR-80 layout, FR-81, FR-84 focus and contrast baseline, FR-85 status token pairs, SEC-08 (+ `nosniff`, `Referrer-Policy`), NFR-04, NFR-09, ARCH §12, `web/tokens/tokens.json` token source, self-hosted fonts, `internal/web` embed with placeholder, `make smoke` + CI pnpm steps, local Playwright + axe e2e | frontend + release-engineer | 01 |
+| 01 | `bootstrap-go-skeleton` — archived 2026-11-28 (#5) | `server-lifecycle` | FR-04, SEC-01, SEC-05, NFR-03, NFR-04, TRD §8 git hygiene, `serve`/`stop`/`version`, `/healthz`, `internal/brand` name constant, `internal/archtest` adapter import rule, Makefile + CI | go-backend + release-engineer | — |
+| 02 | `add-config-loading` — archived 2026-11-28 (#9) | `configuration` | TRD §7.3 keys, `SPECWAVE_*` env, precedence, `store.keep`, hold ≤ 140 s (ARCH §7.4), `docs/CONFIG.md`, Go-module licence check in `make lint` | go-backend + release-engineer | 01 |
+| 03 | `spike-hook-response-scope` — archived 2026-11-28 (#4) | none (`skip_specs`) | M0 spikes R7, R8 | harness-adapter | — |
+| 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, ARCH §10 — **SEC** | harness-adapter | 01, 33 (`specwave hook` for `SessionStart`/`SessionEnd`, ADR-028) |
+| 05 | `add-web-ui-shell` — archived 2026-11-28 (#7) | `dashboard-shell` | FR-80 layout, FR-81, FR-84 focus and contrast baseline, FR-85 status token pairs, SEC-08 (+ `nosniff`, `Referrer-Policy`), NFR-04, NFR-09, ARCH §12, `web/tokens/tokens.json` token source, self-hosted fonts, `internal/web` embed with placeholder, `make smoke` + CI pnpm steps, local Playwright + axe e2e | frontend + release-engineer | 01 |
 
 ### Wave 1 — Ingest and store (M1)
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 06 | `add-crewevent-schema` | `crew-event-schema` | ARCH §5, ADR-005, ADR-019, ADR-020, NFR-07, NFR-11, `testdata/events/` samples | go-backend + qa-engineer | 01 |
+| 06 | `add-crewevent-schema` — archived 2026-11-28 (#6) | `crew-event-schema` | ARCH §5, ADR-005, ADR-019, ADR-020, NFR-07, NFR-11, `testdata/events/` samples | go-backend + qa-engineer | 01 |
 | 07 | `add-claude-code-adapter` | `claude-code-adapter` | FR-10, FR-13, FR-14, content capture | harness-adapter | 06 |
 | 08 | `add-event-store` | `event-store` | FR-11, NFR-06, retention, ARCH §9 | go-backend | 06 |
 | 09 | `add-state-projector` | `state-projection` | ARCH §6 projection, FR-34, FR-44 | go-backend | 06 |
 | 10 | `add-hook-ingest` | `hook-ingest` | FR-06, FR-12, SEC-04, NFR-01, NFR-05 — **SEC** | go-backend | 07, 08, 09 |
-| 11 | `add-api-auth-guard` | `api-security` | SEC-02 (incl. session-data reads), SEC-03, FR-64 401 path, `serve --open` (FR-91 CLI side), `.specwave/run/token` (ADR-023) — **SEC** | go-backend | 01 |
+| 11 | `add-api-auth-guard` — archived 2026-11-28 (#8) | `api-security` | SEC-02 (incl. session-data reads), SEC-03, FR-64 401 path, `serve --open` (FR-91 CLI side), `.specwave/run/token` (ADR-023) — **SEC** | go-backend | 01 |
 | 12 | `add-state-stream-api` | `live-stream-api` | `/v1/state`, `/v1/stream`, `/v1/sessions` | go-backend | 10, 11 |
 
 ### Wave 2 — Crew and messages (M2)
@@ -94,12 +96,12 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
 | 32 | `add-cli-diagnostics` | `cli-diagnostics` | FR-05, `specwave status` — **SEC** | go-backend | 02, 12 |
-| 33 | `add-hook-forwarder` | `hook-forwarder` | `specwave hook` (TRD §7.1), R1 fallback, `hooks/hooks.command.json`, FR-06, NFR-05, SEC-01, SEC-04, SEC-12; `SessionStart`/`SessionEnd` command hooks for `add-claude-code-plugin` (ADR-028) — **SEC**. Pulled forward 2026-11-28 by user decision, ahead of its wave, because 04 needs it | harness-adapter | 10 (built against a fake hook route; only the end-to-end check, task 4.3, waits for 10 and 09) |
+| 33 | `add-hook-forwarder` — merged (#10), archive waits on task 4.3 | `hook-forwarder` | `specwave hook` (TRD §7.1), R1 fallback, `hooks/hooks.command.json`, FR-06, NFR-05, SEC-01, SEC-04, SEC-12; `SessionStart`/`SessionEnd` command hooks for `add-claude-code-plugin` (ADR-028) — **SEC**. Pulled forward 2026-11-28 by user decision, ahead of its wave, because 04 needs it | harness-adapter | 10 (built against a fake hook route; only the end-to-end check, task 4.3, waits for 10 and 09) |
 | 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 (FR-91 uses `serve --open` from 11) | harness-adapter | 04, 29, 32 |
 | 35 | `add-ui-i18n` | `dashboard-i18n` | FR-82, `ui.language` | frontend | 15 |
 | 36 | `add-npm-launcher` | `npm-launcher` | FR-02 — **SEC** | release-engineer | 37 |
 | 37 | `add-release-pipeline` | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI — **SEC** | release-engineer | 01 |
-| 38 | `add-project-hygiene-docs` | none (`skip_specs`) | TRD §14 | release-engineer | — |
+| 38 | `add-project-hygiene-docs` — archived 2026-11-28 (#3) | none (`skip_specs`) | TRD §14 | release-engineer | — |
 
 ## Release gate
 

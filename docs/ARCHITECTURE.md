@@ -905,8 +905,8 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-011 | Attach through hooks; never own a PTY or launch the agent | Accepted |
 | ADR-012 | Talk back to agents only through documented hook responses: `additionalContext`, `decision: "block"`, `permissionDecision: "deny"` | Accepted. Sub-agent delivery verified on Claude Code 2.1.332 (M0 spike, 28 Nov 2026); notes go directly to the target agent (§7.5) |
 | ADR-013 | Do not use `continue: false` until its scope inside a sub-agent is confirmed | Accepted. Scope confirmed on 2.1.332: it stops only the issuing sub-agent, but silently (no `SubagentStop`, empty `completed` result for the orchestrator). Kept unused in v0.1; revisit for the v0.2 hard stop |
-| ADR-015 | Keep the name; ship as "Specwave for OpenSpec" under the `@santekno` npm scope, with a "Not SpecWeave" notice | Accepted |
 | ADR-014 | Adopt viewer features only where they serve interaction: change board, worktree labels, later a read-only artifact viewer | Accepted |
+| ADR-015 | Keep the name; ship as "Specwave for OpenSpec" under the `@santekno` npm scope, with a "Not SpecWeave" notice | Accepted |
 | ADR-016 | Deliver each steering note directly to its target agent's own next hook, matched by `agent_id`; relay through the orchestrator only when the user resends an expired note (§7.5) | Accepted 2026-11-28 (`spike-hook-response-scope`, TRD R7 passed on Claude Code 2.1.332) |
 | ADR-017 | One server per project: `serve` attaches when `.specwave/run/server.json` names a live pid whose `/healthz` answers with that same pid; any other record is stale and is replaced. No lock file | Accepted 2026-11-28 (`bootstrap-go-skeleton`) |
 | ADR-018 | CLI on the standard `flag` package with a subcommand switch, no third-party CLI library; the dependency rule is enforced by a Go test (`internal/archtest`), not an external linter | Accepted 2026-11-28 (`bootstrap-go-skeleton`) |

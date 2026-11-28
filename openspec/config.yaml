@@ -22,7 +22,7 @@ context: |
     testdata/openspec/<version>/, Playwright + axe against `specwave demo`.
 
   Source of truth: docs/TRD.md (FR-, NFR-, SEC- ids, risks R1-R9),
-  docs/ARCHITECTURE.md (schema, algorithms, API, ADR-001..015),
+  docs/ARCHITECTURE.md (schema, algorithms, API, ADR log in §16),
   docs/RESEARCH.md (claims tagged [verified]/[reported]/[inference]),
   docs/LOGO.md. openspec/ROADMAP.md orders the v0.1 changes in waves M0-M6.
 

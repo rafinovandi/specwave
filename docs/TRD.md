@@ -347,7 +347,7 @@ Every request on every route passes the `Host` check, then the `Origin` check (S
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/v1/hooks/{harness}` | Ingest a hook payload. No token (SEC-04 compensates). |
-| `GET` | `/` and static assets | The dashboard UI. No token. |
+| `GET` | `/` and static assets | The embedded dashboard and its static assets, with the CSP (SEC-08). No token; `Host` and `Origin` are still checked. |
 | `GET` | `/v1/state` | Full projection snapshot. Requires the token. |
 | `GET` | `/v1/stream` | Server-Sent Events; supports `Last-Event-ID`. Requires the token, as a header or `?token=`; the only route that accepts a query token. |
 | `POST` | `/v1/approvals/{id}/decision` | Approve or deny. Requires the token. |
@@ -357,7 +357,6 @@ Every request on every route passes the `Host` check, then the `Origin` check (S
 | `GET` | `/v1/sessions` | List recorded sessions. Requires the token. |
 | `GET` | `/v1/export` | Download an export. Requires the token. |
 | `GET` | `/healthz` | Liveness and version. No token. |
-| `GET` | `/` | The embedded dashboard and its static assets, with the CSP (SEC-08). No token; `Host` and `Origin` are still checked. |
 
 `/v1/state`, `/v1/sessions`, and `/v1/export` change nothing, but they return session data, so they require the token too. This extends SEC-02 beyond mutating endpoints and the stream (`add-api-auth-guard`, 2026-11-28). Only `127.0.0.1:<port>` and `localhost:<port>` are accepted as `Host`, so the dashboard cannot be used over a `::1` or LAN bind.
 
@@ -484,5 +483,5 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 - **Attribution:** the README states that Specwave for OpenSpec is an independent project, that OpenSpec is a project of Fission AI, and that it is not related to SpecWeave.
 - **Package name:** `@santekno/specwave` on npm. The unscoped name `specwave` is not used.
 - **Repository hygiene expected before v0.1.0:** `LICENSE`, `SECURITY.md` with a private reporting channel, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, signed release checksums, and an SBOM attached to each release.
-  - Present: `LICENSE` (MIT), `SECURITY.md` (GitHub private vulnerability reporting; the repository setting must be enabled by the owner), `CONTRIBUTING.md` (including the R6 release checkpoint), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1). `add-project-hygiene-docs` added the last three and checked `LICENSE`.
+  - Present: `LICENSE` (MIT), `SECURITY.md` (GitHub private vulnerability reporting, enabled on the repository 28 Nov 2026), `CONTRIBUTING.md` (including the R6 release checkpoint), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1). `add-project-hygiene-docs` added the last three and checked `LICENSE`.
   - Pending: signed release checksums and the SBOM, delivered by `add-release-pipeline`.

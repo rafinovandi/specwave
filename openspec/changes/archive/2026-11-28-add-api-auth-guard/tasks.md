@@ -68,6 +68,7 @@
   - Round 1: security fixes (symlink-safe runtime dir with O_NOFOLLOW, sanitized + rate-limited rejection log, rename-aside token removal, probe retry); reran full tests, security review, QA live checks; docs reused except two orchestrator sentences (hook guard exception, one log record per request).
 - [x] 7.3 Write `add-api-auth-guard-commit.txt` and `PR-<nn>-add-api-auth-guard.md` in the session scratchpad per config and show them raw; verify both files exist and nothing was committed
   - Commit message and PR body written to the session scratchpad delivery folder and shown with the PR.
+- [x] 7.4 Archive sweep 2026-11-28: TRD §7.2 listed `GET /` twice (both rows from this change); merged into one row carrying the CSP and the Host/Origin note, matching ARCHITECTURE §8. CLAUDE.md "What exists today" now names `internal/api` and its guard.
 
 ## Workflow follow-up
 

@@ -2,13 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Current state: Go skeleton (M0)
+## Current state: M0 and early M1 (skeleton, shell, schema, guard, config, forwarder)
 
-Implementation has started with change `bootstrap-go-skeleton`: a Go module, the `specwave` binary (`serve`, `stop`, `version`, `GET /healthz`), empty `internal/` packages per ARCHITECTURE.md §4, a `Makefile`, and a CI workflow. Change `add-web-ui-shell` added the dashboard shell: a Preact + TypeScript + Vite project in `web/` (pnpm), embedded by `internal/web` and served at `GET /`. It has six labelled empty regions and no live data yet. There is no npm package yet.
+Merged so far (wave 0, part of waves 1 and 6; see `openspec/ROADMAP.md`): the Go skeleton (`bootstrap-go-skeleton`), the M0 hook-response spike (`spike-hook-response-scope`), repository hygiene docs (`add-project-hygiene-docs`), the `CrewEvent` schema (`add-crewevent-schema`), the dashboard shell (`add-web-ui-shell`), the token and `Host`/`Origin` guard with `serve --open` (`add-api-auth-guard`), configuration loading (`add-config-loading`), and the `specwave hook` forwarder (`add-hook-forwarder`, its end-to-end check still open). The binary has `serve`, `stop`, `hook`, and `version`; the server answers `GET /healthz` and serves the dashboard shell at `GET /` (six labelled empty regions, no live data). There is no hook ingest route yet (`add-hook-ingest`), so hook payloads get a non-2xx answer; no plugin manifest, `hooks/hooks.json`, or `bin/` launcher yet (`add-claude-code-plugin`); and no npm package. Packages not yet built are `doc.go` stubs.
 
 What exists today:
 
-- `go.mod`, `cmd/specwave/`, `internal/` — the server skeleton. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test; `internal/config` resolves the TRD §7.3 settings. `internal/web` serves the embedded UI with the CSP, `nosniff`, and `Referrer-Policy` headers. The only third-party Go module is `go.yaml.in/yaml/v3` (MIT and Apache-2.0).
+- `go.mod`, `cmd/specwave/`, `internal/` — the server. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test; `internal/event` is the `CrewEvent` schema (kinds, ULID ids, `Validate`, `Decode`); `internal/config` resolves the TRD §7.3 settings; `internal/api` holds the request guard (Host → Origin → token, ARCHITECTURE.md §8) and the routes; `internal/forward` is the harness-neutral `specwave hook` forwarder, with the Claude Code response contract in `internal/adapter/claudecode`. `internal/web` serves the embedded UI with the CSP, `nosniff`, and `Referrer-Policy` headers. The only third-party Go module is `go.yaml.in/yaml/v3` (MIT and Apache-2.0).
+- `hooks/hooks.command.json` — every hook event through `specwave hook`, for ports other than 4777 (ARCHITECTURE.md §10).
+- `testdata/events/` (one sample per event kind, compatibility lines) and `testdata/hooks/claude-code/2.1.332/` (recorded hook payloads from the M0 spike).
 - `web/` — the dashboard UI (ARCHITECTURE.md §12). `web/tokens/tokens.json` is the design-token source; `web/src/tokens.css` is generated from it. `web/e2e/` holds Playwright + axe checks.
 - `scripts/licensecheck/` — the Go-module licence check run by `make lint`; reviewed exceptions in `allowlist.txt`.
 - `Makefile`, `.github/workflows/ci.yml` — build, lint, test, and smoke check (see Commands).
@@ -55,6 +57,7 @@ Run the server from the repository root (runtime files go in `.specwave/`, which
 
 ```bash
 ./dist/specwave serve --port 0 --detach   # background on a free port; the port is in .specwave/run/server.json
+SPECWAVE_DEBUG=1 ./dist/specwave hook < testdata/hooks/claude-code/2.1.332/stop.json   # forward one payload; diagnostics on stderr
 ./dist/specwave stop
 ```
 
@@ -66,15 +69,15 @@ Planned, not yet available: releases via GoReleaser on tag (`add-release-pipelin
 
 Specwave is a local, real-time dashboard for OpenSpec changes and the sub-agents working on them. It ships as a Claude Code plugin plus one static Go binary with an embedded Preact UI, serving on `127.0.0.1:4777`.
 
-Data flow: Claude Code hooks (HTTP POST) → harness adapter → enrichers → JSONL store → projector → SSE hub → browser. The browser sends approvals, notes, and pauses back by POST; the server returns them to the agent inside hook responses.
+Data flow: Claude Code hooks (HTTP POST to `/v1/hooks/claude-code`; `SessionStart` and `SessionEnd`, and every event on a port other than 4777, as command hooks that run the `specwave hook` forwarder, which POSTs the payload to `127.0.0.1`; ADR-028) → harness adapter → enrichers → JSONL store → projector → SSE hub → browser. The browser sends approvals, notes, and pauses back by POST; the server returns them to the agent inside hook responses.
 
-The planned repository layout is in ARCHITECTURE.md §4. Follow it when creating the first source files.
+The repository layout, built and planned, is in ARCHITECTURE.md §4. Follow it when adding source files.
 
 ## Design constraints that shape every change
 
 These are settled decisions (ARCHITECTURE.md §1 and §16). Code or doc changes that contradict them need an explicit decision from the user, not a quiet workaround.
 
-- **Fail open.** No Specwave failure may block or alter an agent session. The hook endpoint always returns 2xx with either an empty body or a JSON object; malformed input gets `{}`. A full ingest queue drops events rather than slowing the agent.
+- **Fail open.** No Specwave failure may block or alter an agent session. The hook endpoint always returns 2xx with either an empty body or a JSON object; malformed input gets `{}`. A full ingest queue drops events rather than slowing the agent. The `specwave hook` forwarder always exits 0, prints only an empty body or one JSON object that is a contract response for the event (never `continue`, `updatedInput`, or `updatedPermissions`), dials `127.0.0.1` only, and writes to stderr only with `SPECWAVE_DEBUG=1`.
 - **The event log is the truth.** State is a pure fold over an append-only JSONL log (`project.Apply(state, event) state`). Live view, replay, and HTML export share one code path. The TypeScript reducer must mirror the Go projector, checked by shared golden files in `testdata/sessions`.
 - **Never decides for the user.** The approval broker never emits `allow` or `deny` by itself. Timeout, shutdown, no connected viewer, and internal errors all produce an empty body so the terminal prompt appears.
 - **Attach, never own.** No PTY, no launching the agent. The only channel back to an agent is a documented hook response: `additionalContext` (note), `decision: "block"` on `SubagentStop` (note, at most once per agent), `permissionDecision: "deny"` (soft pause). Never set `updatedInput`, never return `allow` from the steering path, never emit `continue: false`.

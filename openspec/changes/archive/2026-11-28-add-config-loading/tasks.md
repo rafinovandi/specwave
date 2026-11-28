@@ -55,6 +55,7 @@
   - Round 1: QA found --quiet foreground discarded config warnings; go-backend now writes them to stderr, added detach-quiet binary test; reran cmd/specwave + internal/config tests, lint, live typo checks; orchestrator fixed TRD §7.1 wording and the --quiet flag help; rest reused.
 - [x] 6.3 Write `add-config-loading-commit.txt` and `PR-02-add-config-loading.md` in the session scratchpad and show both raw; verify nothing is committed until the user says so
   - Commit message and PR body written to the session scratchpad delivery folder and shown with the PR.
+- [x] 6.4 Archive sweep 2026-11-28: ROADMAP sub-agent table now gives `specwave-go-backend` `internal/config` (and `internal/enrich/{correlate,transcript}`), matching `openspec/config.yaml` and CONTRIBUTING.
 
 ## Workflow follow-up
 

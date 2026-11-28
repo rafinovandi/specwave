@@ -54,7 +54,7 @@ Human contributors are welcome in any area. The table tells you whose convention
 
 These decisions are settled ([CLAUDE.md](CLAUDE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §1 and §16). A change that needs to break one says so in its proposal and waits for an explicit decision from the maintainer. Do not work around one quietly.
 
-- **Fail open.** No Specwave failure may block or alter an agent session. The hook endpoint always returns 2xx with an empty body or a JSON object.
+- **Fail open.** No Specwave failure may block or alter an agent session. The hook endpoint always returns 2xx with an empty body or a JSON object. The `specwave hook` forwarder always exits 0 and prints only an empty body or one JSON object that is a contract response for the event.
 - **The event log is the truth.** State is a pure fold over an append-only JSONL log. The TypeScript reducer mirrors the Go projector, checked by the golden files in `testdata/sessions`.
 - **Never decide for the user.** The approval broker never emits `allow` or `deny` by itself.
 - **Attach, never own.** No PTY, no launching the agent. The only channels back to an agent are `additionalContext`, `decision: "block"` on `SubagentStop` at most once per agent, and `permissionDecision: "deny"`. Never `updatedInput`, never `allow` from the steering path, never `continue: false`.

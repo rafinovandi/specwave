@@ -30,7 +30,8 @@
 ## 4. Health endpoint
 
 - [x] 4.1 Add `GET /healthz` on the server mux; verify a handler test for status, body fields, and no token requirement
-- [ ] 4.2 Measure cold start to `/healthz` on CI; verify it stays under 300 ms and record the number in the PR body
+- [x] 4.2 Measure cold start to `/healthz` on CI; verify it stays under 300 ms and record the number in the PR body
+  - 2026-11-28 user decision: closed on the passing CI assertion (`TestBinaryColdStartToHealthz`, median < 300 ms, green on every main run since PR #5) plus local numbers (median ~7 ms, first exec ~211 ms); printing the CI number moves to add-release-pipeline.
   - 2026-11-28: CI passes `TestBinaryColdStartToHealthz` (median under 300 ms asserted) but CI runs without -v, so no number is printed; local median 7.4 ms, first exec 211 ms. Open until CI logs the number (follow-up: run that test with -v in CI and assert the first sample).
 
 ## 5. Tests
@@ -62,6 +63,7 @@
 - [x] 7.2 Record each loop round here: findings, owning role, what was rerun and what was reused; verify one line per round (or "no loop")
   - No loop.
 - [x] 7.3 Write `bootstrap-go-skeleton-commit.txt` and `PR-01-bootstrap-go-skeleton.md` in the session scratchpad per `operations.apply.guidance` and show both raw; verify nothing is committed or pushed until the user says so
+- [x] 7.4 Archive sweep 2026-11-28: CLAUDE.md "Current state: Go skeleton (M0)" heading and paragraph rewritten for everything merged since (no more "empty `internal/` packages"), and the layout line no longer says "first source files"; ROADMAP sub-agent table aligned with `openspec/config.yaml` ownership.
 
 ## Workflow follow-up
 

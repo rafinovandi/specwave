@@ -12,9 +12,7 @@ Report it privately through GitHub's private vulnerability reporting:
 
 The form creates a draft security advisory that only you and the maintainers can see. We use it to discuss the issue, agree a fix, request a CVE when one is warranted, and publish the advisory.
 
-If the link does not open the form, private reporting is not switched on yet. In that case open a public issue titled "Security contact request" with no details of the problem, and a maintainer will arrange a private channel.
-
-> **Maintainers:** private vulnerability reporting is a repository setting (Settings → Code security → Private vulnerability reporting). It is off by default and must be enabled by the repository owner for the link above to work.
+Private vulnerability reporting is enabled for this repository (since 28 November 2026). The form needs a signed-in GitHub account. If you cannot use it, open a public issue titled "Security contact request" with no details of the problem, and a maintainer will arrange a private channel.
 
 A useful report includes:
 
@@ -40,7 +38,7 @@ We credit reporters in the advisory unless you ask us not to.
 
 ## Supported versions
 
-Specwave is in its design phase and has no release yet. Once releases begin, security fixes go into the latest release only.
+Specwave is in early development and has no release yet. Once releases begin, security fixes go into the latest release only.
 
 | Version | Supported |
 |---|---|
