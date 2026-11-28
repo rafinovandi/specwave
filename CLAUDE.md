@@ -71,7 +71,7 @@ One self-contained file: inline CSS, inline JS in a single IIFE, no build, no de
 
 ## Naming and branding
 
-- "Specwave" is a working name with a known conflict (TRD R6, RESEARCH.md §8). The binary and package name should be a single constant so it can change before the first npm publish.
+- The name is decided (TRD header, R6, RESEARCH.md §8, ADR-015, 28 Nov 2026): "Specwave for OpenSpec" on first mention, npm package `@santekno/specwave`, README carries a "Not SpecWeave" notice. Binary and package names still come from one constant.
 - Specwave is independent of OpenSpec and Fission AI. Never combine the logos or imply it is an official OpenSpec product.
 - Use the logo SVGs as they are; do not redraw, retype, or recolour them (docs/LOGO.md).
 - The UI is planned in English and Bahasa Indonesia.

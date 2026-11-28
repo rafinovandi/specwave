@@ -4,7 +4,7 @@ schema: spec-driven
 context: |
   Product: Specwave, a local real-time dashboard for OpenSpec changes and the
   Claude Code sub-agents working on them. Companion to OpenSpec, not affiliated
-  with Fission AI. "Specwave" is a working name held in one constant (TRD R6).
+  with Fission AI. Name decided 28 Nov 2026 (ADR-015): "Specwave for OpenSpec", npm `@santekno/specwave`; names come from one constant.
 
   Tech stack:
   - Server: Go 1.23+, standard library net/http and log/slog, CGO_ENABLED=0,
@@ -22,7 +22,7 @@ context: |
     testdata/openspec/<version>/, Playwright + axe against `specwave demo`.
 
   Source of truth: docs/TRD.md (FR-, NFR-, SEC- ids, risks R1-R9),
-  docs/ARCHITECTURE.md (schema, algorithms, API, ADR-001..014),
+  docs/ARCHITECTURE.md (schema, algorithms, API, ADR-001..015),
   docs/RESEARCH.md (claims tagged [verified]/[reported]/[inference]),
   docs/LOGO.md. openspec/ROADMAP.md orders the v0.1 changes in waves M0-M6.
 

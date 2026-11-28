@@ -17,17 +17,26 @@ To preview the landing page, open `site/index.html` in a browser, or enable GitH
 
 Specwave for OpenSpec is a local, real-time dashboard for spec-driven development with [OpenSpec](https://github.com/Fission-AI/OpenSpec) and a crew of coding sub-agents. It is a companion plugin for your agent harness plus one small binary. Claude Code is supported first.
 
+Specwave for OpenSpec is a companion to OpenSpec and is not affiliated with or endorsed by the OpenSpec project; OpenSpec is a project of Fission AI.
+
 > **Not SpecWeave.** This project is unrelated to [SpecWeave](https://spec-weave.com/) (`specweave` on npm), a separate tool with a similar name. Specwave for OpenSpec is published under the `@santekno` scope: the npm package is `@santekno/specwave` and the repository is `santekno/specwave`.
 
-## What it will show
+## What v0.1 will include
 
-- **Stage pipeline** per change: Explore → Propose → Specs → Design → Tasks → Apply → Verify → Archive, read from `openspec status --json`.
-- **Crew canvas**: the orchestrator and every sub-agent, who spawned whom, what each is doing, and how much context it has used.
-- **Message stream**: every brief, report and relay, replayable.
-- **Approval inbox**: approve or deny a permission request from the browser, with fallback to the terminal.
-- **Steering** (experimental): send a note to one running sub-agent, or pause it, without touching the terminal.
-- **Change board**: every change by phase, with task progress and the worktree each agent is in.
-- **Replay and export**: turn any session into a self-contained HTML file for demos and training.
+This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope-for-v01), one bullet per row.
+
+- **Distribution**: a Claude Code plugin, an npm launcher (`npx @santekno/specwave`), and GitHub Release binaries.
+- **Ingest**: Claude Code hooks over HTTP.
+- **Stage tracking**: Explore → Propose → Specs → Design → Tasks → Apply → Verify → Archive for each change, detected from skill names and Bash commands and reconciled against `openspec status --all --json`.
+- **Crew**: the orchestrator and every sub-agent as a tree, with who spawned whom, status, current activity, and run count.
+- **Messages**: every brief, report, relay, follow-up, resume, and error.
+- **Metering**: peak context tokens per agent, read from transcripts.
+- **Approvals**: approve or deny a permission request from the browser, with fallback to the terminal.
+- **Steering** (experimental flag): queue a note for one running sub-agent, delivered at its next hook, or soft-pause it, without touching the terminal.
+- **Change board**: every change grouped by phase, with task progress from the OpenSpec CLI.
+- **Worktrees**: the worktree and branch on each agent card.
+- **Output**: the live server, a redacted HTML export, replay, and a bundled demo session.
+- **UI**: a single page with light and dark themes, in English and Bahasa Indonesia.
 
 ## Planned install
 
@@ -49,7 +58,14 @@ npx @santekno/specwave --demo   # replay a bundled session, no agent needed
 | [docs/TRD.md](docs/TRD.md) | Requirements, scope, milestones |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, schema, algorithms, API, security |
 | [docs/LOGO.md](docs/LOGO.md) | Logo files and usage rules |
+| [openspec/ROADMAP.md](openspec/ROADMAP.md) | The v0.1 changes in wave order, with owners and dependencies |
 | [site/index.html](site/index.html) | Landing page prototype with a scripted, interactive crew demo |
+
+## Contributing and security
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): the OpenSpec change workflow, the roadmap, ownership, the dependency licence policy, and the release checklist.
+- [SECURITY.md](SECURITY.md): report a vulnerability privately; never in a public issue.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): Contributor Covenant 2.1.
 
 ## Principles
 
