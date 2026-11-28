@@ -127,6 +127,7 @@ specwave/
 ├── internal/
 │   ├── brand/              # the product name constant (TRD R6)
 │   ├── archtest/           # dependency-rule check, run as a Go test
+│   ├── config/             # TRD §7.3 keys: defaults, files, SPECWAVE_* env, flags, validation
 │   ├── adapter/            # harness payload → CrewEvent
 │   │   ├── adapter.go
 │   │   ├── claudecode/
@@ -156,6 +157,8 @@ specwave/
 │   ├── public/fonts/       # self-hosted Inter and JetBrains Mono, with OFL texts
 │   └── e2e/                # Playwright + axe browser checks (dev-only)
 ├── npm/                    # the `@santekno/specwave` launcher package
+├── scripts/
+│   └── licensecheck/       # Go-module licence check run by `make lint`; allowlist.txt holds reviewed exceptions
 ├── testdata/
 │   ├── events/             # CrewEvent samples: kinds.jsonl (one per kind), compat/ (NFR-07)
 │   ├── hooks/claude-code/<version>/*.json
@@ -484,7 +487,7 @@ Rules:
 
 - The response body for a decision is `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`, or `"deny"` with a `message`. `decision` is an object.
 - The broker never produces `allow` or `deny` on its own. Timeout, shutdown, a disconnecting last viewer, and internal errors all produce an empty body.
-- The hold window (`approval.hold_seconds`, default 120) must be shorter than the hook's own timeout.
+- The hold window (`approval.hold_seconds`, default 120) must be shorter than the hook's own 150 s timeout. `internal/config` enforces it at start: `MaxHoldSeconds` is 140 (`PermissionHookTimeoutSeconds` 150 minus a 10 s margin), and a larger value stops `serve` with a message citing the hook timeout. It is never clamped (user decision 2026-11-28, ADR-024); the broker can rely on the configured value being ≤ 140.
 - Every request and decision is written to the event log, including who decided and how long it took.
 - If the server restarts mid-hold, the connection drops, the hook fails open, and the terminal prompt appears.
 
@@ -652,12 +655,12 @@ All four require the token.
 │   └── <session_id>/
 │       ├── events.jsonl     # append-only system of record
 │       └── meta.json        # harness, versions, first/last ts
-└── config.yaml              # optional
+└── config.yaml              # optional project config (TRD §7.3, docs/CONFIG.md); read, never written
 ```
 
 - **Append:** `O_APPEND` writes of one JSON object per line. A torn final line is discarded on recovery.
 - **Recovery:** on start, the current session's log is replayed through the projector. 100k events replay in well under a second. Lines longer than the 1 MiB hook body limit plus a margin are rejected before `event.Decode` (§5 Compatibility), and the id generator is seeded with the last id read (`event.FloorID`) so new ids sort after the log.
-- **Retention:** sessions older than 30 days are deleted at start.
+- **Retention:** sessions older than 30 days are deleted at start, unless `store.keep` is `true`.
 - **Content capture:** when `store.capture_content` is `false`, adapters drop prompt and tool I/O text before the event is written; only hashes and lengths are kept so correlation still works.
 - **Token on disk:** `run/token` is the only file that holds the plaintext token. `server.json` holds only `token_hash`, which a reader uses to confirm that the token file belongs to the live server. This amends the earlier rule that only the hash is kept on disk (ADR-023, §8).
 
@@ -705,7 +708,8 @@ Illustrative. Field names must be checked against the current hooks reference du
 Notes:
 
 - Hooks live in the plugin's own `hooks/hooks.json`. Hooks declared on a marketplace entry do not run.
-- Observational hooks use a 2 s timeout. `PermissionRequest` uses 150 s, above the 120 s hold window.
+- Observational hooks use a 2 s timeout. `PermissionRequest` uses 150 s, above the hold window (default 120 s, at most 140 s by config validation, §7.4).
+- **No browser from the hook.** The `SessionStart` command runs `serve --detach --quiet`, so it never opens a browser: `open_browser` applies only to an interactive foreground `serve` or `npx @santekno/specwave`, and `--detach` or `--quiet` open one only with an explicit `--open` (ADR-027).
 - **Port strategy.** The MVP uses fixed port 4777. If the port is taken, `serve` exits 1 with a message naming the owning process when the OS reports it (`lsof` or `netstat`, best effort); if the holder is another Specwave server, the message gives its pid and version and suggests `specwave stop` in that project. `serve --port 0` picks a free port and records it in `.specwave/run/server.json`; the hooks below still target 4777, so this is for tests and development. The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url`, so a configurable port cannot rely on it. The fallback is a command hook: `specwave hook`, which reads the payload on stdin, reads the port from `.specwave/run/server.json`, forwards it, and prints the response.
 - **Steering needs no extra hooks.** Notes and pauses ride on the `PreToolUse`, `PostToolUse`, and `SubagentStop` hooks that are already registered.
 
@@ -831,7 +835,8 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 
 - **Build:** `make build` runs the `web` target first, then `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=… -X main.commit=… -X main.date=…"` into `dist/specwave` (`OUTDIR` defaults to `dist`). `VERSION` defaults to `git describe --tags --always --dirty`. The `web` target runs `pnpm --dir web install --frozen-lockfile` when `web/node_modules` is missing, then `pnpm --dir web build`: generate `tokens.css`, `tsc --noEmit`, `vite build`, `check-dist.mjs`, and `stage-embed.mjs` (copy `web/dist` into `internal/web/bundle/dist`). It is skipped only when `web/package.json` is absent; a missing pnpm or a stale lockfile fails the build. Plain `go build` still works without a web build, embedding the committed placeholder (§4).
 - **Web toolchain:** Node ≥ 20.19 (Vite 7 needs `^20.19 || >=22.12`), pnpm pinned by `packageManager` in `web/package.json`. Runtime dependency: Preact. Build and test: TypeScript, Vite 7, Vitest, happy-dom, Testing Library; e2e: Playwright and `@axe-core/playwright` (dev-only, never in `web/dist`). Lint is an in-repo, dependency-free script (`web/scripts/lint-lib.mjs`), not stylelint (ADR-022).
-- **Makefile targets:** `build`, `web`, `web-install`, `test` (`go-test`: `go test -race ./...`, which includes the `internal/archtest` dependency check, plus `web-test`: `pnpm --dir web test`), `lint` (`vet`: `go vet ./...`, `fmt-check`: `gofmt -l` must print nothing, plus `web-lint`: `pnpm --dir web lint`), `smoke`, `clean` (removes `dist/`, `web/dist`, and `internal/web/bundle/dist`), and `all` (lint, test, build). `web-lint` and `web-test` run only when `web/package.json` and `web/node_modules` exist, so a Go-only checkout still passes `make lint test`; `WEB_CHECKS=0` skips them explicitly. `make smoke` checks that `dist/specwave` is under 25 MB (NFR-04) and that `serve` (port 4779, run from `dist/smoke`) answers `GET /` with `web/dist/index.html` byte for byte and a CSP header, so a binary embedding the placeholder fails. The Makefile works with GNU Make 3.81 and later.
+- **Makefile targets:** `build`, `web`, `web-install`, `test` (`go-test`: `go test -race ./...`, which includes the `internal/archtest` dependency check, plus `web-test`: `pnpm --dir web test`), `lint` (`vet`: `go vet ./...`, `fmt-check`: `gofmt -l` must print nothing, `license-check`: `go run ./scripts/licensecheck`, plus `web-lint`: `pnpm --dir web lint`), `smoke`, `clean` (removes `dist/`, `web/dist`, and `internal/web/bundle/dist`), and `all` (lint, test, build). `web-lint` and `web-test` run only when `web/package.json` and `web/node_modules` exist, so a Go-only checkout still passes `make lint test`; `WEB_CHECKS=0` skips them explicitly. `make smoke` checks that `dist/specwave` is under 25 MB (NFR-04) and that `serve` (port 4779, run from `dist/smoke`) answers `GET /` with `web/dist/index.html` byte for byte and a CSP header, so a binary embedding the placeholder fails. The Makefile works with GNU Make 3.81 and later.
+- **Licence check:** `scripts/licensecheck` (standard library only, offline once modules are cached) lists every module that provides a package to the build or the tests (`go list -deps -test -json ./...`) and requires each LICENSE/LICENCE/COPYING/UNLICENSE file to hold only MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, or ISC text; NOTICE files are scanned for forbidden licence names. A module the classifier cannot prove passes only with a reviewed `module@version` line in `scripts/licensecheck/allowlist.txt` (today `go.yaml.in/yaml/v3@v3.0.6`, `MIT AND Apache-2.0`); an entry can never waive a forbidden licence, and a version bump fails until the line is re-reviewed (ADR-026). npm packages are checked separately, with the web build.
 - **Name:** the Makefile's `NAME ?= specwave` and `NAME` in `web/src/brand.ts` must match `internal/brand.Name` (TRD R6). They are the only copies of the name outside Go code; rename all three together.
 - **Release:** a tag triggers GoReleaser: five platform archives, `checksums.txt`, cosign signature, SBOM, GitHub provenance attestation.
 - **Channels:**
@@ -864,6 +869,8 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | User forgets a paused agent | The pause lifts after `interaction.pause_max_seconds` and the card says so |
 | Ingest queue full | Events are dropped and counted; the agent is never slowed |
 | Binary built without the web UI (`go build` with no staged bundle) | `GET /` serves the committed placeholder page with the same headers; the server works otherwise. `make smoke` fails such a binary, so CI never ships it |
+| Invalid configuration value (wrong type, out of range, `approval.hold_seconds` > 140, unreadable or malformed config file, file over 1 MiB) | `serve` prints every problem with key, value, source, and allowed values, and exits before creating runtime files: `2` when a flag holds the bad value, `1` for a file or `SPECWAVE_*` variable. Hooks meanwhile fail open as for "Server not running" |
+| Unknown configuration key or `SPECWAVE_*` name | A warning in the server log suggests the closest known name; the server starts with the remaining values |
 
 ---
 
@@ -894,3 +901,7 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-021 | Licence-policy exception: MPL-2.0 is allowed for test-only tools that are never distributed (today `axe-core` and `@axe-core/playwright`, dev dependencies of `web/e2e`). It does not cover runtime or build-time dependencies or anything that reaches `web/dist` or the binary; those stay MIT, BSD, Apache-2.0, or ISC (TRD §14). Vite 8 was rejected for this reason, because it hard-depends on `lightningcss` (MPL-2.0) at build time | Accepted 2026-11-28 by user decision (`add-web-ui-shell`) |
 | ADR-022 | UI build: Preact + TypeScript on Vite 7 with esbuild JSX (no Babel preset); `web/tokens/tokens.json` is the token source and `tokens.css` is generated from it; lint is an in-repo, dependency-free script rather than stylelint (whose tree adds Python-2.0, CC0-1.0, and MIT-0 packages); the build copies `web/dist` into `internal/web/bundle/dist` (git-ignored) and a committed placeholder is embedded when that copy is absent, so `go build` never needs Node (§4, §12, §14) | Accepted 2026-11-28 (`add-web-ui-shell`) |
 | ADR-023 | The per-start token is also written to `.specwave/run/token` (`0600`, before `server.json`) so that an attaching `serve --open`, or the foreground parent of `serve --detach --open`, can rebuild the dashboard link. `server.json` keeps only `token_hash`, which the reader uses to check the file belongs to the live server; the file is removed on stop only when it matches. This amends the earlier "only the hash on disk" rule (§9). `serve --open` ships in `add-api-auth-guard`, not `add-specwave-skill`. The browser keeps the token in memory only, not in `sessionStorage` | Accepted 2026-11-28 by user decision (`add-api-auth-guard`) |
+| ADR-024 | Reject `approval.hold_seconds` above 140 s at start (10 s below the 150 s `PermissionRequest` hook timeout); never clamp it (§7.4) | Accepted 2026-11-28 by user decision (`add-config-loading`) |
+| ADR-025 | Configuration in `internal/config`: one immutable `Config` resolved at start, merged key by key from flags > `SPECWAVE_*` > project file > user file > defaults with the source of each value kept; files parsed with `go.yaml.in/yaml/v3` (MIT and Apache-2.0, pure Go; approved by the user 2026-11-28) as strict YAML 1.2, not a hand-written parser or JSON; unknown keys warn, invalid values stop `serve`; no reload | Accepted 2026-11-28 (`add-config-loading`) |
+| ADR-026 | The Go-module licence policy is enforced by an in-repo, standard-library check (`scripts/licensecheck`) in `make lint`, not by `go-licenses` or another external tool; exceptions are reviewed and pinned per `module@version` and cannot waive a forbidden licence (§14) | Accepted 2026-11-28 (`add-config-loading`) |
+| ADR-027 | `open_browser` applies only to an interactive foreground `serve` or `npx @santekno/specwave`; `serve --detach` and `serve --quiet` never open a browser unless `--open` is passed, so the `SessionStart` hook never does (§10). An explicit `--open` always opens and `--open=false` never does; an attaching interactive `serve` opens like a fresh one. Wired on top of `serve --open` (ADR-023); the detached child always gets `--open=false` | Accepted 2026-11-28 by user decision (`add-config-loading`) |

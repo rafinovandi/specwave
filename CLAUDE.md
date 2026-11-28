@@ -8,11 +8,13 @@ Implementation has started with change `bootstrap-go-skeleton`: a Go module, the
 
 What exists today:
 
-- `go.mod`, `cmd/specwave/`, `internal/` — the server skeleton. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test. `internal/web` serves the embedded UI with the CSP, `nosniff`, and `Referrer-Policy` headers.
+- `go.mod`, `cmd/specwave/`, `internal/` — the server skeleton. `internal/brand` holds the name constant; `internal/archtest` checks the dependency rule as a Go test; `internal/config` resolves the TRD §7.3 settings. `internal/web` serves the embedded UI with the CSP, `nosniff`, and `Referrer-Policy` headers. The only third-party Go module is `go.yaml.in/yaml/v3` (MIT and Apache-2.0).
 - `web/` — the dashboard UI (ARCHITECTURE.md §12). `web/tokens/tokens.json` is the design-token source; `web/src/tokens.css` is generated from it. `web/e2e/` holds Playwright + axe checks.
+- `scripts/licensecheck/` — the Go-module licence check run by `make lint`; reviewed exceptions in `allowlist.txt`.
 - `Makefile`, `.github/workflows/ci.yml` — build, lint, test, and smoke check (see Commands).
 - `docs/TRD.md` — requirements (`FR-…`, `NFR-…`, `SEC-…` ids), scope, milestones M0–M6, risks R1–R9.
 - `docs/ARCHITECTURE.md` — system design, `CrewEvent` schema, algorithms, HTTP API, security model, ADRs. Refers to TRD ids.
+- `docs/CONFIG.md` — user reference for the TRD §7.3 configuration keys, `SPECWAVE_*` variables, file locations, and precedence (`internal/config`).
 - `docs/RESEARCH.md` — competitive analysis and feasibility. Claims are tagged **[verified]**, **[reported]**, or **[inference]**; keep that tagging when editing.
 - `docs/LOGO.md` + `assets/logo/` — logo files and usage rules.
 - `site/index.html` — landing page prototype.
@@ -38,7 +40,7 @@ Build, lint, and test (ARCHITECTURE.md §14; needs Go 1.23+, and for the UI Node
 
 ```bash
 make build        # pnpm --dir web build (installs with --frozen-lockfile if web/node_modules is missing; tokens, tsc, Vite, dist check, copy into internal/web/bundle/dist), then CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=…" into dist/specwave
-make lint         # go vet ./..., gofmt -l (must print nothing), and pnpm --dir web lint
+make lint         # go vet ./..., gofmt -l (must print nothing), the Go-module licence check (scripts/licensecheck), and pnpm --dir web lint
 make test         # go test -race ./... (includes internal/archtest) and pnpm --dir web test
 make smoke        # dist/specwave under 25 MB, and serve answers GET / with web/dist/index.html and a CSP
 make clean        # remove dist/, web/dist, internal/web/bundle/dist

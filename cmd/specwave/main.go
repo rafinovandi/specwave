@@ -32,17 +32,18 @@ const (
 // env is everything a subcommand needs from the outside world, so tests can
 // run commands in-process against a temporary project directory.
 type env struct {
-	dir    string // project directory; .specwave/ is created here
-	exe    string // path of this binary, re-executed by serve --detach
-	stdout io.Writer
-	stderr io.Writer
+	dir     string   // project directory; .specwave/ is created here
+	exe     string   // path of this binary, re-executed by serve --detach
+	environ []string // process environment for config.Load; nil in tests means empty
+	stdout  io.Writer
+	stderr  io.Writer
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	e := env{stdout: os.Stdout, stderr: os.Stderr}
+	e := env{environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr}
 	var err error
 	if e.dir, err = os.Getwd(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: cannot determine the current directory: %v\n", brand.Name, err)

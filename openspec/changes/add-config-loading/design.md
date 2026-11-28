@@ -15,7 +15,11 @@ See proposal.md. The skeleton parses only `serve` flags. Several later packages 
 - **YAML parser:** `go.yaml.in/yaml/v3` (MIT/Apache-2.0, pure Go). Alternative: a hand-written subset parser. Rejected: YAML edge cases are not worth owning. Alternative: JSON config. Rejected: TRD fixes `config.yaml`.
 - **Environment mapping:** `SPECWAVE_` + key upper-cased with `.` → `_` (e.g. `SPECWAVE_STORE_CAPTURE_CONTENT`). Prefix derives from the brand constant.
 - **Resolution as layered maps** merged key by key, then decoded into a typed struct; each field keeps a `Source` tag (`flag|env|project|user|default`) for `specwave doctor`.
-- **Validation** in one function after merge so errors cite the winning source.
+- **Validation** in one function after merge so errors cite the winning source. Ranges: `port` 0–65535, `approval.hold_seconds` 1–140 (rejected above, no clamp; user decision 2026-11-28), `interaction.pause_max_seconds` 1–86400, `openspec.poll_seconds` 1–3600, `store.dir` non-empty without NUL, `ui.language` `en|id|auto`. A bad flag value exits 2 (usage error, TRD §7.1); a bad file or environment value exits 1.
+- **Strict YAML 1.2 typing** (`yes` is a string, not a bool; a quoted number is a string), files capped at 1 MiB, nested or dotted keys, duplicate keys rejected. Unknown keys and `SPECWAVE_*` names warn with the closest known name.
+- **User file location:** `$XDG_CONFIG_HOME/specwave/config.yaml` when `XDG_CONFIG_HOME` is absolute, else `$HOME/.config/specwave/config.yaml` (`USERPROFILE` on Windows when `HOME` is unset).
+- **`store.keep`** is a boolean, default `false` (TRD §8 named it without a type). `store.dir` is parsed and validated, but runtime files keep using `./.specwave` until `add-event-store` reads it.
+- **`open_browser`** (user decision 2026-11-28) applies only to an interactive foreground `serve` or `npx @santekno/specwave`; `--detach` and `--quiet` never open a browser unless `--open` is passed. Wired at the rebase onto `add-api-auth-guard`: `--open` maps to `open_browser` as a flag value, so an explicit `--open` or `--open=false` wins; otherwise `wantOpen` applies `open_browser` only without `--detach` and `--quiet`. The detached child always gets `--open=false`, so the link never reaches `server.log`.
 
 ## Flows
 
@@ -88,10 +92,10 @@ flowchart LR
   proj[(".specwave/config.yaml")] -- read --> ld
   env["process environment"] -- read --> ld
   ld --> mem["in-memory Config"]
-  mem --> log[(".specwave/run/server.log: unknown-key warnings")]
+  mem --> log[("server log: unknown-key warnings (stderr in the foreground, .specwave/run/server.log with --detach)")]
 ```
 
 ## Risks / Trade-offs
 
-- [New third-party dependency] → license checked in CI by `go-licenses`-style allowlist added with this change.
+- [New third-party dependency] → licence checked in `make lint` (so in CI) by `scripts/licensecheck`, a standard-library check over every module in `go list -deps -test`, with reviewed `module@version` exceptions in `scripts/licensecheck/allowlist.txt` (ADR-026), instead of `go-licenses`.
 - [Env var naming collisions with nested keys] → table-driven test over every key.

@@ -33,7 +33,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
 | 01 | `bootstrap-go-skeleton` | `server-lifecycle` | FR-04, SEC-01, SEC-05, NFR-03, NFR-04, TRD §8 git hygiene, `serve`/`stop`/`version`, `/healthz`, `internal/brand` name constant, `internal/archtest` adapter import rule, Makefile + CI | go-backend + release-engineer | — |
-| 02 | `add-config-loading` | `configuration` | TRD §7.3 keys and precedence | go-backend | 01 |
+| 02 | `add-config-loading` | `configuration` | TRD §7.3 keys, `SPECWAVE_*` env, precedence, `store.keep`, hold ≤ 140 s (ARCH §7.4), `docs/CONFIG.md`, Go-module licence check in `make lint` | go-backend + release-engineer | 01 |
 | 03 | `spike-hook-response-scope` | none (`skip_specs`) | M0 spikes R7, R8 | harness-adapter | — |
 | 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, ARCH §10 — **SEC** | harness-adapter | 01 |
 | 05 | `add-web-ui-shell` | `dashboard-shell` | FR-80 layout, FR-81, FR-84 focus and contrast baseline, FR-85 status token pairs, SEC-08 (+ `nosniff`, `Referrer-Policy`), NFR-04, NFR-09, ARCH §12, `web/tokens/tokens.json` token source, self-hosted fonts, `internal/web` embed with placeholder, `make smoke` + CI pnpm steps, local Playwright + axe e2e | frontend + release-engineer | 01 |

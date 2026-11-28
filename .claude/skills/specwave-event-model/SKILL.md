@@ -77,7 +77,6 @@ comes from `event.ts`.
 `.specwave/sessions/<session_id>/events.jsonl` (append-only, `O_APPEND`, one object per line, torn
 last line discarded on recovery; lines over 1 MiB plus a margin rejected before `Decode`; id
 generator seeded with the last id via `FloorID`) + `meta.json`. `.specwave/run/server.json` holds pid, host, port,
-generator seeded with the last id via `FloorID`) + `meta.json`. `.specwave/run/server.json` holds pid, host, port,
 `token_hash`, started_at, version (`0600`); `.specwave/run/token` holds this start's token for
-`serve --open` (`0600`, removed on stop). Retention 30 days at start. `store.capture_content: false` keeps only
+`serve --open` (`0600`, removed on stop). Retention 30 days at start unless `store.keep: true`. `store.capture_content: false` keeps only
 hashes and lengths of prompts and tool I/O.

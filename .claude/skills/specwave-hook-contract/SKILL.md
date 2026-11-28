@@ -43,7 +43,7 @@ dashboard decision. One note per response, oldest first.
 ## Timeouts (hooks.json)
 
 Observational hooks: `timeout: 2`. `PermissionRequest`: `timeout: 150`, above `approval.hold_seconds`
-(default 120). Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry.
+(default 120, at most 140; a larger value is rejected at start, never clamped). Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry.
 URL is fixed `http://127.0.0.1:4777/v1/hooks/claude-code` (no env interpolation in `url`, R1);
 `specwave hook` command forwarder is the fallback.
 

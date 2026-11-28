@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -18,17 +19,21 @@ import (
 
 	"github.com/santekno/specwave/internal/api"
 	"github.com/santekno/specwave/internal/brand"
+	"github.com/santekno/specwave/internal/config"
 )
 
 func TestParseServeFlagsDefaults(t *testing.T) {
 	var stderr bytes.Buffer
-	opts, _, ok := parseServeFlags(nil, &stderr)
+	opts, values, _, ok := parseServeFlags(nil, &stderr)
 	if !ok {
 		t.Fatalf("defaults rejected: %s", stderr.String())
 	}
-	want := serveOptions{host: "127.0.0.1", port: 4777}
+	want := serveOptions{host: "127.0.0.1"} // port comes from config.Load
 	if opts != want {
 		t.Errorf("defaults = %+v, want %+v", opts, want)
+	}
+	if len(values) != 0 {
+		t.Errorf("unset flags reported as config values: %+v", values)
 	}
 	if stderr.Len() != 0 {
 		t.Errorf("unexpected output %q", stderr.String())
@@ -40,26 +45,40 @@ func TestParseServeFlags(t *testing.T) {
 		name       string
 		args       []string
 		want       serveOptions
+		wantValues []config.Flag
 		wantOK     bool
 		wantStderr string
 	}{
 		{name: "all flags", args: []string{"--port", "5000", "--detach", "--quiet", "--open"},
-			want: serveOptions{host: "127.0.0.1", port: 5000, detach: true, quiet: true, open: true}, wantOK: true},
+			want: serveOptions{host: "127.0.0.1", detach: true, quiet: true, open: true},
+			wantValues: []config.Flag{
+				{Key: config.KeyOpenBrowser, Name: "--open", Value: "true"},
+				{Key: config.KeyPort, Name: "--port", Value: "5000"},
+			}, wantOK: true},
+		{name: "port given as its default still counts as set", args: []string{"-port=4777"},
+			want:       serveOptions{host: "127.0.0.1"},
+			wantValues: []config.Flag{{Key: config.KeyPort, Name: "--port", Value: "4777"}}, wantOK: true},
+		{name: "explicit --open=false is a config value", args: []string{"--open=false"},
+			want:       serveOptions{host: "127.0.0.1"},
+			wantValues: []config.Flag{{Key: config.KeyOpenBrowser, Name: "--open", Value: "false"}}, wantOK: true},
 		{name: "localhost maps to 127.0.0.1", args: []string{"--host", "localhost"},
-			want: serveOptions{host: "127.0.0.1", port: 4777}, wantOK: true},
+			want: serveOptions{host: "127.0.0.1"}, wantOK: true},
 		{name: "unsafe bind warns even when quiet", args: []string{"--host", "0.0.0.0", "--unsafe-bind", "--quiet"},
-			want: serveOptions{host: "0.0.0.0", port: 4777, quiet: true, unsafeBind: true}, wantOK: true, wantStderr: "WARNING"},
+			want: serveOptions{host: "0.0.0.0", quiet: true, unsafeBind: true}, wantOK: true, wantStderr: "WARNING"},
 		{name: "non-loopback refused", args: []string{"--host", "192.168.1.10"}, wantStderr: "--unsafe-bind"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			got, _, ok := parseServeFlags(tt.args, &stderr)
+			got, values, _, ok := parseServeFlags(tt.args, &stderr)
 			if ok != tt.wantOK {
 				t.Fatalf("ok = %v, want %v (stderr %q)", ok, tt.wantOK, stderr.String())
 			}
 			if ok && got != tt.want {
 				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+			if ok && !reflect.DeepEqual(values, tt.wantValues) {
+				t.Errorf("config values %+v, want %+v", values, tt.wantValues)
 			}
 			if !strings.Contains(stderr.String(), tt.wantStderr) {
 				t.Errorf("stderr %q does not contain %q", stderr.String(), tt.wantStderr)

@@ -56,7 +56,7 @@ Needs Go 1.23 or later and `make`. The web UI also needs Node 20.19 or later and
 
 ```bash
 make build                         # web UI (pnpm --dir web build), then static binary at dist/specwave (CGO_ENABLED=0)
-make lint test                     # go vet, gofmt check, go test -race ./..., plus pnpm web lint and test once web/node_modules exists
+make lint test                     # go vet, gofmt check, Go-module licence check, go test -race ./..., plus pnpm web lint and test once web/node_modules exists
 make smoke                         # binary under 25 MB and GET / serves the built UI with a CSP
 ./dist/specwave version
 
@@ -67,7 +67,7 @@ make smoke                         # binary under 25 MB and GET / serves the bui
 ./dist/specwave stop
 ```
 
-While `serve` runs, the dashboard shell (empty regions, no live data yet) is at `http://127.0.0.1:<port>/`, 4777 by default. A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`, `web/dist`, and the staged copy in `internal/web/bundle/dist`.
+While `serve` runs, the dashboard shell (empty regions, no live data yet) is at `http://127.0.0.1:<port>/`, 4777 by default. A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`, `web/dist`, and the staged copy in `internal/web/bundle/dist`. Settings come from flags, `SPECWAVE_*` variables, `./.specwave/config.yaml`, and `~/.config/specwave/config.yaml`; see [docs/CONFIG.md](docs/CONFIG.md).
 
 ## Documents
 
@@ -76,6 +76,7 @@ While `serve` runs, the dashboard shell (empty regions, no live data yet) is at 
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Demand, competitors, feasibility, naming check |
 | [docs/TRD.md](docs/TRD.md) | Requirements, scope, milestones |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, schema, algorithms, API, security |
+| [docs/CONFIG.md](docs/CONFIG.md) | Configuration keys, defaults, `SPECWAVE_*` variables, file locations, precedence |
 | [docs/LOGO.md](docs/LOGO.md) | Logo files and usage rules |
 | [openspec/ROADMAP.md](openspec/ROADMAP.md) | The v0.1 changes in wave order, with owners and dependencies |
 | [site/index.html](site/index.html) | Landing page prototype with a scripted, interactive crew demo |

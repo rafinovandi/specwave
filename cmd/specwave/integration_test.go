@@ -63,7 +63,45 @@ func runTests(m *testing.M) int {
 	openBrowser = func(context.Context, string) error {
 		return errors.New("browser opener disabled in tests")
 	}
+
+	// Isolate every child process from the real user config and from any
+	// SPECWAVE_* variables in the developer's shell. Done after the build so
+	// the go command keeps its real HOME (module and build caches).
+	if err := isolateConfigEnv(filepath.Join(tmp, "home")); err != nil {
+		fmt.Fprintln(os.Stderr, "isolate config environment:", err)
+		return 1
+	}
 	return m.Run()
+}
+
+// isolateConfigEnv points HOME, USERPROFILE, and XDG_CONFIG_HOME at an empty
+// home and removes SPECWAVE_* variables from this process's environment,
+// which every child inherits.
+func isolateConfigEnv(home string) error {
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return err
+	}
+	for k, v := range map[string]string{
+		"HOME":            home,
+		"USERPROFILE":     home,
+		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
+	} {
+		if err := os.Setenv(k, v); err != nil {
+			return err
+		}
+	}
+	prefix := strings.ToUpper(brand.Name) + "_"
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, prefix) {
+			if err := os.Unsetenv(name); err != nil {
+				return err
+			}
+		}
+	}
+	// A child binary has the real opener on the real PATH; with the default
+	// open_browser: true any foreground "serve" would open a real browser.
+	// Tests that need it on pass --open with a fake opener on PATH.
+	return os.Setenv(prefix+"OPEN_BROWSER", "false")
 }
 
 type result struct {
