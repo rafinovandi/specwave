@@ -1,0 +1,27 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "fb09b1f8-9d0d-4807-97eb-546d42beb362",
+  "permission_mode": "dontAsk",
+  "agent_id": "a66ac15846127ede3",
+  "agent_type": "spike-a",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "echo alpha-1",
+    "description": "Echo alpha-1"
+  },
+  "tool_response": {
+    "stdout": "alpha-1",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_012QcvX4zLxXTDKFEWMfhc2y",
+  "duration_ms": 772
+}

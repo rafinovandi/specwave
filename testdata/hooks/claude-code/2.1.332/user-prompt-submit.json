@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "fb09b1f8-9d0d-4807-97eb-546d42beb362",
+  "permission_mode": "dontAsk",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "This is a hook experiment. Use only the Agent tool; run no other tools yourself. In one message, launch two sub-agents in parallel (two Agent tool calls in the same message): one of type spike-a with the task \"Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.\" and one of type spike-b with the task \"Run `echo beta-1`, then `echo beta-2`, with Bash, one call at a time, then report.\" When both finish, print both reports verbatim and stop."
+}

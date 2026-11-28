@@ -58,7 +58,7 @@ These are settled decisions (ARCHITECTURE.md §1 and §16). Code or doc changes 
 - **Local and private.** Loopback bind only, per-start bearer token on mutating routes and the SSE stream, `Host`/`Origin` validation, strict CSP, agent text rendered as text nodes only, no telemetry. Exports are redacted by default.
 - **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code; this rules out copying from `spec-workflow-mcp`.
 
-Steering ships behind `interaction.steer` (default `false`) until the M0 spike confirms that `additionalContext` returned for a sub-agent's hook reaches that sub-agent (TRD R7).
+Steering ships behind `interaction.steer` (default `false`). The M0 spike (2026-11-28, Claude Code 2.1.332) confirmed that `additionalContext` returned for a sub-agent's hook reaches that sub-agent only, so notes are delivered directly to the target agent (TRD R7, ARCHITECTURE.md §7.5). The default stays `false` until the user decides otherwise.
 
 ## Landing page prototype (`site/index.html`)
 

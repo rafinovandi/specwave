@@ -433,10 +433,10 @@ Hook responses are the only channel back to an agent. The hooks reference (check
 
 | Response | Documented effect | Used for |
 |---|---|---|
-| `hookSpecificOutput.additionalContext` on `PreToolUse` / `PostToolUse` | The text is inserted next to the tool result as a system reminder | Delivering a note |
+| `hookSpecificOutput.additionalContext` on `PreToolUse` / `PostToolUse` | The text is inserted next to the tool result as a system reminder, in the conversation of the agent that raised the hook (verified on 2.1.332) | Delivering a note |
 | Top-level `decision: "block"` with `reason` on `SubagentStop` / `Stop` | The agent is sent back to keep working | Delivering a note to an agent that is about to finish |
 | `hookSpecificOutput.permissionDecision: "deny"` with `permissionDecisionReason` on `PreToolUse` | The tool call is refused with that reason | Soft pause |
-| `continue: false` with `stopReason` | Processing stops entirely | **Not used in v0.1.** Its scope inside a sub-agent is undocumented |
+| `continue: false` with `stopReason` | Processing stops entirely. Observed on 2.1.332 inside a sub-agent: only that sub-agent stops, silently (no `SubagentStop`; the orchestrator sees an empty `completed` result) | **Not used in v0.1** (ADR-013) |
 
 ```mermaid
 sequenceDiagram
@@ -466,8 +466,12 @@ Rules:
 - **Pause** sets a flag for the agent. Each `PreToolUse` from that agent is answered with `permissionDecision: "deny"` and `permissionDecisionReason: "Paused from Specwave. Wait for the user to resume."` The flag clears on resume or after `interaction.pause_max_seconds`.
 - **Never** set `updatedInput`, never return `allow` from this path, and never emit `continue: false`.
 - **Server down or flag off:** hooks get `{}` or fail open. Notes cannot be queued, and the UI says so.
+- **Timing.** A note returned on `PreToolUse` reaches the agent with that tool's result, not before the call runs, so a note cannot stop the call it rides on. Only a pause (`deny`) can (RESEARCH.md §5.8).
+- **A denied agent may end its turn rather than wait.** In the spike, one sub-agent that met the pause reason finished and reported the pause. A pause can therefore end a sub-agent's work, and the card must not promise that resume continues it (RESEARCH.md §5.8).
 
-**Open point (TRD R7).** The docs say hooks run inside sub-agents and that tool events carry the sub-agent's `agent_id`. They do not state that `additionalContext` returned for a sub-agent's tool hook is inserted into that sub-agent's own conversation. The M0 spike settles it. If it is not, the fallback is to deliver the note to the orchestrator at its next hook, prefixed with the target agent's name, and let the orchestrator relay it.
+**Resolved (TRD R7, M0 spike, Claude Code 2.1.332, 28 Nov 2026).** `additionalContext` returned for a sub-agent's `PreToolUse` or `PostToolUse` lands in that sub-agent's own conversation only. This held for foreground and background sub-agents. In the spike, the sibling and the orchestrator did not receive it (RESEARCH.md §5.8). `decision: "block"` on a sub-agent's `SubagentStop` resumes that sub-agent, and `permissionDecision: "deny"` shows its reason to that sub-agent only.
+
+**Steering delivery decision:** Specwave delivers each note directly to its target agent, in the response to that agent's own next `PreToolUse`, `PostToolUse`, or first `SubagentStop` hook (matched by `agent_id`), and relays through the orchestrator only when the target agent has ended and the user resends an expired note (ADR-016).
 
 ---
 
@@ -740,7 +744,8 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-009 | OpenSpec state read only through `--json` CLI output | Accepted |
 | ADR-010 | MIT license | Accepted |
 | ADR-011 | Attach through hooks; never own a PTY or launch the agent | Accepted |
-| ADR-012 | Talk back to agents only through documented hook responses: `additionalContext`, `decision: "block"`, `permissionDecision: "deny"` | Accepted, sub-agent delivery pending the M0 spike |
-| ADR-013 | Do not use `continue: false` until its scope inside a sub-agent is confirmed | Accepted |
+| ADR-012 | Talk back to agents only through documented hook responses: `additionalContext`, `decision: "block"`, `permissionDecision: "deny"` | Accepted. Sub-agent delivery verified on Claude Code 2.1.332 (M0 spike, 28 Nov 2026); notes go directly to the target agent (§7.5) |
+| ADR-013 | Do not use `continue: false` until its scope inside a sub-agent is confirmed | Accepted. Scope confirmed on 2.1.332: it stops only the issuing sub-agent, but silently (no `SubagentStop`, empty `completed` result for the orchestrator). Kept unused in v0.1; revisit for the v0.2 hard stop |
 | ADR-015 | Keep the name; ship as "Specwave for OpenSpec" under the `@santekno` npm scope, with a "Not SpecWeave" notice | Accepted |
 | ADR-014 | Adopt viewer features only where they serve interaction: change board, worktree labels, later a read-only artifact viewer | Accepted |
+| ADR-016 | Deliver each steering note directly to its target agent's own next hook, matched by `agent_id`; relay through the orchestrator only when the user resends an expired note (§7.5) | Accepted 2026-11-28 (`spike-hook-response-scope`, TRD R7 passed on Claude Code 2.1.332) |

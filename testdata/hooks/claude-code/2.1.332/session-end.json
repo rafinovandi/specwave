@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "fb09b1f8-9d0d-4807-97eb-546d42beb362",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}

@@ -112,7 +112,7 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 | Codex CLI adapter | v0.2 |
 | MCP `request_approval` for semantic approvals | v0.2 |
 | Read-only artifact viewer linked to agents (click a task, see who is working on it) | v0.2 |
-| Hard stop of one agent (`continue: false`), once its scope inside a sub-agent is confirmed | v0.2 |
+| Hard stop of one agent (`continue: false`). Its scope was confirmed per sub-agent on 2.1.332 (R8); v0.2 must also tell the orchestrator why the agent stopped | v0.2 |
 | Search across changes, messages, and agents | v0.3 |
 | OpenTelemetry receiver (`parent_agent_id`, cost) | v0.2 |
 | Custom pipelines (`specwave.yaml`, OpenSpec custom schemas) | v0.3 |
@@ -159,7 +159,7 @@ The dashboard shows the change entering `apply`, six sub-agent cards appearing u
 3. At that agent's next tool call the note is injected into its context and the card shows **Delivered** with the time.
 4. If the agent finishes before the note is delivered, the note is returned to the orchestrator's queue and the user is told.
 
-**Pause** works the same way: while an agent is paused, its tool calls are denied with the reason "Paused from Specwave" until the user resumes it.
+**Pause** works the same way: while an agent is paused, its tool calls are denied with the reason "Paused from Specwave" until the user resumes it. A sub-agent that meets the pause may end its turn instead of waiting (RESEARCH.md §5.8).
 
 ### 4.5 Export and replay
 
@@ -251,7 +251,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 ### 5.8 Steering and pause
 
-Enabled with `interaction.steer: true` (default `false` in v0.1 while delivery inside sub-agents is being validated; see R7).
+Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 spike confirmed delivery inside sub-agents on Claude Code 2.1.332 (R7). Changing the default is a separate decision, to be taken once `add-steering-queue` ships.
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
@@ -260,7 +260,7 @@ Enabled with `interaction.steer: true` (default `false` in v0.1 while delivery i
 | FR-69 | If an agent reaches `SubagentStop` with notes still queued, respond with `decision: "block"` and the note as `reason` at most once per agent, so the agent handles it before finishing. | P1 | The agent continues, then stops normally on the next attempt. |
 | FR-6A | Show each note's state on the card: `queued`, `delivered` (with time), or `expired`. Notes for an agent that has ended are marked expired and surfaced to the user. | P1 | — |
 | FR-6B | Delivered text is prefixed with a fixed line identifying it as a note from the user via Specwave, so the agent and the transcript show its origin. | P1 | — |
-| FR-6C | Soft pause: while an agent is paused, answer its `PreToolUse` hooks with `permissionDecision: "deny"` and a fixed reason. Resume clears it. A pause expires automatically after 10 minutes. | P2 | A paused agent makes no tool calls; resuming restores normal flow. |
+| FR-6C | Soft pause: while an agent is paused, answer its `PreToolUse` hooks with `permissionDecision: "deny"` and a fixed reason. Resume clears it. A pause expires automatically after 10 minutes. | P2 | A paused agent's tool calls are refused with the reason; after resume its hooks get normal responses again. A paused sub-agent may end its turn instead of waiting (RESEARCH.md §5.8), so resume does not guarantee it continues. |
 | FR-6D | Steering never changes a tool's input and never approves anything. `updatedInput` is not used. | P0 | Code review check; no code path sets it. |
 
 ### 5.9 Change board and worktrees
@@ -387,7 +387,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 
 | Component | Minimum | Tested | Notes |
 |---|---|---|---|
-| Claude Code | 2.1.307 | latest | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. |
+| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. |
 | OpenSpec CLI | 1.11.0 | 1.17.x, 2.2.x | Optional. Read through `--json` output only. |
 | Browsers | last 2 versions of Chrome, Edge, Firefox, Safari | | SSE and CSS `color-mix()` required. |
 | Go (build) | 1.23 | | Not needed by users. |
@@ -456,8 +456,8 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | R4 | Hook latency may be felt in long sessions. | Enforce NFR-01; make every hook except `PermissionRequest` return immediately. |
 | R5 | Upstream or the harness vendor ships an overlapping feature. | Keep the differentiators in §1: OpenSpec awareness, approvals, replay. |
 | R6 | Name is one letter from SpecWeave, an active tool in a neighbouring category, and matches two small "SpecWave" repos. | **Accepted with mitigations:** publish only as `@santekno/specwave`, never the unscoped name; write "Specwave for OpenSpec" on first mention; keep the "Not SpecWeave" notice in the README and on the site. Revisit if confusion shows up in issues or if the other project objects. The binary and package name remain a single constant so a rename stays cheap. **Checkpoint:** the first npm publish is blocked until the maintainer re-confirms this decision, per the release checklist in `CONTRIBUTING.md` (and `docs/RELEASING.md` once it exists). |
-| R7 | `additionalContext` is documented for tool hooks, and hooks run inside sub-agents, but the docs do not state that context returned to a sub-agent's hook lands in that sub-agent's conversation. | M0 spike. Steering ships behind `interaction.steer` until it passes. If it fails, notes are delivered to the orchestrator with the target agent named. |
-| R8 | The scope of `continue: false` inside a sub-agent is undocumented: it may stop the whole session. | Not used in v0.1. Pause uses `permissionDecision: "deny"`, whose effect is documented. |
+| R7 | `additionalContext` is documented for tool hooks, and hooks run inside sub-agents, but the docs do not state that context returned to a sub-agent's hook lands in that sub-agent's conversation. | **Resolved, passed (M0 spike, Claude Code 2.1.332, 28 Nov 2026).** `additionalContext` returned to a sub-agent's `PreToolUse`/`PostToolUse` lands in that sub-agent's conversation only, for foreground and background sub-agents (RESEARCH.md §5.8). Notes are delivered directly to the target agent (ARCHITECTURE §7.5). The orchestrator relay is kept only for notes that expire when their agent ends (ADR-016). `interaction.steer` still defaults to `false`; changing it is a separate user decision (§5.8). |
+| R8 | The scope of `continue: false` inside a sub-agent is undocumented: it may stop the whole session. | **Resolved (M0 spike, Claude Code 2.1.332, 28 Nov 2026).** It stops only the issuing sub-agent; the sibling and the orchestrator continue. But it is silent: the tool call on `PreToolUse` still runs, no `SubagentStop` fires, and the orchestrator sees `status: "completed"` with an empty report (RESEARCH.md §5.8). Still not used in v0.1 (ADR-013). Pause uses `permissionDecision: "deny"`. |
 | R9 | Scope creep toward a general OpenSpec UI. | The adopt/skip table in RESEARCH.md §4.5 is the boundary. New viewer features need a link to an interaction use case. |
 
 ---
