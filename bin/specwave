@@ -158,6 +158,8 @@ reports_version() {
 	out=
 	[ "$probe_status" -eq 0 ] && out=$(head -n 1 "$probe_file" 2>/dev/null)
 	rm -f "$probe_file"
+	# Splitting the version line into fields is the point; globbing is off (set -f).
+	# shellcheck disable=SC2086
 	set -- $out
 	[ "$#" -ge 2 ] && [ "$1" = "$name" ] && [ "${2#v}" = "$version" ]
 }
@@ -180,6 +182,8 @@ sha256() {
 # owned by this user with no group or other write permission.
 private_dir() {
 	[ -d "$1" ] && [ ! -L "$1" ] || return 1
+	# Splitting the ls line into fields is the point; globbing is off (set -f).
+	# shellcheck disable=SC2046
 	set -- $(ls -ldn -- "$1" 2>/dev/null)
 	[ "$#" -ge 3 ] && [ "$3" = "$(id -u)" ] || return 1
 	case $1 in
