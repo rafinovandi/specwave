@@ -66,6 +66,7 @@
   - Round 1 (qa stage 3): non-compact writer round trip; go-backend canonicalised Payload/Extra; reran compat suite. Round 2 (gates): id rule, corrupt-line error, canonical MarshalJSON, Extra validation, UTF-8 keys, FuzzDecode, Floor, line-cap note; reran security. Round 3 (security nits): ULID saturation + far-future floor, quoted Extra field names; reran security. QA evidence reused for rounds 2–3 (no scenario-level behaviour changed). Docs-keeper updated after round 2; orchestrator added round-3 API lines.
 - [x] 7.3 Write `add-crewevent-schema-commit.txt` and `PR-06-add-crewevent-schema.md` in the session scratchpad and show both raw; verify nothing is committed until the user says so
   - Commit message and PR body written to the session scratchpad delivery folder and shown with the PR.
+- [x] 7.4 Archive sweep 2026-11-28: CLAUDE.md "What exists today" now lists `internal/event` (the `CrewEvent` schema) and `testdata/events/`, which it had omitted.
 
 ## Workflow follow-up
 

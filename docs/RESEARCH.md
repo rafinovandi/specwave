@@ -275,7 +275,7 @@ Checked on 28 Nov 2026:
 | `Cyning12/SpecWave` | A multi-host coding CLI published as `npx spec-wave` | verified |
 | `codeHappyDananx/SpecWave` | Unrelated repo, ~31 stars | verified |
 
-**Assessment.** "Specwave" is one letter from an active tool in the same space, and the exact spelling is already used by two small repos. It is usable as a working name, but it carries a real confusion and search-ranking cost. Settle the name before publishing to npm or announcing publicly. **[inference]**
+**Assessment.** "Specwave" is one letter from an active tool in the same space, and the exact spelling is already used by two small repos. It carries a real confusion and search-ranking cost, so the name had to be settled before publishing to npm or announcing publicly; the decision below settles it. **[inference]**
 
 **What SpecWeave is (checked 28 Nov 2026, spec-weave.com).** An MIT CLI (3.1.0) plus a free desktop app. It keeps a spec, a task ledger, and hand-off notes in git so that another agent can continue the work when one tool reaches its usage limit. It uses its own increment format, runs agents through its own coordinator, and lists ten supported tools. It is adjacent to Specwave, not the same product: it owns the workflow and the agents, where Specwave attaches to an OpenSpec session and adds live interaction. **[verified from the vendor's own page; adoption figures there are self-reported]**
 

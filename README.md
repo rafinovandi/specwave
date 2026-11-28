@@ -11,7 +11,7 @@
 
 ---
 
-> **Status: early development.** Nothing is installable yet. The Go server skeleton builds from source (see [Development](#development)); the documents below define the rest of what will be built.
+> **Status: early development.** Nothing is installable yet. What builds from source today (see [Development](#development)): the `serve`, `stop`, `hook`, and `version` commands, the dashboard shell (no live data yet), the API's token and `Host`/`Origin` guard, configuration loading, and the `specwave hook` forwarder. Hook ingest, the plugin, and the rest are defined in the documents below and are still to be built.
 
 To preview the landing page, open `site/index.html` in a browser, or enable GitHub Pages for this repository (branch `main`, folder `/`) and visit `/site/`.
 
@@ -82,7 +82,7 @@ SPECWAVE_DEBUG=1 ./dist/specwave hook < testdata/hooks/claude-code/2.1.332/stop.
 
 Run `hook` from the same directory as `serve`. Until the hook ingest route is built, the server answers a non-2xx status (no ingest route yet), so `hook` prints nothing; with `SPECWAVE_DEBUG=1` it reports `specwave hook: POST to port 5900: status …`, which shows the payload reached the server. Without a server it reports `no server for this project`.
 
-For Claude Code, `hooks/hooks.command.json` registers every hook event as `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true` (timeouts 3 s, and 160 s for `PermissionRequest`), so the plugin follows whatever port the server recorded. Each event then costs one process start (p99 under 30 ms measured). The plugin itself comes with `add-claude-code-plugin`; its default `hooks/hooks.json` already uses `specwave hook` for `SessionStart` and `SessionEnd`.
+For Claude Code, `hooks/hooks.command.json` registers every hook event as `"${CLAUDE_PLUGIN_ROOT}/bin/specwave" hook || true` (timeouts 3 s, and 160 s for `PermissionRequest`), so the plugin follows whatever port the server recorded. Each event then costs one process start (p99 under 30 ms measured). The plugin itself, with its default `hooks/hooks.json`, comes with `add-claude-code-plugin`; that file uses `specwave hook` for `SessionStart` and `SessionEnd` and HTTP hooks for every other event.
 
 ## Documents
 
