@@ -49,6 +49,17 @@ URL is fixed `http://127.0.0.1:4777/v1/hooks/claude-code` (no env interpolation 
 
 ## Open points
 
-- R7: does `additionalContext` for a sub-agent's hook land in that sub-agent? Spike
-  `spike-hook-response-scope` decides. Fallback: deliver to the orchestrator, naming the target agent.
-- R8: scope of `continue: false` in a sub-agent. Not used in v0.1.
+- R7, resolved on Claude Code 2.1.332 (spike `spike-hook-response-scope`, 28 Nov 2026):
+  `additionalContext` for a sub-agent's `PreToolUse`/`PostToolUse` lands in that sub-agent only
+  (foreground and background); the sibling and the orchestrator do not get it. **Delivery decision
+  (ARCH §7.5, ADR-016): deliver each note directly to its target agent's own next hook, matched by
+  `agent_id`. Relay through the orchestrator only when the user resends an expired note.**
+  PreToolUse context arrives with the tool result, not before the call runs. A sub-agent that
+  meets the pause `deny` may end its turn rather than wait.
+- R8, resolved on 2.1.332: `continue: false` stops only the issuing sub-agent, silently. The tool
+  call still runs, no `SubagentStop` fires, and the orchestrator sees `completed` with empty
+  content. Still forbidden in v0.1 (ADR-013).
+- Fixtures: `testdata/hooks/claude-code/2.1.332/`. 2.1.332 adds `prompt_id` (all but `SessionStart`),
+  `effort` (tool, stop events), and `background_tasks`, `session_crons`, `last_assistant_message`,
+  `stop_hook_active` (`SubagentStop`). A background Agent's result arrives as a `UserPromptSubmit`
+  whose `prompt` is a `<task-notification>` block, which is not user input (RESEARCH §5.8).

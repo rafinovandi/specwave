@@ -28,7 +28,9 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 5. **OpenSpec through its CLI only (ADR-009).** `openspec … --json` only. No markdown parsing. CLI output
    wins over inference. Skill names discovered at session start. Never refuse to start on an
    OpenSpec version (FR-26).
-6. **Steering is gated.** `interaction.steer` defaults to `false` until the M0 spike confirms delivery (R7).
+6. **Steering is gated.** `interaction.steer` defaults to `false`. The M0 spike (2026-11-28, Claude Code
+   2.1.332) confirmed direct delivery to the target sub-agent (R7, ARCH §7.5); the default stays `false`
+   until the user decides otherwise.
    Notes come only from the token-gated API, verbatim, in the fixed envelope (SEC-11).
 
 ## Structure

@@ -1,0 +1,81 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000004",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000004.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "e1222714-07d8-408d-9906-6a57196f309b",
+  "permission_mode": "dontAsk",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Spike A echo runs",
+    "prompt": "Run `echo alpha-1`, then `echo alpha-2`, then `echo alpha-3`, with Bash, one call at a time, then report.",
+    "subagent_type": "spike-a",
+    "run_in_background": false
+  },
+  "tool_response": {
+    "status": "completed",
+    "prompt": "Run `echo alpha-1`, then `echo alpha-2`, then `echo alpha-3`, with Bash, one call at a time, then report.",
+    "agentId": "afdeed22bc498323d",
+    "agentType": "spike-a",
+    "toolsUsed": [
+      "Bash"
+    ],
+    "harnessNoteCount": 0,
+    "harnessTailCount": 0,
+    "harnessSectionHash": "5feceb66ffc86f38",
+    "content": [],
+    "resolvedModel": "claude-haiku-5-5",
+    "totalDurationMs": 2378,
+    "totalTokens": 3208,
+    "totalToolUseCount": 1,
+    "usage": {
+      "output_tokens_details": {
+        "thinking_tokens": 77
+      },
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 723,
+      "cache_read_input_tokens": 2324,
+      "output_tokens": 159,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 723
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 159,
+          "cache_read_input_tokens": 2324,
+          "cache_creation_input_tokens": 723,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 723,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "toolStats": {
+      "readCount": 0,
+      "searchCount": 0,
+      "bashCount": 1,
+      "editFileCount": 0,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "otherToolCount": 0
+    },
+    "canContinueAgent": false
+  },
+  "tool_use_id": "toolu_01DHEmXvMgPQYFko1Ro6srEf",
+  "duration_ms": 2379
+}
