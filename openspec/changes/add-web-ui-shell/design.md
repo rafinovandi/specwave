@@ -14,7 +14,8 @@ See proposal.md. `site/index.html` already defines the token set (`--status-*`, 
 
 - **Tokens source:** extract the token values into `web/tokens/tokens.json`; a small Node build script emits `tokens.css` with light, media-dark, and `[data-theme]` blocks. Alternative: copy CSS by hand. Rejected: the two dark blocks drift.
 - **Theme override** stored in `localStorage` and applied as `data-theme` on `<html>` by the bundled module before first paint. An inline script is not allowed by CSP, so the module is loaded as the first `<script type="module">` in `<head>`.
-- **go:embed of `web/dist`** with a committed placeholder `index.html` so `go build` works without pnpm; CI builds the real bundle first.
+- **go:embed of the built UI** with a committed placeholder `index.html` so `go build` works without pnpm; CI builds the real bundle first. `go:embed` cannot reach `../../web/dist`, so the web build copies `web/dist` into `internal/web/bundle/dist` (git-ignored); `internal/web` embeds `all:bundle` and serves `bundle/dist` when it has an `index.html`, otherwise `bundle/placeholder` (ADR-022).
+- **Toolchain licences:** Vite 7, not 8 (Vite 8 hard-depends on `lightningcss`, MPL-2.0); an in-repo lint script instead of stylelint (Python-2.0, CC0-1.0, MIT-0 packages in its tree); esbuild JSX instead of `@preact/preset-vite`. `axe-core` (MPL-2.0) is used for e2e only, under the test-only exception the user accepted on 2026-11-28 (ADR-021).
 - **CSP and other headers** (`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) set by one static-file handler in `internal/web`.
 - **Fonts:** Inter and JetBrains Mono self-hosted as woff2 under `web/public/fonts` (SIL OFL); no Google Fonts.
 - **Logo:** use `assets/logo/specwave-mark.svg` and the favicon file unchanged (docs/LOGO.md).

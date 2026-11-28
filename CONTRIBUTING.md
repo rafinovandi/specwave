@@ -68,8 +68,10 @@ These decisions are settled ([CLAUDE.md](CLAUDE.md), [docs/ARCHITECTURE.md](docs
 Specwave is [MIT licensed](LICENSE). Every dependency, direct or transitive, Go or npm, must be under **MIT, BSD, Apache-2.0, or ISC**.
 
 - No GPL or AGPL code, in any form. Do not copy code from GPL or AGPL projects; this rules out `spec-workflow-mcp`.
+- **One exception (user decision, 28 Nov 2026; [ADR-021](docs/ARCHITECTURE.md#16-decision-log)):** MPL-2.0 is allowed for test-only tools that are never distributed. Today that is `axe-core` and `@axe-core/playwright`, dev dependencies used by the browser checks in `web/e2e`. It does not cover runtime or build-time dependencies, or anything that reaches `web/dist` or the binary; for example, Vite 8 stays out because it needs `lightningcss` (MPL-2.0) to build.
+- Check the npm tree with `pnpm --dir web licenses list` before adding a package; transitive licences count.
 - A new Go module or npm package needs a stated reason in `design.md` why the standard library or existing code cannot cover it, with its licence.
-- The interface fonts, Inter and JetBrains Mono, are under the SIL Open Font License 1.1. They are assets, not code dependencies.
+- The interface fonts, Inter and JetBrains Mono, are under the SIL Open Font License 1.1. They are assets, not code dependencies; they are self-hosted under `web/public/fonts` with their licence texts.
 
 ## Keeping documents in step
 

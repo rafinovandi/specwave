@@ -354,6 +354,7 @@ Exit codes: `0` success, including attaching to a running server and `stop` with
 | `GET` | `/v1/sessions` | List recorded sessions. |
 | `GET` | `/v1/export` | Download an export. |
 | `GET` | `/healthz` | Liveness and version. |
+| `GET` | `/` | The embedded dashboard and its static assets, with the CSP (SEC-08). |
 
 Full contracts are in ARCHITECTURE.md §8.
 
@@ -470,7 +471,8 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 
 - **License:** MIT, matching OpenSpec and most of the surrounding ecosystem.
 - **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code may be copied in; this excludes reuse of `spec-workflow-mcp` source.
-- **Fonts:** Inter and JetBrains Mono, both SIL OFL 1.1.
+  - **Exception (user decision, 28 Nov 2026; ARCHITECTURE ADR-021):** MPL-2.0 is allowed for test-only tools that are never distributed, today `axe-core` and `@axe-core/playwright` in the browser checks under `web/e2e`. The exception does not extend to runtime or build-time dependencies or to anything that ends up in `web/dist` or the binary.
+- **Fonts:** Inter and JetBrains Mono, both SIL OFL 1.1, self-hosted in the binary: variable-weight Latin subsets (normal style only; italic is synthesised) from fontsource 5.3.0, under `web/public/fonts` with their OFL texts. The dashboard loads no font from Google Fonts or any other origin (NFR-10, SEC-08).
 - **Attribution:** the README states that Specwave for OpenSpec is an independent project, that OpenSpec is a project of Fission AI, and that it is not related to SpecWeave.
 - **Package name:** `@santekno/specwave` on npm. The unscoped name `specwave` is not used.
 - **Repository hygiene expected before v0.1.0:** `LICENSE`, `SECURITY.md` with a private reporting channel, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, signed release checksums, and an SBOM attached to each release.

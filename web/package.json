@@ -1,0 +1,38 @@
+{
+  "name": "specwave-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Specwave dashboard UI, embedded in the Go binary via internal/web",
+  "license": "MIT",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "tokens": "node scripts/tokens.mjs",
+    "tokens:diff-prototype": "node scripts/tokens.mjs --diff-prototype",
+    "build": "node scripts/tokens.mjs && tsc --noEmit && vite build && node scripts/check-dist.mjs && node scripts/stage-embed.mjs",
+    "test": "node scripts/tokens.mjs --check && vitest run",
+    "lint": "node scripts/lint.mjs && tsc --noEmit && node scripts/tokens.mjs --check"
+  },
+  "dependencies": {
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@testing-library/preact": "^3.2.6",
+    "@testing-library/user-event": "^14.6.13",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

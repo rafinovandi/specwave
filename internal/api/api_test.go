@@ -64,3 +64,64 @@ func TestHealthz(t *testing.T) {
 		})
 	}
 }
+
+// The dashboard is served at / with the CSP (SEC-08) and does not shadow
+// /healthz, which keeps its JSON body. Requests to dashboard paths with
+// other methods are answered by the web handler, not the mux, so the 405
+// carries the same security headers.
+func TestDashboardRoute(t *testing.T) {
+	h := NewHandler(Options{Version: "1.2.3", PID: 4242})
+	const wantCSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
+
+	tests := []struct {
+		method, path string
+		wantStatus   int
+		wantType     string
+	}{
+		{http.MethodGet, "/", http.StatusOK, "text/html; charset=utf-8"},
+		{http.MethodHead, "/", http.StatusOK, "text/html; charset=utf-8"},
+		{http.MethodGet, "/nope", http.StatusNotFound, "text/plain; charset=utf-8"},
+		{http.MethodPost, "/", http.StatusMethodNotAllowed, "text/plain; charset=utf-8"},
+		{http.MethodOptions, "/", http.StatusMethodNotAllowed, "text/plain; charset=utf-8"},
+		{http.MethodPut, "/assets/x.js", http.StatusMethodNotAllowed, "text/plain; charset=utf-8"},
+		{http.MethodDelete, "/index.html", http.StatusMethodNotAllowed, "text/plain; charset=utf-8"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+			res := rec.Result()
+			defer res.Body.Close()
+			if res.StatusCode != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", res.StatusCode, tt.wantStatus)
+			}
+			if got := res.Header.Values("Content-Security-Policy"); len(got) != 1 || got[0] != wantCSP {
+				t.Errorf("Content-Security-Policy = %q, want exactly [%q]", got, wantCSP)
+			}
+			if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
+			}
+			if got := res.Header.Get("Referrer-Policy"); got != "no-referrer" {
+				t.Errorf("Referrer-Policy = %q, want no-referrer", got)
+			}
+			if got := res.Header.Get("Content-Type"); got != tt.wantType {
+				t.Errorf("Content-Type = %q, want %q", got, tt.wantType)
+			}
+			if tt.wantStatus == http.StatusMethodNotAllowed && res.Header.Get("Allow") != "GET, HEAD" {
+				t.Errorf("Allow = %q, want GET, HEAD", res.Header.Get("Allow"))
+			}
+		})
+	}
+
+	// /healthz is more specific than / and still answers with its JSON body.
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, "/healthz", nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s /healthz = %d %q, want 200 application/json", method, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if method == http.MethodGet && rec.Body.String() != `{"ok":true,"version":"1.2.3","pid":4242}` {
+			t.Errorf("GET /healthz body = %s", rec.Body.String())
+		}
+	}
+}

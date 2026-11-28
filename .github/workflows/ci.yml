@@ -27,8 +27,38 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Lint and test
-        run: make lint test
+      # pnpm must be on PATH before setup-node so its cache option works.
+      # The version comes from "packageManager" in web/package.json.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      # Vite 7 needs Node ^20.19 || >=22.12.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Lint web
+        run: pnpm --dir web lint
+
+      - name: Test web
+        run: pnpm --dir web test
+
+      # Web lint and test ran above as their own steps.
+      - name: Lint and test Go
+        run: make lint test WEB_CHECKS=0
 
       - name: Build static binary
         run: make build
+
+      # Binary under 25 MB (NFR-04), and GET / returns web/dist/index.html
+      # with a CSP, not the committed placeholder.
+      - name: Smoke test the binary
+        run: make smoke

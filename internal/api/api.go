@@ -7,6 +7,8 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/santekno/specwave/internal/web"
 )
 
 // Options configures the handler returned by NewHandler.
@@ -29,6 +31,11 @@ type Health struct {
 func NewHandler(opts Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz(opts))
+	// The dashboard: "/" and its assets, with the CSP of ARCHITECTURE §11.
+	// Mounted for every method so that web.Handler, not the mux, answers
+	// non-GET requests (405 with the CSP headers, SEC-08). More specific
+	// patterns (/healthz, later /v1/...) take precedence.
+	mux.Handle("/", web.Handler())
 	return mux
 }
 

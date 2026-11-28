@@ -1,17 +1,22 @@
 ---
 name: specwave-design-system
-description: Specwave UI rules - design tokens taken from site/index.html, status vocabulary with word plus icon, light/dark themes, accessibility (WCAG 2.2 AA, keyboard, reduced motion), text-only rendering of agent output, i18n en/id, and logo usage. Load before building or reviewing any web/ component or the landing page.
+description: Specwave UI rules - design tokens from web/tokens/tokens.json (extracted from the site/index.html prototype), status vocabulary with word plus icon, light/dark themes, accessibility (WCAG 2.2 AA, keyboard, reduced motion), text-only rendering of agent output, CSP-safe bundle and self-hosted fonts, i18n en/id, and logo usage. Load before building or reviewing any web/ component or the landing page.
 ---
 
 # Design system
 
-Sources: `site/index.html` (token source of truth today), `docs/LOGO.md`, `docs/ARCHITECTURE.md` §12,
-`docs/TRD.md` FR-80…FR-85, NFR-09, SEC-08, SEC-09.
+Sources: `web/tokens/tokens.json` (token source of truth), `site/index.html` (prototype the tokens
+were extracted from), `docs/LOGO.md`, `docs/ARCHITECTURE.md` §11 and §12, `docs/TRD.md`
+FR-80…FR-85, NFR-09, SEC-08, SEC-09.
 
 ## Tokens
 
-CSS custom properties on `:root`, dark values under both `@media (prefers-color-scheme: dark)` and
-`:root[data-theme="dark"]` (change both together). Families in use:
+`web/tokens/tokens.json` is the single source. `pnpm --dir web tokens` (also the first step of
+`pnpm --dir web build`) generates `web/src/tokens.css`: CSS custom properties on `:root`, dark values
+under both `@media (prefers-color-scheme: dark)` and `:root[data-theme="dark"]`, both rendered from
+one list. Edit `tokens.json`, never `tokens.css`; `lint` and `test` fail when `tokens.css` is stale.
+`pnpm --dir web tokens:diff-prototype` compares the result with `site/index.html`; when a value
+changes on purpose, change the prototype's two dark blocks together. Families in use:
 
 - Surface/text: `--bg`, `--surface`, `--surface-subtle`, `--border`, `--border-soft`, `--text`,
   `--text-strong`, `--text-muted`, `--text-faint`, `--primary`, `--on-primary`, `--focus`, `--wire`.
@@ -21,8 +26,29 @@ CSS custom properties on `:root`, dark values under both `@media (prefers-color-
 - Scale: `--space-1…10`, `--radius-{xs,sm,md,lg,xl,full}`, `--shadow-{card,pop}`, `--font-sans`
   (Inter), `--font-mono` (JetBrains Mono).
 
-`web/src/tokens.css` is generated from one tokens source; components never use literal colours.
-Classes: `sw-` for design-system components.
+Components never use literal colours: `pnpm --dir web lint` (in-repo `web/scripts/lint-lib.mjs`,
+no stylelint) fails on hex, `rgb()`, `hsl()`, `oklch()`, named colours and the like in any
+`web/src` stylesheet except `tokens.css`. Classes: `sw-` for design-system components.
+
+**`--text-faint` is below 4.5:1** (about 3.2:1 light, 3.8–4.4:1 dark) and must never be used for
+text, including placeholder or hint text. Use `--text-muted` for secondary text. The token contrast
+test (`web/scripts/tokens.test.mjs`) lists the text and status pairs that must reach 4.5:1 and the
+focus ring pairs that must reach 3:1; add a pair there when a component uses a new one.
+
+## Shell
+
+Shipped by `add-web-ui-shell` (`web/src/components/`): `App` (the six FR-80 regions), `Header`
+(mark, name, theme toggle), `Region` (landmark labelled by its heading; `nav` for the change
+switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`. Reuse `Region` and
+`EmptyState` for new regions rather than new wrappers.
+
+## Theme
+
+System `prefers-color-scheme` by default; the manual override is stored under `localStorage` key
+`specwave.theme` (`light` or `dark`) and applied as `data-theme` on `<html>` by `main.tsx`, the first
+module in `<head>` (CSP forbids an inline script). That key is the only browser storage the UI uses:
+never store the token, session data, or agent text. The toggle's accessible name carries the state
+word ("Theme: Light" / "Theme: Dark").
 
 ## Status vocabulary
 
@@ -32,24 +58,29 @@ icon**, never colour alone (FR-85). The word comes from i18n.
 
 ## Accessibility
 
-WCAG 2.2 AA contrast, full keyboard operation, visible focus (`--focus`). `prefers-reduced-motion`
-disables hand-off sparks; status changes go to an `aria-live` region instead. Axe must report no
-serious issues (FR-84).
+WCAG 2.2 AA contrast, full keyboard operation, visible focus (global `:focus-visible` outline in
+`--focus`). A global `prefers-reduced-motion: reduce` rule zeroes transitions and animations, which
+also disables hand-off sparks; status changes go to an `aria-live` region instead. Axe must report
+no serious issues (FR-84); `web/e2e` runs Playwright + axe against `specwave serve`.
 
 ## Safety
 
 Agent-originated text (briefs, reports, tool output, notes) is rendered as text nodes only — no
 `innerHTML`, no `dangerouslySetInnerHTML`, no markdown rendering (SEC-09). CSP:
-`default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'`; no inline handlers, no
-`eval`, no remote fonts or scripts in the embedded UI (bundle fonts locally).
+`default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'`, sent with
+`X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` by `internal/web`. No inline
+scripts, styles, or handlers, no `eval`, no `data:` assets (Vite `assetsInlineLimit: 0`), no remote
+fonts or scripts. Fonts are self-hosted in `web/public/fonts` (Inter and JetBrains Mono Latin
+subsets, OFL, under 300 KB total); `lint` and the build's dist check enforce all of this.
 
 ## i18n
 
-`web/src/i18n/{en,id}.json`, switchable at runtime, `ui.language` = `en | id | auto`. Every
-user-visible string goes through i18n, including status words and ARIA labels.
+`web/src/i18n/{en,id}.json`. Every user-visible string goes through `t()`, including status words
+and ARIA labels. Runtime switching and `ui.language` = `en | id | auto` arrive with `add-ui-i18n`;
+until then the shell renders English.
 
 ## Logo
 
-Use `assets/logo/*.svg` unchanged: no redraw, recolour, stretch, effects. Lockup by default, mark
-where the name is nearby, favicon below 32px. Never next to the OpenSpec logo or implying an official
-OpenSpec product.
+Use `assets/logo/*.svg` unchanged (imported through the `@logo` alias): no redraw, recolour,
+stretch, effects. Lockup by default, mark where the name is nearby, favicon below 32px. Never next to
+the OpenSpec logo or implying an official OpenSpec product.
