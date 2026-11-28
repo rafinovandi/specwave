@@ -47,12 +47,13 @@ needs to break one stops and asks the user for an explicit decision. Never work 
   appear only under `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`,
   `store` import `event` only; `api` composes. Both halves are enforced by `internal/archtest`, run by
   `make test`: only `internal/api` may import `internal/adapter/...`, and each tree in
-  `archtest.EventOnly` (today `internal/project`; `store` and `enrich` join when they get code) may
+  `archtest.EventOnly` (`internal/store`, `internal/project`, `internal/enrich`) may
   import, from this module, only `internal/event` and its own subtree (test imports count).
   `internal/archtest` also fails when a non-test Go file outside `internal/adapter/` names a Claude
   Code hook field (`archtest.ClaudeCodeFields`) in a string literal or struct tag; downstream code
   uses the neutral payload keys of ARCH §5 (`call_id`, `child_type`, `prompt_hash`, …). The adapter
   interface and permission types live in `internal/adapter` and import `event` only (ADR-031).
+  `internal/store` keeps its own copy of the no-follow file helpers for that reason.
 - **One static binary (ADR-002).** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native deps.
   JSONL not SQLite. SSE not WebSocket. UI embedded with `go:embed`. Binary < 25 MB.
 - **Name is one constant (R6).** Binary, package, and paths derive from `Name` (and `DirName`) in

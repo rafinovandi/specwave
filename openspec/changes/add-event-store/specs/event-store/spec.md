@@ -79,5 +79,5 @@ The store SHALL create its directories with mode `0700` and its files with mode 
 If the log cannot be written, the store SHALL report a degraded state to its caller and MUST NOT block or fail the append path (ARCHITECTURE §15) (NFR-05, ARCHITECTURE §15).
 
 #### Scenario: Disk unwritable
-- **WHEN** the session directory becomes read-only
+- **WHEN** a session is opened while `sessions/` is not writable, or its log cannot be opened for writing, or a write or fsync of the log fails
 - **THEN** appends return without blocking and the store reports `degraded`
