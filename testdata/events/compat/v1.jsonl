@@ -1,0 +1,2 @@
+{"v":1,"id":"01JDK3W8Q2M7X4T9B6N5R0F100","ts":"2026-11-28T03:16:00.100Z","harness":"claude-code","session_id":"4e6f8a0b-1c2d-4e3f-9a10-0f0000000003","agent":{"id":"main"},"kind":"session.start"}
+{"v":1,"id":"01JDK3W8Q2M7X4T9B6N5R0F101","ts":1795835760200,"source":{"harness":"claude-code"},"session":"4e6f8a0b-1c2d-4e3f-9a10-0f0000000003","agent":"main","kind":["session","start"]}

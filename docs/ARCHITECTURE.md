@@ -151,6 +151,7 @@ specwave/
 │   └── tokens/             # generated from the design system
 ├── npm/                    # the `@santekno/specwave` launcher package
 ├── testdata/
+│   ├── events/             # CrewEvent samples: kinds.jsonl (one per kind), compat/ (NFR-07)
 │   ├── hooks/claude-code/<version>/*.json
 │   └── sessions/*.events.jsonl
 ├── assets/logo/
@@ -196,12 +197,15 @@ Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `ev
 
 | Field | Notes |
 |---|---|
-| `v` | Schema version. Additive changes do not bump it. |
-| `id` | ULID assigned at ingest; total order within a session; used as the SSE event id. |
+| `v` | Schema version, currently `0`. Additive changes (a new field or a new kind) do not bump it. A missing `v` reads as `0`; any other value is rejected on decode (see Compatibility below). |
+| `id` | ULID assigned at ingest: canonical form, 26 upper-case Crockford base32 characters. Monotonic within the process, so string order is ingest order, including events created in the same millisecond; total order within a session; used as the SSE event id. Generated in-package by `event.NewID` (ADR-019). On start the store seeds the generator with the last id of the recovered log (`event.FloorID`, or `(*Generator).Floor` on an injected generator), so new ids sort after the log even if the clock is now behind it; a floor never moves the generator backwards. |
+| `harness`, `session_id`, `change_id`, `agent.id`, `agent.parent_id` | Identifiers. `Validate` requires each one that is set to match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` (`event.MaxIdentLen` = 128) with no `..` (`event.ValidIdent`), because they name paths (`sessions/<session_id>/`) and are passed as CLI arguments (`openspec … --change <change_id>`): no path traversal, no leading `-` read as a flag. `"main"` passes. |
+| `ts` | Event time, RFC 3339. Adapters truncate it to whole milliseconds at ingest (`Truncate(time.Millisecond)`, matching `NewID`, which uses `UnixMilli`) (the resolution of the id's time part and of the browser's `Date`), so the Go and TypeScript reducers see the same value. The schema itself keeps whatever precision it is given. |
 | `agent.id` | `"main"` for the orchestrator. |
 | `agent.parent_source` | `explicit` (harness supplied it), `inferred` (correlator), or `unknown`. |
 | `kind` | See the table below. |
-| `payload` | Kind-specific. Content fields are subject to capture and redaction settings. |
+| `stage` | Optional. When present, both `id` (`explore`, `propose`, `specs`, `design`, `tasks`, `apply`, `verify`, `archive`) and `status` (`queued`, `running`, `done`, `blocked`, `failed`) are required. |
+| `payload` | Kind-specific raw JSON. Content fields are subject to capture and redaction settings. |
 | `raw_ref` | Pointer to the original record for debugging; never dereferenced by the UI. |
 
 ### Event kinds
@@ -221,6 +225,8 @@ Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `ev
 | `worktree.create`, `worktree.remove` | Worktree lifecycle | `path`, `branch` |
 | `usage.tokens` | Transcript metering | `context_tokens`, `peak_context_tokens`, `window` |
 | `note` | Unknown or unsupported harness events | raw payload |
+
+The 30 kinds above are the v0 set, exported as `Kind` constants with `event.Kinds()` (table order) and `event.Known(k)`. The set is closed for producers and open for readers: `Validate` rejects any other kind, so a producer must send what it cannot map as `note` with the raw input in its payload (FR-13), while `Decode` keeps an unknown kind as it is. Adding a kind is additive and does not bump `v`.
 
 **Mapping to OpenTelemetry GenAI.** `agent.id` → `gen_ai.agent.id`, `agent.type` → `gen_ai.agent.name`, `agent.spawn`/`agent.stop` → an `invoke_agent` span. The mapping is kept in `internal/event/otel.go` so an exporter can be added without touching the schema.
 
@@ -244,6 +250,9 @@ type Event struct {
     Stage          *Stage          `json:"stage,omitempty"`
     Payload        json.RawMessage `json:"payload,omitempty"`
     RawRef         string          `json:"raw_ref,omitempty"`
+
+    // Unknown top-level fields from a newer writer, keyed by JSON name.
+    Extra map[string]json.RawMessage `json:"-"`
 }
 
 type Agent struct {
@@ -253,7 +262,42 @@ type Agent struct {
     ParentSource string `json:"parent_source,omitempty"`
     Model        string `json:"model,omitempty"`
 }
+
+type Stage struct {
+    ID     string `json:"id"`
+    Status string `json:"status"`
+}
+
+const SchemaVersion = 0
+const MaxIdentLen = 128
+
+var ErrUnsupportedVersion error // matched by Decode's error for any v but 0
+
+func Decode(data []byte) (Event, error)    // read one log line; never calls Validate
+func (e Event) MarshalJSON() ([]byte, error) // always the canonical form (below)
+func (e Event) Validate() error            // producer-side check at ingest; *ValidationError
+func ValidIdent(s string) bool             // identifier rule for harness, session_id, change_id, agent ids
+func ValidID(s string) bool                // canonical ULID
+
+func NewID() string                        // monotonic ULID from the process-wide generator
+func FloorID(id string) error              // later NewID ids sort after id; ErrFloorAhead if id is > MaxFloorAhead (24 h) ahead of the clock
+// The generator saturates at the maximum ULID instead of wrapping, so ids never sort backwards.
+func NewGenerator(now func() time.Time, entropy io.Reader) *Generator
+func (g *Generator) New() string
+func (g *Generator) Floor(id string) error
 ```
+
+`internal/event` imports only the standard library and no other repository package.
+
+### Compatibility (NFR-07)
+
+Readers and producers apply different rules (ADR-020):
+
+- **`Decode` (readers: store replay, export, tests).** Unknown top-level fields go into `Extra` and are written back on encode after the known fields, sorted by key. Unknown fields inside `payload` survive because `payload` stays raw JSON. Unknown fields nested inside `agent` or `stage` are not preserved. An unknown kind is kept as it is; treating it as a `note` is the consumer's job (the projector, `add-state-projector`, checks `event.Known`). A valid JSON event whose `v` is not `0` returns an error matching `event.ErrUnsupportedVersion` and a zero `Event`, even when the rest of it has a shape v0 cannot read; a line that is not valid JSON is a plain decode error whatever its `v`. Field names match case-insensitively, as in `encoding/json` (when a line has both `kind` and `Kind`, the last wins). `Decode` reads all of its input, so callers reading a log cap the line length first (the store scanner allows the 1 MiB hook body limit of SEC-04 plus a margin). `Decode` does not call `Validate`. `FuzzDecode` covers it.
+- **`Validate` (producers: adapters and enrichers at ingest).** Returns a `*ValidationError` listing every failing field by JSON path, not only the first: `v` is `0`; `id` is a canonical ULID; `ts`, `harness`, `session_id`, `agent.id` and `kind` are set; `harness`, `session_id`, `change_id`, `agent.id` and `agent.parent_id`, when set, pass `ValidIdent`; `kind` is a v0 kind; `agent.parent_source` and `stage` values are from their enums; `payload`, when present, and every `Extra` value are valid JSON; no `Extra` key case-folds to a known field name (a reader would merge it into that field). A failing `Extra` key is reported as `extra["<key>"]` (Go-quoted), so a key cannot inject a log line or pose as a known field.
+- **Canonical raw form.** After `Decode`, `payload` and each `Extra` value are held in the form `json.Marshal` writes: compacted, with `<`, `>`, `&`, U+2028 and U+2029 inside strings escaped. `MarshalJSON` always writes that form, whichever encoder calls it (including one with `SetEscapeHTML(false)`), and skips `Extra` keys that case-fold to a known field. Decode, encode, decode is therefore field-for-field equal whatever whitespace the writer used, but the bytes may differ from the input line. Golden and fixture tests compare parsed JSON, not raw bytes.
+
+Samples live in `testdata/events/`: `kinds.jsonl` holds one valid event per kind; `compat/` holds older-writer lines (optional fields missing), newer-writer lines (extra fields, unknown kinds), non-compact lines, and `v: 1` lines.
 
 ---
 
@@ -567,7 +611,7 @@ All four require the token.
 ```
 
 - **Append:** `O_APPEND` writes of one JSON object per line. A torn final line is discarded on recovery.
-- **Recovery:** on start, the current session's log is replayed through the projector. 100k events replay in well under a second.
+- **Recovery:** on start, the current session's log is replayed through the projector. 100k events replay in well under a second. Lines longer than the 1 MiB hook body limit plus a margin are rejected before `event.Decode` (§5 Compatibility), and the id generator is seeded with the last id read (`event.FloorID`) so new ids sort after the log.
 - **Retention:** sessions older than 30 days are deleted at start.
 - **Content capture:** when `store.capture_content` is `false`, adapters drop prompt and tool I/O text before the event is written; only hashes and lengths are kept so correlation still works.
 
@@ -638,6 +682,7 @@ A short skill that runs `specwave status --json`, then offers: open the live das
 | A web page in the user's browser calls the local API (CSRF, DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; `Origin`, when present, must match; mutating routes require the bearer token; no CORS headers are emitted |
 | Another local user reads the event log | Directories `0700`, files `0600` |
 | Another local process forges hook events | Accepted risk for v0.1: loopback is the trust boundary. Forged events can add noise but cannot approve anything, because decisions need the token |
+| A forged hook event carries an identifier that is a path or a flag (`session_id: "../x"`, `change_id: "-rf"`) | `event.Validate` at ingest accepts `harness`, `session_id`, `change_id`, `agent.id` and `agent.parent_id` only as 1 to 128 characters of `[A-Za-z0-9._-]`, starting with a letter or digit, with no `..` (§5). No path is built and no CLI argument passed from an event that fails `Validate` |
 | Another local process approves a request | Decision endpoint requires the token, which exists only in the server's memory, the `0600` runtime file (as a hash), and the browser tab |
 | Agent output injects script into the dashboard | All agent text is rendered as text nodes; CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'` |
 | Secrets appear in briefs, tool input, or output | `internal/redact` masks known secret patterns before events reach the hub; exports are metadata-only by default; `store.capture_content: false` keeps content off disk entirely |
@@ -765,3 +810,5 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-016 | Deliver each steering note directly to its target agent's own next hook, matched by `agent_id`; relay through the orchestrator only when the user resends an expired note (§7.5) | Accepted 2026-11-28 (`spike-hook-response-scope`, TRD R7 passed on Claude Code 2.1.332) |
 | ADR-017 | One server per project: `serve` attaches when `.specwave/run/server.json` names a live pid whose `/healthz` answers with that same pid; any other record is stale and is replaced. No lock file | Accepted 2026-11-28 (`bootstrap-go-skeleton`) |
 | ADR-018 | CLI on the standard `flag` package with a subcommand switch, no third-party CLI library; the dependency rule is enforced by a Go test (`internal/archtest`), not an external linter | Accepted 2026-11-28 (`bootstrap-go-skeleton`) |
+| ADR-019 | Event ids come from an in-package monotonic ULID generator (`internal/event`) with an injectable clock and entropy source, not a ULID module, so the schema package keeps zero dependencies and golden tests get deterministic ids; the store seeds it from the last logged id (`FloorID`) so order survives a restart with the clock behind | Accepted 2026-11-28 (`add-crewevent-schema`) |
+| ADR-020 | Strict producers, lenient readers: `Validate` closes the kind set at ingest (unmappable input becomes `note`) and restricts identifiers to `ValidIdent` (≤ 128 of `[A-Za-z0-9._-]`, no `..`); `Decode` keeps unknown kinds and unknown top-level fields (`Extra`), holds raw JSON in `json.Marshal` form (which `MarshalJSON` always writes), and rejects any valid-JSON event with `v` other than `0` with `ErrUnsupportedVersion` (§5 Compatibility) | Accepted 2026-11-28 (`add-crewevent-schema`) |

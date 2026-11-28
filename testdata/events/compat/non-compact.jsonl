@@ -1,0 +1,3 @@
+{"v": 0, "id": "01JDK3W8Q2M7X4T9B6N5R0G100", "ts": "2026-11-28T03:17:00Z", "harness": "claude-code", "session_id": "2d4e6f8a-0b1c-4e3f-9a10-0a0000000004", "agent": {"id": "main"}, "kind": "session.start"}
+{"v": 0, "id": "01JDK3W8Q2M7X4T9B6N5R0G101", "ts": "2026-11-28T03:17:01Z", "harness": "claude-code", "session_id": "2d4e6f8a-0b1c-4e3f-9a10-0a0000000004", "agent": {"id": "a1cf"}, "kind": "msg.brief", "payload": {"text": "Implement the login form."}}
+{"v": 0, "id": "01JDK3W8Q2M7X4T9B6N5R0G102", "ts": "2026-11-28T03:17:02Z", "harness": "claude-code", "session_id": "2d4e6f8a-0b1c-4e3f-9a10-0a0000000004", "agent": {"id": "main"}, "kind": "note", "x_future": {"a": [1, 2]}}

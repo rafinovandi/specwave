@@ -42,7 +42,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 06 | `add-crewevent-schema` | `crew-event-schema` | ARCH §5, NFR-07 | go-backend | 01 |
+| 06 | `add-crewevent-schema` | `crew-event-schema` | ARCH §5, ADR-005, ADR-019, ADR-020, NFR-07, NFR-11, `testdata/events/` samples | go-backend + qa-engineer | 01 |
 | 07 | `add-claude-code-adapter` | `claude-code-adapter` | FR-10, FR-13, FR-14, content capture | harness-adapter | 06 |
 | 08 | `add-event-store` | `event-store` | FR-11, NFR-06, retention, ARCH §9 | go-backend | 06 |
 | 09 | `add-state-projector` | `state-projection` | ARCH §6 projection, FR-34, FR-44 | go-backend | 06 |
