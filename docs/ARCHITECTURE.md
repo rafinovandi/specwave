@@ -89,7 +89,7 @@ flowchart TB
 | **Plugin** | Wires hooks, provides the `/specwave` skill, locates or downloads the binary | JSON, Markdown, a small POSIX/PowerShell launcher |
 | **Server** | Ingest, normalize, enrich, persist, project, stream, broker approvals | Go 1.23, standard library `net/http` |
 | **UI** | Render the projection; send approval decisions | TypeScript, Preact, Vite; built to static files and embedded |
-| **npm launcher** | `npx specwave`: download, verify, exec the binary | ~100 lines of dependency-free Node |
+| **npm launcher** | `npx @santekno/specwave`: download, verify, exec the binary | ~100 lines of dependency-free Node |
 
 ### Why these choices
 
@@ -145,7 +145,7 @@ specwave/
 ├── web/                    # Preact + Vite source
 │   ├── src/
 │   └── tokens/             # generated from the design system
-├── npm/                    # the `specwave` launcher package
+├── npm/                    # the `@santekno/specwave` launcher package
 ├── testdata/
 │   ├── hooks/claude-code/<version>/*.json
 │   └── sessions/*.events.jsonl
@@ -700,7 +700,7 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 - **Release:** a tag triggers GoReleaser: five platform archives, `checksums.txt`, cosign signature, SBOM, GitHub provenance attestation.
 - **Channels:**
   1. Claude Code plugin marketplace: this repository, via `.claude-plugin/marketplace.json`.
-  2. npm: package `specwave`, a launcher that downloads and verifies the binary.
+  2. npm: scoped package `@santekno/specwave`, a launcher that downloads and verifies the binary. Its `bin` entry is `specwave`, so the command stays short after a global install.
   3. Homebrew tap `santekno/tap` and a `curl | sh` installer that verifies checksums.
 - **Versioning:** SemVer. The plugin, binary, and npm package share one version.
 - **CI:** lint, unit tests, golden tests, Playwright against `specwave demo`, and an install test from the built artifact on macOS, Linux, and Windows.
@@ -742,4 +742,5 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-011 | Attach through hooks; never own a PTY or launch the agent | Accepted |
 | ADR-012 | Talk back to agents only through documented hook responses: `additionalContext`, `decision: "block"`, `permissionDecision: "deny"` | Accepted, sub-agent delivery pending the M0 spike |
 | ADR-013 | Do not use `continue: false` until its scope inside a sub-agent is confirmed | Accepted |
+| ADR-015 | Keep the name; ship as "Specwave for OpenSpec" under the `@santekno` npm scope, with a "Not SpecWeave" notice | Accepted |
 | ADR-014 | Adopt viewer features only where they serve interaction: change board, worktree labels, later a read-only artifact viewer | Accepted |

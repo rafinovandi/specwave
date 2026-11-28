@@ -236,7 +236,7 @@ Checked against the hooks reference on 28 Nov 2026 (first 100k characters of the
 | Multi-harness maintenance cost | High | One `CrewEvent` schema, thin adapters; Codex first, the rest community-driven |
 | Niche too narrow (OpenSpec users who also use sub-agents) | Medium | A generic mode that works on any Claude Code session; OpenSpec is a lens, not a requirement |
 | Hook overhead slows sessions | Medium | Short timeouts to localhost for observational events; only `PermissionRequest` is held |
-| Name confusion (see section 8) | Medium | Decide before the first public release |
+| Name confusion (see section 8) | Medium | Accepted with mitigations: scoped npm package, full name "Specwave for OpenSpec", README notice |
 
 ---
 
@@ -253,6 +253,16 @@ Checked on 28 Nov 2026:
 | `codeHappyDananx/SpecWave` | Unrelated repo, ~31 stars | verified |
 
 **Assessment.** "Specwave" is one letter from an active tool in the same space, and the exact spelling is already used by two small repos. It is usable as a working name, but it carries a real confusion and search-ranking cost. Settle the name before publishing to npm or announcing publicly. **[inference]**
+
+**What SpecWeave is (checked 28 Nov 2026, spec-weave.com).** An MIT CLI (3.1.0) plus a free desktop app. It keeps a spec, a task ledger, and hand-off notes in git so that another agent can continue the work when one tool reaches its usage limit. It uses its own increment format, runs agents through its own coordinator, and lists ten supported tools. It is adjacent to Specwave, not the same product: it owns the workflow and the agents, where Specwave attaches to an OpenSpec session and adds live interaction. **[verified from the vendor's own page; adoption figures there are self-reported]**
+
+**Decision (28 Nov 2026).** Keep the name, with three mitigations:
+
+1. Publish on npm only as **`@santekno/specwave`**. The unscoped `specwave` is not used.
+2. Write the full name **"Specwave for OpenSpec"** on first mention in the README, the site, and release notes.
+3. Keep a visible **"Not SpecWeave"** notice in the README and the site footer.
+
+Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy others against npm and GitHub) and set aside. Trademark registers and domain availability were not checked. Revisit the decision if confusion appears in issues or the other project objects.
 
 ---
 

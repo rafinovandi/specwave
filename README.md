@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+<h1 align="center">Specwave for OpenSpec</h1>
+
 <p align="center">Watch an OpenSpec change go from explore to archive: every stage, sub-agent, hand-off and approval, live.</p>
 
 ---
@@ -13,7 +15,9 @@
 
 To preview the landing page, open `site/index.html` in a browser, or enable GitHub Pages for this repository (branch `main`, folder `/`) and visit `/site/`.
 
-Specwave is a local, real-time dashboard for spec-driven development with [OpenSpec](https://github.com/Fission-AI/OpenSpec) and a crew of coding sub-agents. It is a companion plugin for your agent harness plus one small binary. Claude Code is supported first.
+Specwave for OpenSpec is a local, real-time dashboard for spec-driven development with [OpenSpec](https://github.com/Fission-AI/OpenSpec) and a crew of coding sub-agents. It is a companion plugin for your agent harness plus one small binary. Claude Code is supported first.
+
+> **Not SpecWeave.** This project is unrelated to [SpecWeave](https://spec-weave.com/) (`specweave` on npm), a separate tool with a similar name. Specwave for OpenSpec is published under the `@santekno` scope: the npm package is `@santekno/specwave` and the repository is `santekno/specwave`.
 
 ## What it will show
 
@@ -33,8 +37,8 @@ Specwave is a local, real-time dashboard for spec-driven development with [OpenS
 /plugin install specwave@specwave
 
 # or
-npx specwave          # live dashboard on 127.0.0.1:4777
-npx specwave --demo   # replay a bundled session, no agent needed
+npx @santekno/specwave          # live dashboard on 127.0.0.1:4777
+npx @santekno/specwave --demo   # replay a bundled session, no agent needed
 ```
 
 ## Documents
@@ -58,4 +62,4 @@ npx specwave --demo   # replay a bundled session, no agent needed
 
 [MIT](LICENSE) © 2026 Santekno and Specwave contributors.
 
-Specwave is an independent project. It is not affiliated with, endorsed by, or sponsored by Fission AI or the OpenSpec project. "OpenSpec" is used only to describe compatibility. The interface fonts are Inter and JetBrains Mono, both under the SIL Open Font License 1.1.
+Specwave for OpenSpec is an independent project. It is not affiliated with, endorsed by, or sponsored by Fission AI or the OpenSpec project, and it is not related to SpecWeave. "OpenSpec" is used only to describe compatibility. The interface fonts are Inter and JetBrains Mono, both under the SIL Open Font License 1.1.

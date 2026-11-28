@@ -10,7 +10,7 @@
 | **License** | MIT |
 | **Related** | [RESEARCH.md](./RESEARCH.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) |
 
-> "Specwave" is a working name. See RESEARCH.md §8 for the naming check before publishing to npm.
+> **Naming (decided 28 Nov 2026).** The name stays. The full name is **Specwave for OpenSpec**, used on first mention everywhere. The npm package is scoped: `@santekno/specwave`. The README carries a notice that this is not SpecWeave. See RESEARCH.md §8.
 
 ---
 
@@ -92,7 +92,7 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 
 | Area | Included |
 |---|---|
-| Distribution | Claude Code plugin, npm launcher (`npx specwave`), GitHub Release binaries |
+| Distribution | Claude Code plugin, npm launcher (`npx @santekno/specwave`), GitHub Release binaries |
 | Ingest | Claude Code hooks over HTTP |
 | Stage tracking | Skill name + Bash command detection, reconciled against `openspec status --all --json` |
 | Crew | Tree with parent inference, status, current activity, run count |
@@ -131,8 +131,8 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 /plugin install specwave@specwave
 
 # Or without the plugin manager
-npx specwave            # starts the server on 127.0.0.1:4777 and opens the browser
-npx specwave --demo     # replays a bundled session; needs no agent at all
+npx @santekno/specwave            # starts the server on 127.0.0.1:4777 and opens the browser
+npx @santekno/specwave --demo     # replays a bundled session; needs no agent at all
 ```
 
 ### 4.2 Live session
@@ -180,7 +180,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
 | FR-01 | Installable as a Claude Code plugin from a GitHub marketplace repo. | P0 | Two commands on a clean machine produce a working `/specwave` skill. |
-| FR-02 | Installable through `npx specwave`, which downloads the platform binary and verifies its SHA-256 before executing. | P0 | Tampered binary is rejected with a clear error. |
+| FR-02 | Installable through `npx @santekno/specwave`, which downloads the platform binary and verifies its SHA-256 before executing. | P0 | Tampered binary is rejected with a clear error. |
 | FR-03 | Prebuilt binaries for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64. | P0 | Release contains all five plus `checksums.txt`. |
 | FR-04 | The server starts on demand and is idempotent: a second start attaches to the running instance. | P0 | Two `specwave serve` calls leave one process. |
 | FR-05 | `specwave doctor` reports harness version, OpenSpec version, port, hook wiring, and the reason for any failed check. | P1 | Each failed check prints one remediation command. |
@@ -455,7 +455,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | R3 | Exact OpenSpec 2.x skill names are unverified. | Read names from the installed skills directory at start instead of hard-coding. |
 | R4 | Hook latency may be felt in long sessions. | Enforce NFR-01; make every hook except `PermissionRequest` return immediately. |
 | R5 | Upstream or the harness vendor ships an overlapping feature. | Keep the differentiators in §1: OpenSpec awareness, approvals, replay. |
-| R6 | Name conflict with existing "SpecWeave" and "SpecWave" projects. | Decide before the first npm publish. The binary and package name are a single constant. |
+| R6 | Name is one letter from SpecWeave, an active tool in a neighbouring category, and matches two small "SpecWave" repos. | **Accepted with mitigations:** publish only as `@santekno/specwave`, never the unscoped name; write "Specwave for OpenSpec" on first mention; keep the "Not SpecWeave" notice in the README and on the site. Revisit if confusion shows up in issues or if the other project objects. The binary and package name remain a single constant so a rename stays cheap. |
 | R7 | `additionalContext` is documented for tool hooks, and hooks run inside sub-agents, but the docs do not state that context returned to a sub-agent's hook lands in that sub-agent's conversation. | M0 spike. Steering ships behind `interaction.steer` until it passes. If it fails, notes are delivered to the orchestrator with the target agent named. |
 | R8 | The scope of `continue: false` inside a sub-agent is undocumented: it may stop the whole session. | Not used in v0.1. Pause uses `permissionDecision: "deny"`, whose effect is documented. |
 | R9 | Scope creep toward a general OpenSpec UI. | The adopt/skip table in RESEARCH.md §4.5 is the boundary. New viewer features need a link to an interaction use case. |
@@ -467,5 +467,6 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 - **License:** MIT, matching OpenSpec and most of the surrounding ecosystem.
 - **Dependencies:** MIT, BSD, Apache-2.0, or ISC only. No GPL or AGPL code may be copied in; this excludes reuse of `spec-workflow-mcp` source.
 - **Fonts:** Inter and JetBrains Mono, both SIL OFL 1.1.
-- **Attribution:** the README states that Specwave is an independent project and that OpenSpec is a project of Fission AI.
+- **Attribution:** the README states that Specwave for OpenSpec is an independent project, that OpenSpec is a project of Fission AI, and that it is not related to SpecWeave.
+- **Package name:** `@santekno/specwave` on npm. The unscoped name `specwave` is not used.
 - **Repository hygiene expected before v0.1.0:** `LICENSE`, `SECURITY.md` with a private reporting channel, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, signed release checksums, and an SBOM attached to each release.
