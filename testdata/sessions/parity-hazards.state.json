@@ -1,0 +1,161 @@
+{
+  "session": {
+    "id": "2d5f8b31-6c4e-4a7b-8f93-c20000000b02",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "default",
+    "started_at": "2026-11-29T14:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "constructor": {
+      "id": "constructor",
+      "title": "",
+      "order": 1,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "toString": {
+      "id": "toString",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "constructor": {
+      "id": "constructor",
+      "type": "valueOf",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "toString",
+      "status": "blocked",
+      "activity": "Bash: echo � lone high",
+      "activity_call_id": "__proto__",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-29T14:00:00.010Z",
+      "ended_at": null
+    },
+    "hasOwnProperty": {
+      "id": "hasOwnProperty",
+      "type": "__proto__",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "constructor",
+      "status": "running",
+      "activity": "Read",
+      "activity_call_id": "constructor",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-29T14:00:00.020Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "started_at": "2026-11-29T14:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "messages": [
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5B00006",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "constructor",
+      "via": "",
+      "change_id": "toString",
+      "text": "lone � high, lone � low, pair 🙂, reversed ��",
+      "truncated": false,
+      "ts": "2026-11-29T14:00:00.060Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5B00007",
+      "kind": "msg.relay",
+      "from": "__proto__",
+      "to": "hasOwnProperty",
+      "via": "valueOf",
+      "change_id": "constructor",
+      "text": "relay",
+      "truncated": false,
+      "ts": "2026-11-29T14:00:00.070Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5B00008",
+      "kind": "msg.report",
+      "from": "constructor",
+      "to": "main",
+      "via": "",
+      "change_id": "toString",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa�",
+      "truncated": true,
+      "ts": "2026-11-29T14:00:00.080Z"
+    }
+  ],
+  "requests": {
+    "__proto__": {
+      "id": "__proto__",
+      "agent_id": "hasOwnProperty",
+      "change_id": "constructor",
+      "tool": "Bash",
+      "command": "rm � lone low",
+      "status": "resolved",
+      "outcome": "allow",
+      "by": "user",
+      "requested_at": "2026-11-29T14:00:00.040Z",
+      "decided_at": "2026-11-29T14:00:00.090Z"
+    },
+    "hasOwnProperty": {
+      "id": "hasOwnProperty",
+      "agent_id": "constructor",
+      "change_id": "toString",
+      "tool": "Bash",
+      "command": "make",
+      "status": "pending",
+      "outcome": "",
+      "by": "",
+      "requested_at": "2026-11-29T14:00:00.100Z",
+      "decided_at": null
+    }
+  },
+  "cursor": "01JDK3W8Q2M7X4T9B6N5B0000A",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}

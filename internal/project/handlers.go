@@ -1,0 +1,251 @@
+package project
+
+import (
+	"github.com/santekno/specwave/internal/event"
+)
+
+// stopFailed lists the agent.stop exit values that mean the agent failed.
+// Any other value, or none, means it finished (FR-34).
+var stopFailed = map[string]bool{"error": true, "failed": true}
+
+// applySessionStart records cwd and permission mode, keeps the first start
+// time, reopens an ended session (a resumed or compacted session starts
+// again), and marks the event's agent running, or blocked while it has a
+// pending request.
+func applySessionStart(s *State, e event.Event, p payload, ag *Agent) {
+	setIf(&s.Session.Cwd, p.text("cwd"))
+	setIf(&s.Session.PermissionMode, p.ident("permission_mode"))
+	if s.Session.StartedAt.IsZero() {
+		s.Session.StartedAt = Time{e.TS}
+	}
+	s.Session.EndedAt = Time{}
+	s.Session.EndReason = ""
+	if ag != nil {
+		setLive(s, ag)
+		ag.EndedAt = Time{}
+	}
+}
+
+// applySessionEnd closes the session and its agent: done, unless it already
+// failed. Other agents keep their status; the log says nothing about them.
+func applySessionEnd(s *State, e event.Event, p payload, ag *Agent) {
+	s.Session.EndedAt = Time{e.TS}
+	s.Session.EndReason = p.ident("reason")
+	if ag != nil {
+		if ag.Status != AgentFailed {
+			ag.Status = AgentDone
+		}
+		clearActivity(ag)
+		ag.EndedAt = Time{e.TS}
+	}
+}
+
+// applyAgentSpawn starts a run: running (blocked while a request is
+// pending), one more run, a fresh start time.
+func applyAgentSpawn(s *State, e event.Event, _ payload, ag *Agent) {
+	if ag == nil {
+		return
+	}
+	setLive(s, ag)
+	ag.Runs++
+	ag.StartedAt = Time{e.TS}
+	ag.EndedAt = Time{}
+	clearActivity(ag)
+}
+
+// applyAgentStop ends a run: failed when exit is "error" or "failed",
+// otherwise done.
+func applyAgentStop(_ *State, e event.Event, p payload, ag *Agent) {
+	if ag == nil {
+		return
+	}
+	if stopFailed[p.str("exit")] {
+		ag.Status = AgentFailed
+	} else {
+		ag.Status = AgentDone
+	}
+	clearActivity(ag)
+	ag.EndedAt = Time{e.TS}
+}
+
+// applyToolPre sets the agent's activity to the call's summary, or the tool
+// name when there is no summary (FR-30). A queued agent that runs a tool is
+// live (setLive); a blocked one stays blocked.
+func applyToolPre(s *State, _ event.Event, p payload, ag *Agent) {
+	if ag == nil {
+		return
+	}
+	act := p.text("summary")
+	if act == "" {
+		act = p.text("tool")
+	}
+	ag.Activity = act
+	ag.ActivityCallID = p.ident("call_id")
+	if ag.Status == AgentQueued {
+		setLive(s, ag)
+	}
+}
+
+// applyToolEnd handles tool.post and tool.fail: it clears the activity when
+// the call matches the one that set it. Calls match when their call_id is
+// equal or when either side has none.
+func applyToolEnd(s *State, _ event.Event, p payload, ag *Agent) {
+	if ag == nil {
+		return
+	}
+	call := p.ident("call_id")
+	if ag.ActivityCallID == "" || call == "" || call == ag.ActivityCallID {
+		clearActivity(ag)
+	}
+	if ag.Status == AgentQueued {
+		setLive(s, ag)
+	}
+}
+
+// setLive marks an agent that is (again) alive: blocked while it has a
+// pending request, running otherwise (FR-34). A request left pending by a
+// server restart stays pending until the approval broker logs its
+// resolution; Apply has no clock to time it out.
+func setLive(s *State, ag *Agent) {
+	if hasPending(s, ag.ID) {
+		ag.Status = AgentBlocked
+	} else {
+		ag.Status = AgentRunning
+	}
+}
+
+// hasPending reports whether agent id has a pending request.
+func hasPending(s *State, id string) bool { return s.idx.pending[id] > 0 }
+
+func clearActivity(ag *Agent) {
+	ag.Activity = ""
+	ag.ActivityCallID = ""
+}
+
+// applyApprovalRequest adds a pending request keyed by request_id (the event
+// id when there is none) and blocks the requesting agent (FR-34).
+//
+//   - While a request with that id is pending, the repeat is ignored: the
+//     first request wins and the tool and command shown never change.
+//   - A resolved request with that id is replaced by the new one (a repeat
+//     after resolution is a new request). Only a resolved request is ever
+//     displaced, so no agent's pending count changes.
+//   - At MaxPendingRequests pending, the request is refused and counted in
+//     Dropped.Requests; its agent is not blocked.
+func applyApprovalRequest(s *State, e event.Event, p payload, ag *Agent) {
+	id := p.ident("request_id")
+	if id == "" {
+		id = e.ID
+	}
+	if old := s.Requests[id]; old != nil {
+		if old.Status == RequestPending {
+			return
+		}
+		delete(s.Requests, id)
+		s.idx.resolved--
+	}
+	if s.idx.pendingTotal >= MaxPendingRequests {
+		s.Dropped.Requests++
+		return
+	}
+	r := &Request{
+		ID:          id,
+		ChangeID:    s.changeRef(e.ChangeID),
+		Tool:        p.text("tool"),
+		Command:     p.text("command"),
+		Status:      RequestPending,
+		RequestedAt: Time{e.TS},
+	}
+	if ag != nil {
+		r.AgentID = ag.ID
+		ag.Status = AgentBlocked
+	}
+	s.Requests[id] = r
+	s.idx.pending[r.AgentID]++
+	s.idx.pendingTotal++
+}
+
+// applyApprovalDecision resolves the pending request named by request_id. An
+// unknown id, or a request already resolved, changes nothing: the first
+// decision wins. outcome is kept as text and never interpreted. The agent
+// then goes from blocked to live (still blocked while another request is
+// pending). Beyond ResolvedRequestCapacity resolved requests, the oldest is
+// removed.
+func applyApprovalDecision(s *State, e event.Event, p payload, _ *Agent) {
+	r := s.Requests[p.ident("request_id")]
+	if r == nil || r.Status != RequestPending {
+		return
+	}
+	r.Status = RequestResolved
+	r.Outcome = p.ident("outcome")
+	r.By = p.ident("by")
+	r.DecidedAt = Time{e.TS}
+	s.idx.pending[r.AgentID]--
+	if s.idx.pending[r.AgentID] <= 0 {
+		delete(s.idx.pending, r.AgentID)
+	}
+	s.idx.pendingTotal--
+	s.idx.resolved++
+	if s.idx.resolved > ResolvedRequestCapacity {
+		s.evictResolved()
+	}
+	if ag := s.Agents[r.AgentID]; ag != nil && ag.Status == AgentBlocked {
+		setLive(s, ag)
+	}
+}
+
+// evictResolved removes the resolved request with the oldest decided_at,
+// breaking ties by the smaller id. The rule uses only what State encodes
+// (decided_at in milliseconds), so a reducer resynchronised from /v1/state
+// evicts the same request.
+func (s *State) evictResolved() {
+	var oldest *Request
+	key := ""
+	for k, r := range s.Requests {
+		if r == nil || r.Status == RequestPending {
+			continue
+		}
+		if oldest == nil || r.DecidedAt.Before(oldest.DecidedAt.Time) ||
+			(r.DecidedAt.Equal(oldest.DecidedAt.Time) && k < key) {
+			oldest, key = r, k
+		}
+	}
+	if oldest != nil {
+		delete(s.Requests, key)
+		s.idx.resolved--
+	}
+}
+
+// applyMessage appends a msg.* event to the message ring, its text cut to
+// MaxMessageText code points (FR-44).
+func applyMessage(s *State, e event.Event, p payload, _ *Agent) {
+	text, cut := truncate(p.str("text"), MaxMessageText)
+	s.pushMessage(Message{
+		ID:        e.ID,
+		Kind:      string(e.Kind),
+		From:      p.ident("from"),
+		To:        p.ident("to"),
+		Via:       p.ident("via"),
+		ChangeID:  s.changeRef(e.ChangeID),
+		Text:      text,
+		Truncated: cut,
+		TS:        Time{e.TS},
+	})
+}
+
+// pushMessage appends m and drops the oldest message once MessageCapacity is
+// exceeded. Messages is a window into a backing array of up to twice the
+// capacity, so dropping is amortized O(1) instead of a copy per message.
+func (s *State) pushMessage(m Message) {
+	if len(s.Messages) < MessageCapacity {
+		s.Messages = append(s.Messages, m)
+		return
+	}
+	rest := s.Messages[len(s.Messages)-MessageCapacity+1:]
+	if len(rest) == cap(rest) {
+		moved := make([]Message, len(rest), 2*MessageCapacity)
+		copy(moved, rest)
+		rest = moved
+	}
+	s.Messages = append(rest, m)
+}

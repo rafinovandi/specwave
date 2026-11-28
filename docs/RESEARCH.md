@@ -298,7 +298,7 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 - Whether a denied sub-agent waits or ends its turn across models and prompts (§5.8, one observation).
 - HTTP hook `url` interpolation is not documented (headers only), so the HTTP hooks assume a fixed port; other ports use the `specwave hook` forwarder (§5.1, TRD R1).
 - ~~Whether `SessionStart` and `SessionEnd` can be HTTP hooks~~: no for `SessionStart` (skipped, command and `mcp_tool` only), and a failed `SessionEnd` HTTP hook is shown to the user, on 2.1.332 (§5.1). **[verified]** Whether a later Claude Code accepts HTTP `SessionStart` hooks is open; re-check before moving either event back to HTTP.
-- Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session. Needs the hook ingest route and the projector (`add-hook-forwarder` task 4.3).
+- Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session. Needs the hook ingest route (`add-hook-ingest`); the projector exists since `add-state-projector` (2026-11-28) (`add-hook-forwarder` task 4.3).
 - The exact OpenSpec 2.2 skill names to use as matchers.
 - Accuracy of parent/child correlation under parallel fan-out.
 - Star counts for several repos come from aggregators and may lag by weeks.

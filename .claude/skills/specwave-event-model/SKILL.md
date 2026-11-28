@@ -58,18 +58,64 @@ ordinary events back into the pipeline.
 
 ## Projection
 
-`State{Session, Changes, Agents, Messages(ring, newest last), Requests, Cursor}`.
-Agent status: `queued → running → done | failed`, plus `blocked` while an approval is pending.
-Message text truncated to 2,000 chars in projection; full text stays in the log (FR-44).
+ARCH §6 lists every type and JSON name. `State{session, changes, agents, messages, requests,
+cursor, dropped{agents,changes,requests}}`; also `Session`, `Change`, `Agent` (incl.
+`activity_call_id`), `Note`, `Message` (`truncated`), `Request` (`pending | resolved`), and an
+unexported request index (never encoded, rebuilt by `Apply` after decode). API: `New()`,
+`Apply(State, event.Event) State`, `Fold([]event.Event) State`, deep `Clone()`. `Apply` may mutate
+its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 
-`project.Apply(state, event) state` is pure: no clock, no I/O, no randomness. Everything time-based
-comes from `event.ts`.
+- Pure: imports only `encoding/json`, `time`, `internal/event`, no dot/blank imports; no clock or
+  timer (`time.Now`, `Since`, `Until`, `Sleep`, `After`, `Tick`, `NewTimer`, `NewTicker`,
+  `AfterFunc`); no local time zone (`time.LoadLocation`, `LoadLocationFromTZData`, `time.Local`,
+  any `.Local` selector: call, method value `t.Local`, method expression `time.Time.Local`); no id
+  generator (`event.NewID`, `FloorID`, `NewGenerator`); no `go`, `select`, or channel types; times
+  only from `event.ts` (`TestProjectorIsPure`, `TestPurityCheckerFindsViolations`;
+  `internal/archtest` `EventOnly`).
+- Bounds: code-point limits, content 2,000 (`cwd`, activity, `tool`, `command`, message text) and
+  identifiers 256 (event ids, `type`, `model`, `parent_*`, `harness*`, `permission_mode`,
+  `end_reason`, `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`); envelope ids cut
+  before any rule (cut value is the key); a cut string is a copy, never sharing the input's
+  memory (`TestCutFieldsDoNotRetainInput`). Caps `MaxAgents` 512 (`event.MainAgentID` always
+  admitted beyond it, so at most 513), `MaxChanges` 256, `MaxPendingRequests` 256 (refusal →
+  `dropped.*` + 1, counts events); resolved requests 1,000, evict oldest `decided_at` (`null`
+  sorts first), tie → smaller id by code point. No field names a change not in `changes`.
+- Dispatch: `cursor` = event id; unknown kind (`!event.Known`) and `note` stop there (NFR-07);
+  else common step (first session id/harness, latest harness_version; change created with 0-based
+  `order`; agent created `queued`, latest non-empty identity and `change_id` win, `""` = Unassigned)
+  then the kind's handler from a `map[event.Kind]handler` table.
+- Status (FR-34): *live* = `blocked` while the agent has any pending request, else `running`; no
+  timeout. `session.start`/`agent.spawn` → live; tool events on `queued` → live; accepted request →
+  `blocked`; decision → live; `agent.stop` → `failed` iff `exit` is `"error"`/`"failed"`, else
+  `done`; `session.end` → its agent `done` unless `failed`. `runs` counts `agent.spawn`.
+- Requests: keyed by `request_id` (else event id). Repeat while pending → ignored (first wins,
+  command never changes, repeater not blocked); repeat after resolution → replaces it, from any
+  agent; first decision wins; `outcome` kept as text, never interpreted.
+- Activity (FR-30): `tool.pre` `summary`, else `tool`, with `activity_call_id`; cleared by the end
+  event with the same `call_id` (or none on either side).
+- Messages (FR-44): ring 1,000, oldest first; text cut at 2,000 Unicode code points, `truncated:
+  true` only when cut.
+- Payload: exact key, last duplicate wins, absent or non-string → `""`.
+- JSON: every field always present (`""` `0` `false` `[]` `{}`); times UTC `…T03:14:15.100Z`
+  (toISOString) or `null` (zero, or UTC year < 0 or > 9999).
 
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json`.
-- Go test and TS test both fold the same events and compare to the same expected JSON.
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (17 sessions;
+  six generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
+  `cap-*`). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
+  the port must match; it is the source of truth for `store.ts`.
+- Go test and TS test both fold the same events and compare to the same expected JSON, as parsed
+  JSON, never bytes. TS hazards: make strings well formed (lone surrogates → U+FFFD) before
+  cutting; count with `Array.from`, not `.length`/`.slice`; hold maps in `Map` or
+  `Object.create(null)` + `Object.hasOwn` (`__proto__`, `constructor` are ids); never spread a
+  payload.
+- Canonical log: TS reads only server-encoded events (SSE, `/v1/state`, export). The HTML export
+  inlines events re-encoded via `event.Decode` + `MarshalJSON`, never raw log lines
+  (`TestGoldenLogsAreCanonical`).
+- Regenerate: `go test ./internal/project -run 'TestGeneratedSessionsUpToDate|TestGoldenSessions'
+  -update`, then review by hand; CI runs without `-update`.
 - Any projection change updates both reducers and the golden files in the same change.
 
 ## Storage

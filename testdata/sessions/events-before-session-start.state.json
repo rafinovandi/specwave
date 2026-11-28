@@ -1,0 +1,96 @@
+{
+  "session": {
+    "id": "c41a7e22-0d5b-4c1f-9e3a-3f00000000c3",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "default",
+    "started_at": "2026-11-28T05:00:01.250Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "a1cf72e0": {
+      "id": "a1cf72e0",
+      "type": "backend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-28T05:00:00.500Z",
+      "ended_at": "2026-11-28T05:00:01.750Z"
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "add-auth",
+      "status": "running",
+      "activity": "Agent: backend-engineer",
+      "activity_call_id": "call-a",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "started_at": "2026-11-28T05:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "messages": [
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5V00003",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "a1cf72e0",
+      "via": "",
+      "change_id": "add-auth",
+      "text": "Implement group 2 of add-auth.",
+      "truncated": false,
+      "ts": "2026-11-28T05:00:00.750Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5V00008",
+      "kind": "msg.report",
+      "from": "a1cf72e0",
+      "to": "main",
+      "via": "",
+      "change_id": "add-auth",
+      "text": "Group 2 done.",
+      "truncated": false,
+      "ts": "2026-11-28T05:00:02.000Z"
+    }
+  ],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5V00008",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}

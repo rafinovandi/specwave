@@ -1,0 +1,130 @@
+{
+  "session": {
+    "id": "1c4e7a20-5b3d-4f6a-9e82-b10000000a01",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "default",
+    "started_at": "2026-11-29T13:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "a1": {
+      "id": "a1",
+      "type": "backend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-29T13:00:00.010Z",
+      "ended_at": null
+    },
+    "b1": {
+      "id": "b1",
+      "type": "frontend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-29T13:00:00.020Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "started_at": "2026-11-29T13:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "messages": [],
+  "requests": {
+    "req-x": {
+      "id": "req-x",
+      "agent_id": "b1",
+      "change_id": "",
+      "tool": "Bash",
+      "command": "pnpm install",
+      "status": "resolved",
+      "outcome": "Allow please",
+      "by": "user",
+      "requested_at": "2026-11-29T13:00:00.100Z",
+      "decided_at": "2026-11-29T13:00:00.110Z"
+    },
+    "req-y": {
+      "id": "req-y",
+      "agent_id": "a1",
+      "change_id": "add-auth",
+      "tool": "Bash",
+      "command": "go test -race ./...",
+      "status": "resolved",
+      "outcome": "released",
+      "by": "user",
+      "requested_at": "2026-11-29T13:00:00.140Z",
+      "decided_at": "2026-11-29T13:00:00.150Z"
+    },
+    "req-z": {
+      "id": "req-z",
+      "agent_id": "a1",
+      "change_id": "add-auth",
+      "tool": "Bash",
+      "command": "git push",
+      "status": "resolved",
+      "outcome": "allow",
+      "by": "user",
+      "requested_at": "2026-11-29T13:00:00.030Z",
+      "decided_at": "2026-11-29T13:00:00.060Z"
+    }
+  },
+  "cursor": "01JDK3W8Q2M7X4T9B6N5A0000F",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}
