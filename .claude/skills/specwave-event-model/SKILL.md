@@ -49,6 +49,6 @@ comes from `event.ts`.
 ## Storage
 
 `.specwave/sessions/<session_id>/events.jsonl` (append-only, `O_APPEND`, one object per line, torn
-last line discarded on recovery) + `meta.json`. `.specwave/run/server.json` holds pid, port, token
-hash, started_at (`0600`). Retention 30 days at start. `store.capture_content: false` keeps only
+last line discarded on recovery) + `meta.json`. `.specwave/run/server.json` holds pid, host, port,
+`token_hash`, started_at, version (`0600`). Retention 30 days at start. `store.capture_content: false` keeps only
 hashes and lengths of prompts and tool I/O.

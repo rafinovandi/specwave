@@ -120,9 +120,13 @@ specwave/
 ├── bin/
 │   ├── specwave            # POSIX launcher: finds or downloads the binary
 │   └── specwave.ps1
+├── .github/workflows/
+│   └── ci.yml              # make lint test, then make build
 ├── cmd/
-│   └── specwave/main.go
+│   └── specwave/main.go    # subcommands: serve, stop, version
 ├── internal/
+│   ├── brand/              # the product name constant (TRD R6)
+│   ├── archtest/           # dependency-rule check, run as a Go test
 │   ├── adapter/            # harness payload → CrewEvent
 │   │   ├── adapter.go
 │   │   ├── claudecode/
@@ -151,12 +155,17 @@ specwave/
 │   └── sessions/*.events.jsonl
 ├── assets/logo/
 ├── docs/
+├── dist/                   # output of `make build` (git-ignored)
 ├── .goreleaser.yaml
+├── go.mod
+├── Makefile
 ├── LICENSE
 └── README.md
 ```
 
-Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. A lint check forbids imports of `internal/adapter/...` from anywhere except `internal/api`.
+Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything. `internal/archtest`, an ordinary Go test run by `make test`, fails when a package other than `internal/api` or the `internal/adapter/` tree itself imports `internal/adapter/...`; test imports count. It needs no external lint tool because it reads `go list -deps -json`. Only the adapter rule is enforced so far; the `event`-only rule for `enrich`, `project`, and `store` is not yet checked.
+
+`internal/brand` holds `Name = "specwave"` and `DirName = ".specwave"`. The binary name, the runtime directory, and user-facing messages derive from it. The Makefile's `NAME ?= specwave` is the only other copy; rename both together (§14).
 
 ---
 
@@ -477,7 +486,9 @@ Rules:
 
 ## 8. HTTP API
 
-All endpoints are served on `127.0.0.1`. Authenticated endpoints require `Authorization: Bearer <token>`; the SSE endpoint also accepts `?token=` because `EventSource` cannot set headers.
+All endpoints are served on `127.0.0.1` (another address only with `specwave serve --host <ip> --unsafe-bind`, SEC-01). Authenticated endpoints require `Authorization: Bearer <token>`; the SSE endpoint also accepts `?token=` because `EventSource` cannot set headers.
+
+`serve` generates the 256-bit token at each start and keeps it in memory only; `.specwave/run/server.json` stores `token_hash` (`sha256:<hex>`), never the token. `serve` does not print the token, including when it attaches to a running server, and never logs it. How the browser receives the token (SEC-02, URL fragment) is owned by change `add-api-auth-guard`.
 
 ### `POST /v1/hooks/{harness}`
 
@@ -546,8 +557,8 @@ All four require the token.
 ```text
 .specwave/
 ├── run/
-│   ├── server.json          # pid, port, token hash, started_at   (0600)
-│   └── server.log
+│   ├── server.json          # pid, host, port, token_hash, started_at, version   (0600)
+│   └── server.log           # output of `serve --detach`   (0600)
 ├── sessions/
 │   └── <session_id>/
 │       ├── events.jsonl     # append-only system of record
@@ -605,7 +616,7 @@ Notes:
 
 - Hooks live in the plugin's own `hooks/hooks.json`. Hooks declared on a marketplace entry do not run.
 - Observational hooks use a 2 s timeout. `PermissionRequest` uses 150 s, above the 120 s hold window.
-- **Port strategy.** The MVP uses fixed port 4777. If the port is taken, `serve` exits with a message naming the process. The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url`, so a configurable port cannot rely on it. The fallback is a command hook: `specwave hook`, which reads the payload on stdin, reads the port from `.specwave/run/server.json`, forwards it, and prints the response.
+- **Port strategy.** The MVP uses fixed port 4777. If the port is taken, `serve` exits 1 with a message naming the owning process when the OS reports it (`lsof` or `netstat`, best effort); if the holder is another Specwave server, the message gives its pid and version and suggests `specwave stop` in that project. `serve --port 0` picks a free port and records it in `.specwave/run/server.json`; the hooks below still target 4777, so this is for tests and development. The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url`, so a configurable port cannot rely on it. The fallback is a command hook: `specwave hook`, which reads the payload on stdin, reads the port from `.specwave/run/server.json`, forwards it, and prints the response.
 - **Steering needs no extra hooks.** Notes and pauses ride on the `PreToolUse`, `PostToolUse`, and `SubagentStop` hooks that are already registered.
 
 ### `bin/specwave` launcher
@@ -700,14 +711,16 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 
 ## 14. Build and release
 
-- **Build:** `make build` runs `pnpm --dir web build`, then `go build` with `-trimpath -ldflags "-s -w -X main.version=…"` and `CGO_ENABLED=0`.
+- **Build:** `make build` runs the `web` target (`pnpm --dir web build`, skipped until `web/package.json` exists), then `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=… -X main.commit=… -X main.date=…"` into `dist/specwave` (`OUTDIR` defaults to `dist`). `VERSION` defaults to `git describe --tags --always --dirty`.
+- **Makefile targets:** `build`, `web`, `test` (`go test -race ./...`, which includes the `internal/archtest` dependency check), `lint` (`vet`: `go vet ./...`, plus `fmt-check`: `gofmt -l` must print nothing), `clean` (removes `dist/`), and `all` (lint, test, build). The Makefile works with GNU Make 3.81 and later.
+- **Name:** the Makefile's `NAME ?= specwave` must match `internal/brand.Name` (TRD R6). It is the only copy of the name outside Go code; rename both together.
 - **Release:** a tag triggers GoReleaser: five platform archives, `checksums.txt`, cosign signature, SBOM, GitHub provenance attestation.
 - **Channels:**
   1. Claude Code plugin marketplace: this repository, via `.claude-plugin/marketplace.json`.
   2. npm: scoped package `@santekno/specwave`, a launcher that downloads and verifies the binary. Its `bin` entry is `specwave`, so the command stays short after a global install.
   3. Homebrew tap `santekno/tap` and a `curl | sh` installer that verifies checksums.
 - **Versioning:** SemVer. The plugin, binary, and npm package share one version.
-- **CI:** lint, unit tests, golden tests, Playwright against `specwave demo`, and an install test from the built artifact on macOS, Linux, and Windows.
+- **CI:** `.github/workflows/ci.yml` runs `make lint test`, then `make build`, on `ubuntu-latest` for every push and pull request. Still to come: golden tests, Playwright against `specwave demo`, and an install test from the built artifact on macOS, Linux, and Windows (the last with `add-release-pipeline`).
 
 ---
 
@@ -716,7 +729,8 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | Failure | Behaviour |
 |---|---|
 | Server not running | HTTP hooks fail and the harness continues. `/specwave` offers to start it |
-| Port in use | `serve` exits with the owning process named |
+| Port in use | `serve` exits 1 with the owning process named when the OS reports it; if this project's own server won a concurrent start, `serve` attaches to it instead |
+| Stale `.specwave/run/server.json` (pid dead, or `/healthz` does not answer with that pid) | `serve` and `stop` remove the record and continue; a server only removes the record if it still names its own pid |
 | OpenSpec not installed or errors | Pipeline hidden with an explanation; crew and messages still work |
 | OpenSpec version unknown | Proceed; parse what is present; show a non-blocking notice |
 | Transcript unreadable | Meter hidden for that agent |
@@ -749,3 +763,5 @@ Adding a harness means implementing this interface, adding recorded fixtures und
 | ADR-015 | Keep the name; ship as "Specwave for OpenSpec" under the `@santekno` npm scope, with a "Not SpecWeave" notice | Accepted |
 | ADR-014 | Adopt viewer features only where they serve interaction: change board, worktree labels, later a read-only artifact viewer | Accepted |
 | ADR-016 | Deliver each steering note directly to its target agent's own next hook, matched by `agent_id`; relay through the orchestrator only when the user resends an expired note (§7.5) | Accepted 2026-11-28 (`spike-hook-response-scope`, TRD R7 passed on Claude Code 2.1.332) |
+| ADR-017 | One server per project: `serve` attaches when `.specwave/run/server.json` names a live pid whose `/healthz` answers with that same pid; any other record is stale and is replaced. No lock file | Accepted 2026-11-28 (`bootstrap-go-skeleton`) |
+| ADR-018 | CLI on the standard `flag` package with a subcommand switch, no third-party CLI library; the dependency rule is enforced by a Go test (`internal/archtest`), not an external linter | Accepted 2026-11-28 (`bootstrap-go-skeleton`) |

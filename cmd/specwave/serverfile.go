@@ -1,0 +1,172 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/santekno/specwave/internal/api"
+)
+
+// serverInfo is the content of .specwave/run/server.json (ARCHITECTURE §9).
+// It never holds the plaintext token, only its SHA-256 (SEC-02, SEC-05).
+type serverInfo struct {
+	PID       int       `json:"pid"`
+	Host      string    `json:"host"`
+	Port      int       `json:"port"`
+	TokenHash string    `json:"token_hash"`
+	StartedAt time.Time `json:"started_at"`
+	Version   string    `json:"version"`
+}
+
+// url is the dashboard address. It carries no token: the token lives only in
+// the server's memory (and the browser tab, once add-api-auth-guard lands).
+func (s serverInfo) url() string {
+	return "http://" + net.JoinHostPort(probeHost(s.Host), strconv.Itoa(s.Port)) + "/"
+}
+
+// probeHost maps a wildcard bind address to the loopback address to dial.
+func probeHost(host string) string {
+	ip := net.ParseIP(host)
+	switch {
+	case host == "":
+		return "127.0.0.1"
+	case ip != nil && ip.IsUnspecified() && ip.To4() == nil:
+		return "::1"
+	case ip != nil && ip.IsUnspecified():
+		return "127.0.0.1"
+	}
+	return host
+}
+
+// newToken returns a fresh 256-bit bearer token, hex-encoded. Tests replace it.
+var newToken = func() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate token: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// readServerInfo loads server.json. A missing file returns fs.ErrNotExist.
+func readServerInfo(path string) (serverInfo, error) {
+	var s serverInfo
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return s, err
+	}
+	if err := json.Unmarshal(data, &s); err != nil {
+		return s, fmt.Errorf("parse %s: %w", path, err)
+	}
+	return s, nil
+}
+
+// writeServerInfo replaces server.json atomically with mode 0600.
+func writeServerInfo(path string, s serverInfo) error {
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode server.json: %w", err)
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".server-*.json")
+	if err != nil {
+		return fmt.Errorf("create temp server.json: %w", err)
+	}
+	tmp := f.Name()
+	cleanup := func() { _ = os.Remove(tmp) }
+	if err := f.Chmod(fileMode); err != nil {
+		_ = f.Close()
+		cleanup()
+		return fmt.Errorf("chmod %s: %w", tmp, err)
+	}
+	if _, err := f.Write(append(data, '\n')); err != nil {
+		_ = f.Close()
+		cleanup()
+		return fmt.Errorf("write %s: %w", tmp, err)
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return fmt.Errorf("close %s: %w", tmp, err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		cleanup()
+		return fmt.Errorf("rename to %s: %w", path, err)
+	}
+	return nil
+}
+
+// removeServerInfoIf deletes server.json only if it still names pid, so a
+// stopping server never removes the file of a server that replaced it.
+func removeServerInfoIf(path string, pid int) error {
+	s, err := readServerInfo(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil && s.PID != pid {
+		return nil
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", path, err)
+	}
+	return nil
+}
+
+// probeClient talks only to loopback and never through a proxy.
+var probeClient = &http.Client{
+	Timeout: 500 * time.Millisecond,
+	Transport: &http.Transport{
+		Proxy:             nil,
+		DisableKeepAlives: true,
+	},
+}
+
+// probeHealth asks the server at host:port for /healthz.
+func probeHealth(ctx context.Context, host string, port int) (api.Health, error) {
+	var h api.Health
+	u := "http://" + net.JoinHostPort(probeHost(host), strconv.Itoa(port)) + "/healthz"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return h, err
+	}
+	res, err := probeClient.Do(req)
+	if err != nil {
+		return h, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return h, fmt.Errorf("healthz: status %d", res.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&h); err != nil {
+		return h, fmt.Errorf("healthz: %w", err)
+	}
+	if !h.OK {
+		return h, errors.New("healthz: ok is false")
+	}
+	return h, nil
+}
+
+// liveServer reports whether the server recorded in s is running: its pid is
+// alive and its /healthz answers with that same pid.
+func liveServer(ctx context.Context, s serverInfo) bool {
+	if s.PID <= 0 || s.Port <= 0 || !processAlive(s.PID) {
+		return false
+	}
+	h, err := probeHealth(ctx, s.Host, s.Port)
+	return err == nil && h.PID == s.PID
+}

@@ -32,7 +32,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 01 | `bootstrap-go-skeleton` | `server-lifecycle` | FR-04, SEC-01, SEC-05, NFR-03, NFR-04, TRD §8 git hygiene, `serve`/`stop`/`version`, `/healthz` | go-backend | — |
+| 01 | `bootstrap-go-skeleton` | `server-lifecycle` | FR-04, SEC-01, SEC-05, NFR-03, NFR-04, TRD §8 git hygiene, `serve`/`stop`/`version`, `/healthz`, `internal/brand` name constant, `internal/archtest` adapter import rule, Makefile + CI | go-backend + release-engineer | — |
 | 02 | `add-config-loading` | `configuration` | TRD §7.3 keys and precedence | go-backend | 01 |
 | 03 | `spike-hook-response-scope` | none (`skip_specs`) | M0 spikes R7, R8 | harness-adapter | — |
 | 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, ARCH §10 — **SEC** | harness-adapter | 01 |
