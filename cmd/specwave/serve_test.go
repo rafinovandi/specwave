@@ -43,8 +43,8 @@ func TestParseServeFlags(t *testing.T) {
 		wantOK     bool
 		wantStderr string
 	}{
-		{name: "all flags", args: []string{"--port", "5000", "--detach", "--quiet"},
-			want: serveOptions{host: "127.0.0.1", port: 5000, detach: true, quiet: true}, wantOK: true},
+		{name: "all flags", args: []string{"--port", "5000", "--detach", "--quiet", "--open"},
+			want: serveOptions{host: "127.0.0.1", port: 5000, detach: true, quiet: true, open: true}, wantOK: true},
 		{name: "localhost maps to 127.0.0.1", args: []string{"--host", "localhost"},
 			want: serveOptions{host: "127.0.0.1", port: 4777}, wantOK: true},
 		{name: "unsafe bind warns even when quiet", args: []string{"--host", "0.0.0.0", "--unsafe-bind", "--quiet"},
@@ -159,10 +159,20 @@ func TestServeWritesRuntimeFile(t *testing.T) {
 			}
 		}
 	}
-	// No temp files left behind by the atomic write.
+	// Task 2.2: the token file holds the token, mode 0600.
+	tok, err := os.ReadFile(p.token)
+	if err != nil || string(tok) != fixedToken {
+		t.Errorf("token file = %q, %v; want the token", tok, err)
+	}
+	if runtime.GOOS != "windows" {
+		if m := fileMode0(t, p.token); m != fileMode {
+			t.Errorf("token file mode = %o, want %o", m, fileMode)
+		}
+	}
+	// No temp files left behind by the atomic writes.
 	entries, _ := os.ReadDir(p.run)
 	for _, ent := range entries {
-		if ent.Name() != "server.json" {
+		if ent.Name() != "server.json" && ent.Name() != "token" {
 			t.Errorf("unexpected file %s in run/", ent.Name())
 		}
 	}
@@ -183,6 +193,9 @@ func TestServeWritesRuntimeFile(t *testing.T) {
 	}
 	if _, err := os.Stat(p.serverJSON); !os.IsNotExist(err) {
 		t.Errorf("server.json not removed on shutdown: %v", err)
+	}
+	if _, err := os.Stat(p.token); !os.IsNotExist(err) {
+		t.Errorf("token file not removed on shutdown: %v", err)
 	}
 	if portOpen(s.Port) {
 		t.Error("port still open after shutdown")
@@ -309,7 +322,7 @@ func TestServePortConflict(t *testing.T) {
 	})
 	t.Run("another project's server", func(t *testing.T) {
 		ln, port := holdPort(t)
-		fake := &http.Server{Handler: api.NewHandler(api.Options{Version: "0.0.1", PID: 31337}), ReadHeaderTimeout: time.Second}
+		fake := &http.Server{Handler: api.NewHandler(api.Options{Version: "0.0.1", PID: 31337, Port: port}), ReadHeaderTimeout: time.Second}
 		go func() { _ = fake.Serve(ln) }()
 		t.Cleanup(func() { _ = fake.Close() })
 
@@ -320,7 +333,7 @@ func TestServePortConflict(t *testing.T) {
 	})
 	t.Run("this project's server won a concurrent start", func(t *testing.T) {
 		ln, port := holdPort(t)
-		fake := &http.Server{Handler: api.NewHandler(api.Options{Version: version, PID: os.Getpid()}), ReadHeaderTimeout: time.Second}
+		fake := &http.Server{Handler: api.NewHandler(api.Options{Version: version, PID: os.Getpid(), Port: port}), ReadHeaderTimeout: time.Second}
 		go func() { _ = fake.Serve(ln) }()
 		t.Cleanup(func() { _ = fake.Close() })
 
@@ -458,4 +471,24 @@ func nonLoopbackIPv4(t *testing.T) string {
 	}
 	t.Skip("no non-loopback IPv4 interface")
 	return ""
+}
+
+// The guard accepts only 127.0.0.1:<port> and localhost:<port> as Host, so
+// probes of a server bound to another loopback address must still pass it.
+func TestServeOtherLoopbackStillProbed(t *testing.T) {
+	ln, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skip("no IPv6 loopback:", err)
+	}
+	_ = ln.Close()
+	dir := t.TempDir()
+	startInProcess(t, dir, "--host", "::1", "--port", "0")
+	s := waitRecord(t, dir) // fails unless /healthz passes the Host check
+	if s.Host != "::1" {
+		t.Errorf("host %q", s.Host)
+	}
+	code, out, _ := runCmd(t, dir, "serve", "--host", "::1", "--port", "0")
+	if code != exitOK || !strings.Contains(out, "already running") {
+		t.Errorf("attach: exit %d stdout %q", code, out)
+	}
 }

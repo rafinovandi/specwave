@@ -12,7 +12,7 @@ ARCHITECTURE §8 lists which routes need the token; §11 defines the threat mode
 
 ## Decisions
 
-- **Token:** 32 bytes from `crypto/rand`, base64url. Stored in memory; `server.json` holds `sha256(token)` so `specwave status` can confirm a token without knowing it. Alternative: persistent token — survives restarts and widens exposure.
+- **Token:** 32 bytes from `crypto/rand`, base64url. Stored in memory and in `.specwave/run/token` (0600, read by an attaching `serve --open`; user decision 2026-11-28); `server.json` holds `sha256(token)` so `specwave status` can confirm a token without knowing it. Alternative: persistent token — survives restarts and widens exposure.
 - **Comparison** with `crypto/subtle.ConstantTimeCompare`.
 - **Delivery:** dashboard URL `http://127.0.0.1:4777/#token=…`; the fragment is never sent to the server, so access logs cannot capture it. The UI reads it and keeps it in memory only, never in `sessionStorage`, `localStorage`, or logs (the `specwave-frontend` role rule). A reload therefore needs the link again, which `specwave serve --open`, `/specwave`, and `specwave status` print. Alternatives: `sessionStorage` — survives reloads but is readable by any script on the origin and outlives the need; cookie — needs CSRF handling and survives the tab.
 - **Middleware order:** Host check → Origin check → (route) token check. Host/Origin run on all routes including `/v1/hooks` and `/healthz`.
@@ -95,6 +95,8 @@ Where the token exists and where it must never appear (log redaction decision).
 ```mermaid
 flowchart LR
   mem["token in server memory"] --> hash[("server.json: sha256 only")]
+  mem --> tf[("run/token 0600, removed on stop")]
+  tf --> att["attaching serve --open"]
   mem --> url["URL fragment"] --> bmem["browser memory"]
   mem -. never .-> log[("server.log, redacted")]
 ```

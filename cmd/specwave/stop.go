@@ -29,6 +29,10 @@ func runStop(ctx context.Context, e env, args []string) int {
 		return exitUsage
 	}
 	p := pathsFor(e.dir)
+	if err := checkRuntimeDir(p); err != nil {
+		fmt.Fprintf(e.stderr, "%s stop: %v\n", brand.Name, err)
+		return exitError
+	}
 	s, ok := runningServer(ctx, p) // removes a stale record
 	if !ok {
 		fmt.Fprintf(e.stdout, "%s: nothing was running for this project\n", brand.Name)
@@ -55,8 +59,12 @@ func runStop(ctx context.Context, e env, args []string) int {
 			return exitError
 		}
 	}
-	// A server that was killed (or on Windows, terminated) leaves its file behind.
+	// A server that was killed (or on Windows, terminated) leaves its files behind.
 	if err := removeServerInfoIf(p.serverJSON, s.PID); err != nil {
+		fmt.Fprintf(e.stderr, "%s stop: %v\n", brand.Name, err)
+		return exitError
+	}
+	if err := removeTokenFileIf(p.token, s.TokenHash); err != nil {
 		fmt.Fprintf(e.stderr, "%s stop: %v\n", brand.Name, err)
 		return exitError
 	}

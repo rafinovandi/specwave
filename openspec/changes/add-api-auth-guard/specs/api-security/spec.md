@@ -14,7 +14,7 @@ The server SHALL generate a new random token of at least 256 bits from a cryptog
 - **THEN** the two tokens differ and the first no longer authenticates
 
 ### Requirement: Token confidentiality
-The token SHALL appear only in the URL fragment of the dashboard link printed or opened by the server, and MUST NOT be written to logs or to disk in plain form; the runtime file SHALL hold only a hash (SEC-02).
+The token SHALL appear only in the URL fragment of the dashboard link printed to the terminal or opened in the browser, and in `.specwave/run/token` (mode `0600`). It MUST NOT be written to logs, to `server.json`, or anywhere else on disk; `server.json` SHALL hold only a hash (SEC-02).
 
 #### Scenario: Server log
 - **WHEN** the server starts and handles authenticated requests
@@ -23,6 +23,28 @@ The token SHALL appear only in the URL fragment of the dashboard link printed or
 #### Scenario: Runtime file
 - **WHEN** `.specwave/run/server.json` is read
 - **THEN** it contains a token hash and not the token, and its mode is `0600`
+
+### Requirement: Token file for attach
+On start the server SHALL write the token to `.specwave/run/token` with mode `0600` inside the `0700` run directory, and SHALL remove it on stop. A second `serve` that attaches SHALL read this file to rebuild the dashboard link (SEC-02, SEC-05, FR-04).
+
+#### Scenario: Token file written and removed
+- **WHEN** the server starts and is later stopped with `specwave stop`
+- **THEN** `.specwave/run/token` exists with mode `0600` while it runs and is gone after stop
+
+#### Scenario: Attach rebuilds the link
+- **WHEN** a server is running and the user runs `specwave serve --open` again
+- **THEN** the CLI opens the same dashboard link with the current token, without starting a second process
+
+### Requirement: Open the dashboard
+`specwave serve --open` SHALL print `http://127.0.0.1:<port>/#token=<token>` to the terminal and open it in the default browser, on both fresh start and attach. With `--detach` the link MUST be printed by the foreground CLI, never by the detached child into `server.log` (TRD §7.1, FR-91, SEC-02).
+
+#### Scenario: Detached open
+- **WHEN** the user runs `specwave serve --detach --open`
+- **THEN** the terminal shows the dashboard link with the token, the browser opens it, and `server.log` does not contain the token
+
+#### Scenario: Browser cannot be opened
+- **WHEN** no browser opener is available
+- **THEN** the link is still printed, the command exits 0, and a one-line note says the browser could not be opened
 
 ### Requirement: Bearer token on mutating routes
 Every route marked token-required SHALL reject requests lacking a valid `Authorization: Bearer <token>` header with 401 and no side effect (SEC-02, FR-64).

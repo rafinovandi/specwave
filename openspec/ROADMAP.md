@@ -47,7 +47,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 08 | `add-event-store` | `event-store` | FR-11, NFR-06, retention, ARCH §9 | go-backend | 06 |
 | 09 | `add-state-projector` | `state-projection` | ARCH §6 projection, FR-34, FR-44 | go-backend | 06 |
 | 10 | `add-hook-ingest` | `hook-ingest` | FR-06, FR-12, SEC-04, NFR-01, NFR-05 — **SEC** | go-backend | 07, 08, 09 |
-| 11 | `add-api-auth-guard` | `api-security` | SEC-02, SEC-03 — **SEC** | go-backend | 01 |
+| 11 | `add-api-auth-guard` | `api-security` | SEC-02 (incl. session-data reads), SEC-03, FR-64 401 path, `serve --open` (FR-91 CLI side), `.specwave/run/token` (ADR-023) — **SEC** | go-backend | 01 |
 | 12 | `add-state-stream-api` | `live-stream-api` | `/v1/state`, `/v1/stream`, `/v1/sessions` | go-backend | 10, 11 |
 
 ### Wave 2 — Crew and messages (M2)
@@ -95,7 +95,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 |---|---|---|---|---|---|
 | 32 | `add-cli-diagnostics` | `cli-diagnostics` | FR-05, `specwave status` — **SEC** | go-backend | 02, 12 |
 | 33 | `add-hook-forwarder` | `hook-forwarder` | `specwave hook`, R1 fallback — **SEC** | harness-adapter | 10 |
-| 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 | harness-adapter | 04, 29, 32 |
+| 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 (FR-91 uses `serve --open` from 11) | harness-adapter | 04, 29, 32 |
 | 35 | `add-ui-i18n` | `dashboard-i18n` | FR-82, `ui.language` | frontend | 15 |
 | 36 | `add-npm-launcher` | `npm-launcher` | FR-02 — **SEC** | release-engineer | 37 |
 | 37 | `add-release-pipeline` | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI — **SEC** | release-engineer | 01 |

@@ -25,6 +25,10 @@ import (
 // binPath is the binary under test; empty if the build failed.
 var binPath string
 
+// realOpenBrowser is the production opener, kept for TestRealOpenerWithFakePath,
+// which runs it only against a PATH holding fake opener scripts.
+var realOpenBrowser func(context.Context, string) error
+
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }
@@ -53,6 +57,12 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 	binPath = out
+	// Never open a real browser from a test. Tests that exercise --open
+	// install their own stub (in process) or a fake opener on PATH (binary).
+	realOpenBrowser = openBrowser
+	openBrowser = func(context.Context, string) error {
+		return errors.New("browser opener disabled in tests")
+	}
 	return m.Run()
 }
 
@@ -65,10 +75,17 @@ type result struct {
 // runBin runs the binary to completion in dir.
 func runBin(t *testing.T, dir string, args ...string) result {
 	t.Helper()
+	return runBinEnv(t, dir, nil, args...)
+}
+
+// runBinEnv runs the binary with env as its whole environment (nil inherits).
+func runBinEnv(t *testing.T, dir string, env []string, args ...string) result {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binPath, args...)
 	cmd.Dir = dir
+	cmd.Env = env
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	start := time.Now()
@@ -170,12 +187,26 @@ func TestBinaryStopRunning(t *testing.T) {
 	srv, exited := startBin(t, dir, "--port", strconv.Itoa(port))
 	waitRecord(t, dir)
 
+	// Spec: Token file written and removed.
+	tokenPath := pathsFor(dir).token
+	if _, err := os.Stat(tokenPath); err != nil {
+		t.Fatalf("token file missing while running: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		if m := fileMode0(t, tokenPath); m != fileMode {
+			t.Errorf("token file mode %o, want %o", m, fileMode)
+		}
+	}
+
 	r := runBin(t, dir, "stop")
 	if r.code != 0 || !strings.Contains(r.stdout, fmt.Sprintf("stopped the server (pid %d)", srv.Process.Pid)) {
 		t.Fatalf("exit %d stdout %q stderr %q", r.code, r.stdout, r.stderr)
 	}
 	if _, err := os.Stat(pathsFor(dir).serverJSON); !os.IsNotExist(err) {
 		t.Errorf("server.json still present: %v", err)
+	}
+	if _, err := os.Stat(tokenPath); !os.IsNotExist(err) {
+		t.Errorf("token file still present after stop: %v", err)
 	}
 	if portOpen(port) {
 		t.Error("port still open after stop")

@@ -5,11 +5,21 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/santekno/specwave/internal/web"
 )
 
+const testPort = 4777
+
+// localReq builds a request with a valid loopback Host for testPort.
+func localReq(method, path string) *http.Request {
+	return httptest.NewRequest(method, "http://127.0.0.1:4777"+path, nil)
+}
+
 func TestHealthz(t *testing.T) {
-	h := NewHandler(Options{Version: "1.2.3", PID: 4242})
+	h := NewHandler(Options{Version: "1.2.3", PID: 4242, Port: testPort, Token: "tok"})
 
 	tests := []struct {
 		name       string
@@ -28,7 +38,7 @@ func TestHealthz(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(tt.method, tt.path, nil)
+			req := localReq(tt.method, tt.path)
 			for k, v := range tt.header {
 				req.Header.Set(k, v)
 			}
@@ -70,7 +80,7 @@ func TestHealthz(t *testing.T) {
 // other methods are answered by the web handler, not the mux, so the 405
 // carries the same security headers.
 func TestDashboardRoute(t *testing.T) {
-	h := NewHandler(Options{Version: "1.2.3", PID: 4242})
+	h := NewHandler(Options{Version: "1.2.3", PID: 4242, Port: testPort, Token: "tok"})
 	const wantCSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
 
 	tests := []struct {
@@ -89,7 +99,7 @@ func TestDashboardRoute(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+			h.ServeHTTP(rec, localReq(tt.method, tt.path))
 			res := rec.Result()
 			defer res.Body.Close()
 			if res.StatusCode != tt.wantStatus {
@@ -116,12 +126,85 @@ func TestDashboardRoute(t *testing.T) {
 	// /healthz is more specific than / and still answers with its JSON body.
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(method, "/healthz", nil))
+		h.ServeHTTP(rec, localReq(method, "/healthz"))
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
 			t.Fatalf("%s /healthz = %d %q, want 200 application/json", method, rec.Code, rec.Header().Get("Content-Type"))
 		}
 		if method == http.MethodGet && rec.Body.String() != `{"ok":true,"version":"1.2.3","pid":4242}` {
 			t.Errorf("GET /healthz body = %s", rec.Body.String())
 		}
+	}
+}
+
+func TestNewHandlerRoutes(t *testing.T) {
+	s, ok := NewHandler(Options{Port: testPort}).(*server)
+	if !ok {
+		t.Fatal("NewHandler does not return the guarded server")
+	}
+	want := []route{{pattern: "GET /healthz", access: Public}, {pattern: "/", access: Public}}
+	if len(s.routes) != len(want) {
+		t.Fatalf("routes = %+v, want %+v", s.routes, want)
+	}
+	for i := range want {
+		if s.routes[i] != want[i] {
+			t.Errorf("route %d = %+v, want %+v", i, s.routes[i], want[i])
+		}
+	}
+}
+
+// SEC-08: a guard rejection on a dashboard path carries the same security
+// headers as a served page (internal/web.SetHeaders), and never the page.
+func TestGuardRejectionCarriesDashboardHeaders(t *testing.T) {
+	h := NewHandler(Options{Version: "1.2.3", PID: 4242, Port: testPort, Token: "tok"})
+	ts := newTestServer(t, Options{Token: "tok"})
+	tests := []struct {
+		name   string
+		h      http.Handler
+		method string
+		path   string
+		host   string
+		origin string
+		want   int
+	}{
+		{name: "rebinding GET /", h: h, method: http.MethodGet, path: "/", host: "evil.example:4777", want: 403},
+		{name: "rebinding GET asset", h: h, method: http.MethodGet, path: "/assets/app.js", host: "evil.example:4777", want: 403},
+		{name: "cross-site POST /", h: h, method: http.MethodPost, path: "/", origin: "https://evil.example", want: 403},
+		{name: "Origin null on /index.html", h: h, method: http.MethodGet, path: "/index.html", origin: "null", want: 403},
+		{name: "cross-site /healthz", h: h, method: http.MethodGet, path: "/healthz", origin: "https://evil.example", want: 403},
+		{name: "401 on a token route", h: ts, method: http.MethodGet, path: "/v1/state", want: 401},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := localReq(tt.method, tt.path)
+			if tt.host != "" {
+				req.Host = tt.host
+			}
+			if tt.origin != "" {
+				req.Header.Set("Origin", tt.origin)
+			}
+			res := do(tt.h, req)
+			if res.StatusCode != tt.want {
+				t.Fatalf("status = %d, want %d", res.StatusCode, tt.want)
+			}
+			want := http.Header{}
+			web.SetHeaders(want)
+			for k := range want {
+				if got := res.Header.Values(k); len(got) != 1 || got[0] != want.Get(k) {
+					t.Errorf("%s = %q, want exactly [%q]", k, got, want.Get(k))
+				}
+			}
+			if ct := res.Header.Get("Content-Type"); ct != "application/json" {
+				t.Errorf("Content-Type = %q", ct)
+			}
+			body, _ := io.ReadAll(res.Body)
+			if strings.Contains(string(body), "<") {
+				t.Errorf("rejection served page content: %s", body)
+			}
+		})
+	}
+	// The served page and the rejection use the same CSP value.
+	served := do(h, localReq(http.MethodGet, "/"))
+	if served.Header.Get("Content-Security-Policy") != web.CSP {
+		t.Errorf("served CSP %q", served.Header.Get("Content-Security-Policy"))
 	}
 }

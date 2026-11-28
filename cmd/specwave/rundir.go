@@ -28,6 +28,7 @@ type runtimePaths struct {
 	run        string // <project>/.specwave/run
 	serverJSON string
 	serverLog  string
+	token      string // plaintext token for an attaching serve --open (0600)
 }
 
 func pathsFor(projectDir string) runtimePaths {
@@ -38,6 +39,7 @@ func pathsFor(projectDir string) runtimePaths {
 		run:        run,
 		serverJSON: filepath.Join(run, "server.json"),
 		serverLog:  filepath.Join(run, "server.log"),
+		token:      filepath.Join(run, "token"),
 	}
 }
 
@@ -45,20 +47,24 @@ func pathsFor(projectDir string) runtimePaths {
 // tightens them to 0700 if they already exist. When .specwave/ is created by
 // this call inside a git work tree, .specwave/ is added to .git/info/exclude.
 // .gitignore is never touched.
+//
+// An existing .specwave/ or run/ that is a symlink, not a directory, or not
+// owned by this user is refused, and so is a server.json, server.log, or
+// token that is a symlink or not an owned regular file (safefs.go).
 func ensureRuntimeDir(projectDir string) (runtimePaths, error) {
 	p := pathsFor(projectDir)
 	created := false
-	if _, err := os.Stat(p.root); errors.Is(err, fs.ErrNotExist) {
-		created = true
-	}
 	for _, d := range []string{p.root, p.run} {
-		if err := os.MkdirAll(d, dirMode); err != nil {
-			return p, fmt.Errorf("create %s: %w", d, err)
+		made, err := ensureDir(d)
+		if err != nil {
+			return p, err
 		}
-		// MkdirAll is subject to umask and leaves existing directories alone.
-		if err := os.Chmod(d, dirMode); err != nil {
-			return p, fmt.Errorf("chmod %s: %w", d, err)
+		if d == p.root {
+			created = made
 		}
+	}
+	if err := checkRuntimeFiles(p); err != nil {
+		return p, err
 	}
 	if created {
 		if err := ensureGitExclude(projectDir); err != nil {
@@ -66,6 +72,34 @@ func ensureRuntimeDir(projectDir string) (runtimePaths, error) {
 		}
 	}
 	return p, nil
+}
+
+// ensureDir creates d (mode 0700) if missing, refuses an unsafe existing
+// entry, and sets 0700 through a descriptor opened without following
+// symlinks. It reports whether it created d.
+func ensureDir(d string) (created bool, err error) {
+	err = checkPath(d, true)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.Mkdir(d, dirMode); err != nil && !errors.Is(err, fs.ErrExist) {
+			return false, fmt.Errorf("create %s: %w", d, err)
+		} else if err == nil {
+			created = true
+		}
+		err = checkPath(d, true)
+	}
+	if err != nil {
+		return false, err
+	}
+	f, err := openChecked(d, os.O_RDONLY, 0, true)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	// Mkdir is subject to umask, and an existing directory keeps its mode.
+	if err := chmodDir(f, d); err != nil {
+		return false, fmt.Errorf("chmod %s: %w", d, err)
+	}
+	return created, nil
 }
 
 // ensureGitExclude appends .specwave/ to the info/exclude file of the git
