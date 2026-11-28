@@ -311,7 +311,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | NFR-04 | Footprint | Binary < 25 MB; no runtime dependencies; `CGO_ENABLED=0`. |
 | NFR-05 | Reliability | Fail open: no Specwave failure may block or alter an agent session, except an explicit user denial. |
 | NFR-06 | Durability | Append-only event log with fsync batching (≤ 100 ms); crash-safe recovery by replay. |
-| NFR-07 | Compatibility | Additive schema evolution; `CrewEvent.v` bumps only for breaking changes; logs from older versions remain replayable. |
+| NFR-07 | Compatibility | Additive schema evolution; `CrewEvent.v` bumps only for breaking changes; logs from older and newer v0 writers remain replayable, keeping unknown kinds and unknown top-level and payload fields. A reader reports an event with an unsupported `v` (for v0, any value but `0`) as unsupported instead of misinterpreting it (ARCHITECTURE §5). |
 | NFR-08 | Portability | macOS 13+, Linux (glibc and musl), Windows 10+. |
 | NFR-09 | Accessibility | WCAG 2.2 AA; reduced-motion support; visible focus. |
 | NFR-10 | Privacy | No telemetry. No network egress except the optional update check, which is off by default. |
