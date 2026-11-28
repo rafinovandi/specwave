@@ -43,7 +43,7 @@ type fakes struct {
 	good     []byte // reports the plugin's version
 	tampered []byte // same version, different bytes
 	other    []byte // reports another version
-	slow     []byte // reports the plugin's version after 6 s, like a hung binary
+	slow     []byte // reports the plugin's version after 20 s, like a hung binary
 	err      error
 }
 
@@ -116,7 +116,7 @@ func buildFakes(t *testing.T) fakes {
 			built.err = err
 			return
 		}
-		built.slow, built.err = build(version, "slow", "6s")
+		built.slow, built.err = build(version, "slow", "20s")
 	})
 	if built.err != nil {
 		t.Fatal(built.err)
@@ -310,14 +310,72 @@ func (s *sandbox) seedCache(b []byte) {
 // pathDir makes a directory holding b as the launcher's binary name and
 // puts it in front of PATH.
 func (s *sandbox) pathDir(b []byte) {
-	d := filepath.Join(s.t.TempDir(), "path bin")
+	s.pathPre = append(s.pathPre, sharedPathDir(s.t, b))
+}
+
+// sharedPathDirs maps a fake's SHA-256 to a directory holding it under the
+// launcher's binary name, written once per test process.
+var (
+	sharedPathMu   sync.Mutex
+	sharedPathDirs = map[string]string{}
+)
+
+// sharedPathDir returns a directory, shared by every case, that holds b as
+// the launcher's binary name. The binary is run once before first use:
+// macOS checks a newly written binary the first time it runs, which can take
+// seconds, and a case that wrote a fresh copy each time saw that delay
+// inside the launcher's 1 s version probe. The directory is removed when
+// the test binary exits (TestMain).
+func sharedPathDir(t *testing.T, b []byte) string {
+	t.Helper()
+	sharedPathMu.Lock()
+	defer sharedPathMu.Unlock()
+	key := sha256Hex(b)
+	if d, ok := sharedPathDirs[key]; ok {
+		return d
+	}
+	d := filepath.Join(sharedRoot(t), "path bin "+key[:12])
 	if err := os.MkdirAll(d, 0o755); err != nil {
-		s.t.Fatal(err)
+		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(d, brand.Name+exeSuffix()), b, 0o755); err != nil {
-		s.t.Fatal(err)
+	bin := filepath.Join(d, brand.Name+exeSuffix())
+	if err := os.WriteFile(bin, b, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	s.pathPre = append(s.pathPre, d)
+	// Any argument but "version" returns at once, also for the slow fake.
+	ctx, cancel := context.WithTimeout(context.Background(), runBudget)
+	defer cancel()
+	warm := exec.CommandContext(ctx, bin, "warm-up")
+	warm.Env = []string{"PATH=" + os.Getenv("PATH")}
+	if out, err := warm.CombinedOutput(); err != nil {
+		t.Fatalf("warm up %s: %v\n%s", bin, err, out)
+	}
+	sharedPathDirs[key] = d
+	return d
+}
+
+var (
+	sharedRootOnce sync.Once
+	sharedRootDir  string
+	sharedRootErr  error
+)
+
+// sharedRoot is a temp directory for the whole test process.
+func sharedRoot(t *testing.T) string {
+	t.Helper()
+	sharedRootOnce.Do(func() { sharedRootDir, sharedRootErr = os.MkdirTemp("", "plugintest-shared-") })
+	if sharedRootErr != nil {
+		t.Fatal(sharedRootErr)
+	}
+	return sharedRootDir
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if sharedRootDir != "" {
+		_ = os.RemoveAll(sharedRootDir)
+	}
+	os.Exit(code)
 }
 
 // cleanPath is the host PATH without any directory that holds a real binary
@@ -796,8 +854,10 @@ func TestLauncherFakeRelease(t *testing.T) {
 				s.baseURL = deadURL(t)
 				start := time.Now()
 				s.wantRan(s.run(l, hookArgs...), s.version, hookArgs...)
-				if d := time.Since(start); d > 4*time.Second {
-					t.Errorf("took %v: the 6 s candidate on PATH was waited for", d)
+				// Waiting for the candidate would take 20 s or more; the probe
+				// kills it after about 1 s.
+				if d := time.Since(start); d > 12*time.Second {
+					t.Errorf("took %v: the 20 s candidate on PATH was waited for", d)
 				}
 			})
 
@@ -811,12 +871,13 @@ func TestLauncherFakeRelease(t *testing.T) {
 					t.Fatal(err)
 				}
 				// The sleep child keeps stdout open after the script is killed.
-				writeScript(t, filepath.Join(d, brand.Name), "sleep 6\necho '"+brand.Name+" "+s.version+" (hung)'\n")
+				writeScript(t, filepath.Join(d, brand.Name), "sleep 20\necho '"+brand.Name+" "+s.version+" (hung)'\n")
 				s.pathPre = append(s.pathPre, d)
 				s.baseURL = deadURL(t)
 				start := time.Now()
 				s.wantRan(s.run(l, "hook"), s.version, "hook")
-				if took := time.Since(start); took > 4*time.Second {
+				// Waiting for the script would take 20 s or more.
+				if took := time.Since(start); took > 12*time.Second {
 					t.Errorf("took %v: the hung candidate held the launcher", took)
 				}
 			})
@@ -899,6 +960,33 @@ func TestLauncherFakeRelease(t *testing.T) {
 				rel := newRelease(t, s.version, f.good)
 				s.baseURL = rel.srv.URL
 				s.wantRan(s.run(l, hookArgs...), s.version, hookArgs...)
+			})
+
+			t.Run("failing chmod after the download leaves no temp file", func(t *testing.T) {
+				unixOnly(t)
+				s := newSandbox(t, "")
+				s.writeSums(s.pin(f.good))
+				// A chmod that refuses only "755", the step after the verified
+				// download; "700" for the cache directories still works.
+				d := filepath.Join(t.TempDir(), "failing chmod")
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				real, err := exec.LookPath("chmod")
+				if err != nil {
+					t.Skip("no chmod on PATH")
+				}
+				writeScript(t, filepath.Join(d, "chmod"), "[ \"$1\" = 755 ] && exit 1\nexec '"+real+"' \"$@\"\n")
+				s.pathPre = append(s.pathPre, d)
+				rel := newRelease(t, s.version, f.good)
+				s.baseURL = rel.srv.URL
+				s.wantFailOpen(s.run(l, hookArgs...), "executable")
+				if n := rel.hits.Load(); n != 1 {
+					t.Errorf("release hits = %d, want 1 (the failure must come after the download)", n)
+				}
+				if e := s.cacheEntries(); len(e) != 0 {
+					t.Errorf("cache dir holds %v after the failure, want no temp file", e)
+				}
 			})
 
 			t.Run("tools planted in the working directory never run", func(t *testing.T) {

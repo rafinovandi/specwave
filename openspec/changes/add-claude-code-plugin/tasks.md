@@ -91,6 +91,10 @@
     - Windows: package timeout, about 22 s per PowerShell run.
     - CI round 1 (`5a320e9`): the `.ps1` was rewritten to .NET-only (`WebRequest` streaming with an HTTPS and 100 MiB check, SHA-256 and file I/O through .NET); `PATH` cleaned; execute bit required on Unix; a 30 s per-run test budget that fails the case by name; a fuller Windows test environment; a timing diagnostic. Windows and macOS turned green; Linux failed only on shellcheck SC2086 and SC2046.
     - CI round 2 (`634f7e6`): scoped shellcheck directives for the two deliberate field splits. All six checks green.
+  - Security re-check of `abbedc2..9e80bc2` (pass with 2 fixes and nits), fixed by harness-adapter:
+    - **PowerShell download:** every step after it runs in `try`/`finally`, so no `.specwave.download.*` file is left behind. The cache replace is atomic (`File.Replace` or `File.Move`), a timed-out probe uses `Kill($true)` on pwsh 7, and the download has a 300 s overall deadline.
+    - **New case:** "failing chmod after the download leaves no temp file" (all Unix launchers). Removing the POSIX launcher's cleanup trap makes it fail.
+    - **Flake:** `sh/slow candidate on PATH gets about 1 s` failed in 1 of 20 runs at `9e80bc2` (5.5 s against a 4 s bound). The cause is the macOS check of a newly written binary on its first run, which delays even `kill -9`. PATH fakes are now written once per test process and run once before use. The slow fake and the hung script now take 20 s, against a 12 s bound. Result: 20 of 20 runs pass, slowest slow case 1.57 s.
   - Task 6.1 counts, macOS arm64, 2026-11-28:
     - `go test -v ./...`: 1328 `--- PASS` (tests and subtests), 0 fail, 0 skip; the plugin package has 128.
     - Web: 7 files, 107 tests.

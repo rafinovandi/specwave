@@ -100,7 +100,11 @@ function Test-Version([string]$Path, [string]$Want, [int]$TimeoutMs) {
         $outTask = $p.StandardOutput.ReadToEndAsync()
         $null = $p.StandardError.ReadToEndAsync()
         if (-not $p.WaitForExit($TimeoutMs)) {
-            try { $p.Kill() } catch { }
+            # PowerShell 7 (.NET Core 3+) can kill the whole tree, so a child
+            # the candidate started does not outlive it.
+            try {
+                if ($PSVersionTable.PSVersion.Major -ge 7) { $p.Kill($true) } else { $p.Kill() }
+            } catch { }
             return $false
         }
         if ($p.ExitCode -ne 0) { return $false }
@@ -158,6 +162,8 @@ function Save-Download([string]$Url, [string]$Path, [bool]$InsecureOk) {
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         } catch { }
+        # One deadline for the whole download, as curl --max-time 300 has.
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
         $req = [System.Net.WebRequest]::Create($Url)
         $http = $req -as [System.Net.HttpWebRequest]
         if ($http) {
@@ -184,6 +190,9 @@ function Save-Download([string]$Url, [string]$Path, [bool]$InsecureOk) {
             $total += $n
             if ($total -gt $MaxDownloadBytes) {
                 return "download of $Url is larger than $MaxDownloadBytes bytes; refusing it"
+            }
+            if ($watch.Elapsed.TotalSeconds -gt 300) {
+                return "download of $Url took longer than 300 s; refusing it"
             }
             $out.Write($buf, 0, $n)
         }
@@ -308,31 +317,54 @@ try {
             }
             # Keep the extension: Windows runs only .exe files as programs.
             $tmp = [IO.Path]::Combine($cacheDir, ".$Name.download." + [Guid]::NewGuid().ToString('N') + $ext)
-            $problem = Save-Download $url $tmp $overridden
-            if (-not $problem) {
-                $got = Get-Sha256 $tmp
-                if ($got -ne $pinned) {
-                    $problem = "checksum mismatch for ${asset}: got $got, pinned $pinned; deleted it and will not run it"
+            # Every step after the download records its failure in $problem,
+            # and the finally block deletes the temp file whatever happens, so
+            # no .specwave.download.* file is left in the cache. Stop-Launcher
+            # (which exits) runs only after that cleanup.
+            $problem = $null
+            try {
+                $problem = Save-Download $url $tmp $overridden
+                if (-not $problem) {
+                    try {
+                        $got = Get-Sha256 $tmp
+                    } catch {
+                        $got = $null
+                        $problem = "cannot compute the SHA-256 of the downloaded $asset"
+                    }
+                    if (-not $problem -and $got -ne $pinned) {
+                        $problem = "checksum mismatch for ${asset}: got $got, pinned $pinned; deleted it and will not run it"
+                    }
                 }
-            }
-            if (-not $problem -and -not $onWindows) {
-                & chmod 755 $tmp
-                if ($LASTEXITCODE -ne 0) { $problem = "cannot make $tmp executable" }
-            }
-            # A first run may wait for an OS security scan, so the new binary gets 10 s.
-            if (-not $problem -and -not (Test-Version $tmp $version 10000)) {
-                $problem = "downloaded $asset verified but does not run here or is not version $version"
-            }
-            if (-not $problem) {
-                try {
-                    Remove-Quietly $cached
-                    [IO.File]::Move($tmp, $cached)
-                    $bin = $cached
-                } catch {
-                    $problem = "cannot move the verified binary into $cacheDir"
+                if (-not $problem -and -not $onWindows) {
+                    try {
+                        & chmod 755 $tmp
+                        if ($LASTEXITCODE -ne 0) { $problem = "cannot make $tmp executable" }
+                    } catch {
+                        $problem = "cannot make $tmp executable"
+                    }
                 }
+                # A first run may wait for an OS security scan, so the new binary gets 10 s.
+                if (-not $problem -and -not (Test-Version $tmp $version 10000)) {
+                    $problem = "downloaded $asset verified but does not run here or is not version $version"
+                }
+                if (-not $problem) {
+                    try {
+                        # Atomic either way: Replace swaps an existing file, Move renames.
+                        if ([IO.File]::Exists($cached)) {
+                            [IO.File]::Replace($tmp, $cached, $null)
+                        } else {
+                            [IO.File]::Move($tmp, $cached)
+                        }
+                        $bin = $cached
+                    } catch {
+                        $problem = "cannot move the verified binary into $cacheDir"
+                    }
+                }
+            } catch {
+                $problem = "unexpected error after downloading ${asset}: $($_.Exception.Message)"
+            } finally {
+                Remove-Quietly $tmp
             }
-            Remove-Quietly $tmp
             if ($problem) { Stop-Launcher $problem }
         }
     }
