@@ -62,3 +62,64 @@ jobs:
       # with a CSP, not the committed placeholder.
       - name: Smoke test the binary
         run: make smoke
+
+      # shellcheck is preinstalled on ubuntu-latest.
+      - name: Shellcheck plugin launcher and pin script
+        run: |
+          shellcheck --version
+          shellcheck bin/specwave scripts/pin-checksums.sh
+
+  # Plugin launcher suite on Windows: runs bin/specwave.ps1 under Windows
+  # PowerShell 5.1 ("powershell") and PowerShell 7 ("pwsh").
+  windows:
+    name: plugin launchers (windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      # Keep LF line endings; the manifest tests read the launchers byte for byte.
+      - name: Disable CRLF conversion
+        run: git config --global core.autocrlf false
+
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test plugin package
+        shell: bash
+        run: |
+          go test -count=1 -v ./internal/adapter/claudecode/plugin/ 2>&1 | tee plugin-test.log
+
+      # Fail if the PowerShell or Git Bash cases skipped instead of running.
+      # gitbash runs bin/specwave through Git Bash, which hands over to
+      # bin/specwave.ps1 (the path Claude Code takes on Windows).
+      - name: Require both PowerShell runs and the Git Bash hand-over
+        shell: bash
+        run: |
+          for l in powershell pwsh gitbash; do
+            grep -q -- "--- PASS: TestLauncherFakeRelease/$l " plugin-test.log \
+              || { echo "TestLauncherFakeRelease/$l did not pass"; exit 1; }
+          done
+
+  macos:
+    name: plugin launchers (macos)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test plugin package
+        run: go test -count=1 -v ./internal/adapter/claudecode/plugin/

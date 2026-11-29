@@ -18,9 +18,15 @@ import (
 // The plugin root is the repository root; hooks/ sits next to go.mod.
 const hooksDir = "../../../hooks"
 
+// projectCd moves every command to the project root when Claude Code names
+// it, so `serve` and `hook` agree on .specwave/run/server.json even after the
+// session has changed directory. $CLAUDE_PROJECT_DIR is read from the
+// environment, not substituted into the string (hooks/README.md).
+var projectCd = `[ -z "$CLAUDE_PROJECT_DIR" ] || cd "$CLAUDE_PROJECT_DIR" 2>/dev/null; `
+
 // forwarderCommand is the command every hooks.command.json handler runs.
 // `|| true` keeps a missing launcher from becoming a hook error.
-var forwarderCommand = `"${CLAUDE_PLUGIN_ROOT}/bin/` + brand.Name + `" hook || true`
+var forwarderCommand = `"$CLAUDE_PLUGIN_ROOT/bin/` + brand.Name + `" hook || true`
 
 // Command-hook timeouts, in seconds. The forwarder gives up after 2 s
 // (observational) or approval.hold_seconds + 5 s, at most 145 s (PermissionRequest),
@@ -150,6 +156,9 @@ func TestHooksCommandHandlers(t *testing.T) {
 			}
 		}
 		cmd := rawString(t, h["command"])
+		if !strings.HasPrefix(cmd, projectCd) {
+			t.Errorf("%s: command %q does not start with %q", ev, cmd, projectCd)
+		}
 		if !strings.HasSuffix(cmd, forwarderCommand) {
 			t.Errorf("%s: command %q does not end with %q", ev, cmd, forwarderCommand)
 		}
@@ -157,8 +166,8 @@ func TestHooksCommandHandlers(t *testing.T) {
 			checkSessionStart(t, h, cmd)
 			continue
 		}
-		if cmd != forwarderCommand {
-			t.Errorf("%s: command %q, want %q", ev, cmd, forwarderCommand)
+		if cmd != projectCd+forwarderCommand {
+			t.Errorf("%s: command %q, want %q", ev, cmd, projectCd+forwarderCommand)
 		}
 		if _, ok := h["async"]; ok {
 			t.Errorf("%s: async is set; only SessionStart may run in the background", ev)
@@ -178,9 +187,9 @@ func TestHooksCommandHandlers(t *testing.T) {
 // first-run download must not delay the session.
 func checkSessionStart(t *testing.T, h hookHandler, cmd string) {
 	t.Helper()
-	serve := `"${CLAUDE_PLUGIN_ROOT}/bin/` + brand.Name + `" serve --detach --quiet </dev/null; `
-	if cmd != serve+forwarderCommand {
-		t.Errorf("SessionStart: command %q, want %q", cmd, serve+forwarderCommand)
+	serve := `"$CLAUDE_PLUGIN_ROOT/bin/` + brand.Name + `" serve --detach --quiet </dev/null; `
+	if want := projectCd + serve + forwarderCommand; cmd != want {
+		t.Errorf("SessionStart: command %q, want %q", cmd, want)
 	}
 	raw, ok := h["async"]
 	if !ok || string(raw) != "true" {
@@ -196,7 +205,7 @@ func TestHooksCommandForbiddenContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"updatedInput", "continue", `"http"`, "4777", "matcher"} {
+	for _, s := range []string{"updatedInput", "continue", `"http"`, "4777", "matcher", "${"} {
 		if bytes.Contains(b, []byte(s)) {
 			t.Errorf("hooks.command.json contains %q", s)
 		}
@@ -204,9 +213,11 @@ func TestHooksCommandForbiddenContent(t *testing.T) {
 }
 
 // TestHooksCommandMirrorsHooksJSON asserts that hooks.json and
-// hooks.command.json register the same events with the same matchers. It
-// skips while hooks/hooks.json is absent from this branch (it ships with
-// change add-claude-code-plugin) and binds as soon as both files exist.
+// hooks.command.json register the same events with the same matchers, and
+// that every command hook in hooks.json (SessionStart, SessionEnd) is the
+// same command in hooks.command.json, so the two wirings start the server
+// and forward from the same directory. It skips while hooks/hooks.json is
+// absent from a branch.
 func TestHooksCommandMirrorsHooksJSON(t *testing.T) {
 	cmdHooks := commandHooks(t)
 	httpHooks, ok := loadHooksFile(t, "hooks.json")
@@ -220,7 +231,28 @@ func TestHooksCommandMirrorsHooksJSON(t *testing.T) {
 		if got, want := matchers(cmdHooks.Hooks[ev]), matchers(groups); !slices.Equal(got, want) {
 			t.Errorf("%s: matchers %v in hooks.command.json, %v in hooks.json", ev, got, want)
 		}
+		want := commandsOf(t, groups)
+		if len(want) == 0 {
+			continue
+		}
+		if got := commandsOf(t, cmdHooks.Hooks[ev]); !slices.Equal(got, want) {
+			t.Errorf("%s: commands %q in hooks.command.json, %q in hooks.json", ev, got, want)
+		}
 	}
+}
+
+// commandsOf returns the command strings of the command hooks in groups.
+func commandsOf(t *testing.T, groups []hookGroup) []string {
+	t.Helper()
+	var out []string
+	for _, g := range groups {
+		for _, h := range g.Hooks {
+			if rawString(t, h["type"]) == "command" {
+				out = append(out, rawString(t, h["command"]))
+			}
+		}
+	}
+	return out
 }
 
 func matchers(groups []hookGroup) []string {

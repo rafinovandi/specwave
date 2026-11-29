@@ -1,6 +1,6 @@
 ---
 name: specwave-invariants
-description: Settled Specwave design constraints (fail open, event log is truth, attach never own, CLI-only OpenSpec, harness isolation, one static binary, local and private). Load before writing or reviewing any Specwave code, spec, or task so no change quietly contradicts an accepted ADR.
+description: Settled Specwave design constraints (fail open, event log is truth, attach never own, CLI-only OpenSpec, harness isolation, one static binary, local and private, pinned launcher checksums). Load before writing or reviewing any Specwave code, spec, or task so no change quietly contradicts an accepted ADR.
 ---
 
 # Specwave invariants
@@ -19,6 +19,10 @@ needs to break one stops and asks the user for an explicit decision. Never work 
    - `specwave hook` (the command-hook forwarder, ADR-028) always exits 0, prints only an empty body or
      one JSON object (never `continue: false`, `updatedInput`, `updatedPermissions`), dials
      `127.0.0.1` only, and writes stderr only with `SPECWAVE_DEBUG=1`.
+   - The plugin launchers (`bin/specwave`, `bin/specwave.ps1`, ADR-029) print nothing on stdout, exit 0
+     with one stderr line whenever they cannot provide a verified binary, and for `hook` never download
+     and stay silent unless `SPECWAVE_DEBUG=1`. Every hook command ends in `|| true`. Never register
+     `WorktreeCreate` (ADR-030): a failed hook on it breaks worktree creation.
 2. **Never decide for the user (SEC-07).** The approval broker never emits `allow`/`deny` by itself.
    Timeout, shutdown, last viewer leaving, internal error all give an empty body.
 3. **Attach, never own (ADR-011, ADR-012, ADR-013).** No PTY, no launching the agent. Only channels back:
@@ -52,8 +56,12 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 - **One static binary (ADR-002).** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native deps.
   JSONL not SQLite. SSE not WebSocket. UI embedded with `go:embed`. Binary < 25 MB.
 - **Name is one constant (R6).** Binary, package, and paths derive from `Name` (and `DirName`) in
-  `internal/brand`; never write the literal `"specwave"` elsewhere in Go code. The Makefile's
-  `NAME ?= specwave` and `NAME` in `web/src/brand.ts` are the only other copies and must match it.
+  `internal/brand`; never write the literal `"specwave"` elsewhere in Go code. The other copies must
+  match it: the Makefile's `NAME ?= specwave`, `NAME` in `web/src/brand.ts`, and the plugin files
+  (`name=` in `bin/specwave` and `scripts/pin-checksums.sh`, `$Name` in `bin/specwave.ps1`, the
+  launcher and `skills/specwave/` names, `name` in `plugin.json` and `marketplace.json`, the launcher
+  path in `hooks/hooks.json`). `TestLauncherConstants` and the plugin manifest and hooks tests check
+  the plugin copies; rename everything together.
 
 ## Security
 
@@ -73,6 +81,12 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 - Redact exports by default; mask secrets before the hub (SEC-06). Strict CSP (SEC-08), plus
   `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, on every `internal/web` response.
 - Agent text rendered as text nodes only (SEC-09). No telemetry (SEC-10).
+- Supply chain (NFR-12, ADR-029): a launcher runs a downloaded or cached binary only when its SHA-256
+  equals the value pinned in `bin/checksums.txt`; a mismatch is deleted, never run. Checksums are
+  pinned in the plugin, never fetched with the binary. Downloads are HTTPS only unless
+  `SPECWAVE_RELEASE_BASE_URL` is set. A `specwave` on `PATH` is trusted by its version string (user
+  decision 2026-11-28). `SPECWAVE_DEBUG`, `SPECWAVE_RELEASE_BASE_URL`, `SPECWAVE_LAUNCHER_PROBE` are
+  reserved, not config keys.
 
 ## Licensing
 

@@ -37,7 +37,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 01 | `bootstrap-go-skeleton` — archived 2026-11-28 (#5) | `server-lifecycle` | FR-04, SEC-01, SEC-05, NFR-03, NFR-04, TRD §8 git hygiene, `serve`/`stop`/`version`, `/healthz`, `internal/brand` name constant, `internal/archtest` adapter import rule, Makefile + CI | go-backend + release-engineer | — |
 | 02 | `add-config-loading` — archived 2026-11-28 (#9) | `configuration` | TRD §7.3 keys, `SPECWAVE_*` env, precedence, `store.keep`, hold ≤ 140 s (ARCH §7.4), `docs/CONFIG.md`, Go-module licence check in `make lint` | go-backend + release-engineer | 01 |
 | 03 | `spike-hook-response-scope` — archived 2026-11-28 (#4) | none (`skip_specs`) | M0 spikes R7, R8 | harness-adapter | — |
-| 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, ARCH §10 — **SEC** | harness-adapter | 01, 33 (`specwave hook` for `SessionStart`/`SessionEnd`, ADR-028) |
+| 04 | `add-claude-code-plugin` | `plugin-packaging` | FR-01, FR-06, FR-10 hook registration, NFR-05, R1 fixed port, ARCH §10: manifests, `hooks/hooks.json` (forwarder for `SessionStart`/`SessionEnd` from `$CLAUDE_PROJECT_DIR`, no `WorktreeCreate`, ADR-030), `bin/` launchers with pinned `bin/checksums.txt` and `scripts/pin-checksums.sh` (ADR-029), placeholder skill, Windows and macOS launcher CI — **SEC** | harness-adapter + release-engineer (Windows CI) | 01, 33 (`specwave hook` for `SessionStart`/`SessionEnd`, ADR-028). Not blocked by 37, which later fills `bin/checksums.txt` and publishes the raw binaries the launchers download |
 | 05 | `add-web-ui-shell` — archived 2026-11-28 (#7) | `dashboard-shell` | FR-80 layout, FR-81, FR-84 focus and contrast baseline, FR-85 status token pairs, SEC-08 (+ `nosniff`, `Referrer-Policy`), NFR-04, NFR-09, ARCH §12, `web/tokens/tokens.json` token source, self-hosted fonts, `internal/web` embed with placeholder, `make smoke` + CI pnpm steps, local Playwright + axe e2e | frontend + release-engineer | 01 |
 
 ### Wave 1 — Ingest and store (M1)
@@ -100,7 +100,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 (FR-91 uses `serve --open` from 11) | harness-adapter | 04, 29, 32 |
 | 35 | `add-ui-i18n` | `dashboard-i18n` | FR-82, `ui.language` | frontend | 15 |
 | 36 | `add-npm-launcher` | `npm-launcher` | FR-02 — **SEC** | release-engineer | 37 |
-| 37 | `add-release-pipeline` | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI — **SEC** | release-engineer | 01 |
+| 37 | `add-release-pipeline` | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI; raw binaries `specwave_<version>_<os>_<arch>[.exe]` beside the archives (user decision 2026-11-28), `bin/checksums.txt` written with `scripts/pin-checksums.sh` from 04 (ARCH §14, ADR-029) — **SEC** | release-engineer | 01, 04 (`scripts/pin-checksums.sh`, `bin/checksums.txt`) |
 | 38 | `add-project-hygiene-docs` — archived 2026-11-28 (#3) | none (`skip_specs`) | TRD §14 | release-engineer | — |
 
 ## Release gate

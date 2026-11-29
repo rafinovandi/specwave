@@ -1,0 +1,289 @@
+#!/bin/sh
+# Specwave launcher for the Claude Code plugin (ARCHITECTURE §10).
+#
+# Runs the specwave binary whose version matches .claude-plugin/plugin.json:
+#   1. a matching binary on PATH (this launcher's own directory is skipped,
+#      and a candidate gets about 1 s to report its version);
+#   2. otherwise the cached copy in ${XDG_CACHE_HOME:-$HOME/.cache}/specwave/<version>/,
+#      re-verified against bin/checksums.txt on every run;
+#   3. otherwise the release asset, downloaded to a temp file in the cache
+#      directory, verified against the SHA-256 pinned in bin/checksums.txt,
+#      made executable and renamed into place.
+# Then it execs the binary with the arguments it was given.
+#
+# Fail open (FR-06, NFR-05): whenever no verified binary can be provided it
+# prints exactly one line on stderr, nothing on stdout, and exits 0. A binary
+# that does not match its pinned checksum is deleted and never executed.
+# For the "hook" subcommand it skips step 3, writes nothing at all on stderr
+# unless SPECWAVE_DEBUG=1, and exits 0 even when the binary cannot start.
+# Stdin is never read, so a hook payload reaches the binary untouched.
+#
+# The cache is used only when its specwave/ and <version>/ directories are
+# real directories owned by this user that no one else can write. PATH is
+# reduced to its absolute entries before any command runs.
+#
+# On Windows (Git Bash, MSYS, Cygwin) it hands over to bin/specwave.ps1.
+#
+# Environment:
+#   SPECWAVE_RELEASE_BASE_URL  replaces https://github.com/santekno/specwave/releases/download
+#                              (tests and mirrors); the pinned checksums still apply.
+#   SPECWAVE_DEBUG=1           print the one failure line for "hook" too.
+#   SPECWAVE_LAUNCHER_PROBE    set while probing a candidate's version; a launcher
+#                              started with it set exits 0 at once, so two launcher
+#                              copies on PATH cannot recurse.
+
+name=specwave
+default_base=https://github.com/santekno/specwave/releases/download
+
+set -f
+umask 022
+
+# Keep only absolute PATH entries: an empty or relative entry resolves
+# against the project directory, where a planted sha256sum or uname could run.
+old_ifs=$IFS
+IFS=:
+clean_path=
+for dir in $PATH; do
+	case $dir in
+	/*) clean_path=${clean_path:+$clean_path:}$dir ;;
+	esac
+done
+IFS=$old_ifs
+PATH=$clean_path
+export PATH
+
+# "hook" is the forwarder that SessionStart and SessionEnd run (ADR-028).
+# SessionEnd allows it 3 s, and Claude Code shows hook stderr to the user,
+# so for "hook" the launcher never downloads and stays silent unless
+# SPECWAVE_DEBUG=1.
+hook_mode=
+quiet=
+if [ "${1:-}" = hook ]; then
+	hook_mode=1
+	[ "${SPECWAVE_DEBUG:-}" = 1 ] || quiet=1
+fi
+if [ -n "$quiet" ]; then
+	exec 2>/dev/null
+fi
+
+fail() {
+	[ -n "$quiet" ] || printf '%s: %s\n' "$name" "$*" >&2
+	exit 0
+}
+
+if [ -n "${SPECWAVE_LAUNCHER_PROBE:-}" ]; then
+	exit 0
+fi
+
+# start PROGRAM ARGS...: replaces this process with PROGRAM. In hook mode the
+# program runs as a child instead, so a binary that cannot start still ends
+# the hook with exit 0.
+start() {
+	trap - EXIT HUP INT TERM
+	unset SPECWAVE_LAUNCHER_PROBE
+	if [ -n "$hook_mode" ]; then
+		"$@"
+		exit 0
+	fi
+	exec "$@"
+}
+
+# --- locate the plugin -------------------------------------------------------
+
+self_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P) ||
+	fail "cannot locate the launcher directory from $0"
+root=$(CDPATH='' cd -- "$self_dir/.." 2>/dev/null && pwd -P) ||
+	fail "cannot locate the plugin directory above $self_dir"
+
+manifest=$root/.claude-plugin/plugin.json
+[ -r "$manifest" ] || fail "cannot read $manifest"
+version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*$/\1/p' "$manifest" 2>/dev/null | head -n 1)
+case $version in
+'' | *[!0-9A-Za-z.+-]*) fail "no usable \"version\" in $manifest" ;;
+esac
+
+# --- platform ----------------------------------------------------------------
+
+os=$(uname -s 2>/dev/null) || os=unknown
+case $os in
+Darwin) os=darwin ;;
+Linux) os=linux ;;
+MINGW* | MSYS* | CYGWIN*)
+	ps1=$self_dir/$name.ps1
+	if command -v cygpath >/dev/null 2>&1; then
+		ps1=$(cygpath -w "$ps1" 2>/dev/null) || ps1=$self_dir/$name.ps1
+	fi
+	for ps in powershell.exe pwsh.exe pwsh; do
+		if command -v "$ps" >/dev/null 2>&1; then
+			start "$ps" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$ps1" "$@"
+		fi
+	done
+	fail "PowerShell not found; cannot run $ps1"
+	;;
+*) fail "unsupported operating system: $os" ;;
+esac
+
+arch=$(uname -m 2>/dev/null) || arch=unknown
+case $arch in
+x86_64 | amd64) arch=amd64 ;;
+arm64 | aarch64) arch=arm64 ;;
+*) fail "unsupported CPU architecture: $arch" ;;
+esac
+
+asset=${name}_${version}_${os}_${arch}
+
+# --- helpers -----------------------------------------------------------------
+
+# reports_version PATH SECONDS: succeeds when PATH prints "<name> <version> ..."
+# within SECONDS; a slower candidate is killed. Output goes to a private temp
+# file, not a pipe, so a candidate that leaves a child running cannot hold
+# the launcher open. The subshell's stderr is discarded because shells report
+# a killed background job there ("Killed: 9").
+reports_version() {
+	probe_file=$(mktemp "${TMPDIR:-/tmp}/$name-probe.XXXXXX" 2>/dev/null) || return 1
+	(
+		SPECWAVE_LAUNCHER_PROBE=1 "$1" version </dev/null >"$probe_file" 2>/dev/null &
+		probe_pid=$!
+		{
+			sleep "$2"
+			kill -9 "$probe_pid"
+		} </dev/null >/dev/null 2>&1 &
+		watch_pid=$!
+		wait "$probe_pid"
+		probe_status=$?
+		kill "$watch_pid"
+		exit "$probe_status"
+	) 2>/dev/null
+	probe_status=$?
+	out=
+	[ "$probe_status" -eq 0 ] && out=$(head -n 1 "$probe_file" 2>/dev/null)
+	rm -f "$probe_file"
+	# Splitting the version line into fields is the point; globbing is off (set -f).
+	# shellcheck disable=SC2086
+	set -- $out
+	[ "$#" -ge 2 ] && [ "$1" = "$name" ] && [ "${2#v}" = "$version" ]
+}
+
+# sha256 FILE: prints the lowercase hex SHA-256 of FILE.
+sha256() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sum=$(sha256sum "$1" 2>/dev/null) || return 1
+	elif command -v shasum >/dev/null 2>&1; then
+		sum=$(shasum -a 256 "$1" 2>/dev/null) || return 1
+	elif command -v openssl >/dev/null 2>&1; then
+		sum=$(openssl dgst -sha256 -r "$1" 2>/dev/null) || return 1
+	else
+		return 1
+	fi
+	printf '%s\n' "${sum%% *}" | tr 'ABCDEF' 'abcdef'
+}
+
+# private_dir DIR: succeeds when DIR is a real directory (not a symlink)
+# owned by this user with no group or other write permission.
+private_dir() {
+	[ -d "$1" ] && [ ! -L "$1" ] || return 1
+	# Splitting the ls line into fields is the point; globbing is off (set -f).
+	# shellcheck disable=SC2046
+	set -- $(ls -ldn -- "$1" 2>/dev/null)
+	[ "$#" -ge 3 ] && [ "$3" = "$(id -u)" ] || return 1
+	case $1 in
+	d????w* | d???????w*) return 1 ;;
+	d*) return 0 ;;
+	esac
+	return 1
+}
+
+# --- 1. a matching binary on PATH --------------------------------------------
+
+IFS=:
+for dir in $PATH; do
+	IFS=$old_ifs
+	candidate=$dir/$name
+	[ -f "$candidate" ] && [ -x "$candidate" ] || continue
+	real_dir=$(CDPATH='' cd -- "$dir" 2>/dev/null && pwd -P) || continue
+	[ "$real_dir" = "$self_dir" ] && continue
+	if reports_version "$candidate" 1; then
+		start "$candidate" "$@"
+	fi
+done
+IFS=$old_ifs
+
+# --- 2. the verified cache ---------------------------------------------------
+
+sums_file=$self_dir/checksums.txt
+[ -r "$sums_file" ] || fail "cannot read pinned checksums $sums_file"
+pinned=$(awk -v f="$asset" '$1 !~ /^#/ && NF == 2 && ($2 == f || $2 == "*" f) { print $1; exit }' "$sums_file" 2>/dev/null |
+	tr 'ABCDEF' 'abcdef')
+case $pinned in
+'') fail "no pinned checksum for $asset in $sums_file" ;;
+*[!0-9a-f]*) fail "malformed pinned checksum for $asset in $sums_file" ;;
+esac
+[ "${#pinned}" -eq 64 ] || fail "malformed pinned checksum for $asset in $sums_file"
+sha256 "$sums_file" >/dev/null || fail "no SHA-256 tool found (sha256sum, shasum or openssl)"
+
+cache_root=${XDG_CACHE_HOME:-}
+case $cache_root in
+/*) ;;
+*)
+	case ${HOME:-} in
+	/*) cache_root=$HOME/.cache ;;
+	*) fail "HOME is not set; cannot locate the cache" ;;
+	esac
+	;;
+esac
+name_dir=$cache_root/$name
+cache_dir=$name_dir/$version
+bin=$cache_dir/$name
+
+# An existing cache directory that is a symlink, belongs to someone else, or
+# is writable by others is not used at all.
+for d in "$name_dir" "$cache_dir"; do
+	if [ -e "$d" ] || [ -L "$d" ]; then
+		private_dir "$d" || fail "cache directory $d is not a private directory of this user; not using it"
+	fi
+done
+
+if [ -e "$bin" ] || [ -L "$bin" ]; then
+	if [ -f "$bin" ] && [ ! -L "$bin" ] && [ -x "$bin" ] && [ "$(sha256 "$bin")" = "$pinned" ]; then
+		start "$bin" "$@"
+	fi
+	rm -f "$bin" 2>/dev/null # stale or altered copy: fetch a fresh one
+fi
+
+# --- 3. download, verify, cache ----------------------------------------------
+
+[ -z "$hook_mode" ] || fail "no verified $asset cached or on PATH; hook not forwarded (hook never downloads)"
+
+base=${SPECWAVE_RELEASE_BASE_URL:-$default_base}
+proto='=https'
+[ -n "${SPECWAVE_RELEASE_BASE_URL:-}" ] && proto='=https,http,file'
+url=$base/v$version/$asset
+
+command -v curl >/dev/null 2>&1 || fail "curl not found; cannot download $asset"
+(umask 077 && mkdir -p "$cache_dir") 2>/dev/null || fail "cannot create cache directory $cache_dir"
+for d in "$name_dir" "$cache_dir"; do
+	private_dir "$d" || fail "cache directory $d is not a private directory of this user; not using it"
+done
+
+# mktemp creates the file itself (O_EXCL, 0600), so no planted name is followed.
+tmp=$(mktemp "$cache_dir/.$name.download.XXXXXX" 2>/dev/null) || fail "cannot write to cache directory $cache_dir"
+trap 'rm -f "$tmp"' EXIT
+trap 'rm -f "$tmp"; exit 0' HUP INT TERM
+
+# -q first: no ~/.curlrc or $CURL_HOME configuration.
+curl -q -fsL --proto "$proto" --proto-redir "$proto" --connect-timeout 10 --max-time 300 \
+	--max-filesize 104857600 -o "$tmp" "$url" </dev/null 2>/dev/null ||
+	fail "cannot download $url"
+
+got=$(sha256 "$tmp") || fail "cannot compute the SHA-256 of the downloaded $asset"
+if [ "$got" != "$pinned" ]; then
+	rm -f "$tmp"
+	fail "checksum mismatch for $asset: got $got, pinned $pinned; deleted it and will not run it"
+fi
+
+chmod 755 "$tmp" 2>/dev/null || fail "cannot make $tmp executable"
+# A first run may wait for an OS security scan, so the new binary gets 10 s.
+reports_version "$tmp" 10 || fail "downloaded $asset verified but does not run here or is not version $version"
+mv -f "$tmp" "$bin" 2>/dev/null || fail "cannot move the verified binary into $cache_dir"
+
+start "$bin" "$@"

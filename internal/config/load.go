@@ -287,14 +287,14 @@ func (r rawValue) describe() string {
 	return r.node.Value
 }
 
-// fromEnv collects SPECWAVE_* variables. Unknown names warn; empty values
-// count as unset.
+// fromEnv collects SPECWAVE_* variables. Reserved names (ReservedEnv) are
+// skipped silently, other unknown names warn; empty values count as unset.
 func fromEnv(environ []string) (layer, []Warning) {
 	l := layer{}
 	var warns []Warning
 	for _, kv := range environ {
 		name, val, ok := strings.Cut(kv, "=")
-		if !ok || !strings.HasPrefix(name, envPrefix) {
+		if !ok || !strings.HasPrefix(name, envPrefix) || reservedEnv[name] {
 			continue
 		}
 		origin := Origin{Source: SourceEnv, Name: name}

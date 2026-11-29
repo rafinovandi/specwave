@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/santekno/specwave/internal/brand"
+	"github.com/santekno/specwave/internal/config"
 )
 
 // The hook endpoint (change add-hook-ingest) is not built yet, so these tests
@@ -416,6 +417,10 @@ func TestConfiguredHold(t *testing.T) {
 		{name: "hold not a number", project: "approval.hold_seconds: soon\n", wantErr: true},
 		{name: "unknown key warns", project: "approval.hold_seconds: 130\napproval.hold_secs: 5\n", wantErr: true},
 		{name: "bad environment value", environ: []string{envVar + "=0"}, wantErr: true},
+		// The forwarder's and launchers' own variables are not config keys:
+		// SPECWAVE_DEBUG=1 must not reset a configured hold to 120.
+		{name: "debug and launcher variables keep the hold", project: "approval.hold_seconds: 130\n",
+			environ: []string{config.EnvDebug + "=1", config.EnvLauncherProbe + "=1", config.EnvReleaseBaseURL + "=http://127.0.0.1:1"}, want: 130},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -453,6 +453,53 @@ func TestUnknownKeysWarn(t *testing.T) {
 	}
 }
 
+// TestReservedEnvIgnored: the forwarder's and launchers' own SPECWAVE_*
+// variables are not configuration keys and must not warn, because any
+// warning makes the forwarder drop a configured approval.hold_seconds.
+func TestReservedEnvIgnored(t *testing.T) {
+	want := []string{ev("DEBUG"), ev("LAUNCHER_PROBE"), ev("RELEASE_BASE_URL")}
+	if got := ReservedEnv(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ReservedEnv() = %v, want %v", got, want)
+	}
+	env := []string{ev("APPROVAL_HOLD_SECONDS=90")}
+	for _, name := range want {
+		env = append(env, name+"=1")
+	}
+	f := newFixture(t, env...)
+	f.writeProject(t, "port: 5000\n")
+	cfg, warns := mustLoad(t, f)
+	if len(warns) != 0 {
+		t.Errorf("warnings %v, want none for reserved variables", warns)
+	}
+	if cfg.Approval.HoldSeconds != 90 || cfg.Port != 5000 {
+		t.Errorf("hold %d port %d, want 90 and 5000", cfg.Approval.HoldSeconds, cfg.Port)
+	}
+
+	// Only the exact names are reserved; a near miss still warns.
+	f = newFixture(t, ev("DEBUGG=1"))
+	if _, warns := mustLoad(t, f); len(warns) != 1 || warns[0].Key != ev("DEBUGG") {
+		t.Errorf("warnings %v, want one for %s", warns, ev("DEBUGG"))
+	}
+
+	// A reserved name can never shadow a configuration key.
+	for _, k := range Keys() {
+		if reservedEnv[EnvName(k)] {
+			t.Errorf("key %s maps to reserved variable %s", k, EnvName(k))
+		}
+	}
+
+	// docs/CONFIG.md lists every reserved name.
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "CONFIG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range want {
+		if !strings.Contains(string(doc), "`"+name+"`") {
+			t.Errorf("docs/CONFIG.md does not list %s", name)
+		}
+	}
+}
+
 func TestWarningString(t *testing.T) {
 	w := Warning{Key: "aproval.hold_seconds", Origin: Origin{Source: SourceProject, Name: "/p/c.yaml", Line: 1}, Suggest: "approval.hold_seconds"}
 	want := `unknown key "aproval.hold_seconds" in project file /p/c.yaml, line 1 is ignored; did you mean "approval.hold_seconds"?`
