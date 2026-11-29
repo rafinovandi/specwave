@@ -1,0 +1,49 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "expansion": "slash_command",
+        "prompt": "/rec:probe",
+        "prompt_hash": "06782ecf7cee3b5ea1af85b0ede900b8789662e6a667e7a137e62e9ae4212dcd",
+        "prompt_len": 10,
+        "skill": "rec:probe",
+        "source": "plugin",
+        "type": "skill"
+      },
+      "raw_ref": "hook:UserPromptExpansion#2798d8faf48e71bf"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "expansion": "slash_command",
+        "prompt_hash": "06782ecf7cee3b5ea1af85b0ede900b8789662e6a667e7a137e62e9ae4212dcd",
+        "prompt_len": 10,
+        "skill": "rec:probe",
+        "source": "plugin",
+        "type": "skill"
+      },
+      "raw_ref": "hook:UserPromptExpansion#2798d8faf48e71bf"
+    }
+  ]
+}

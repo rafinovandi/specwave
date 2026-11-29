@@ -14,7 +14,7 @@ See proposal.md. Payload shapes come from the hooks reference and the M0 spike r
 
 - **Decode into a loose struct of known common fields** (`session_id`, `transcript_path`, `cwd`, `permission_mode`, `agent_id`, `agent_type`, `hook_event_name`) plus `json.RawMessage` for event-specific parts. Alternative: one struct per event. Rejected: brittle to field additions.
 - **Neutral payload keys** (`tool`, `call_id`, `input`, `output`, `summary`, `prompt_hash`, `prompt_len`) so downstream code never sees `tool_use_id` etc.
-- **`raw_ref`** stores `hook:<event>#<sha256-prefix>` rather than the body; the raw body is persisted only for `note` events.
+- **`raw_ref`** stores `hook:<event>#<hmac-prefix>` (HMAC-SHA-256 under the per-store key, user decision 2026-11-28) rather than the body; the raw body is persisted only for `note` events.
 - **Tool summary** is a short neutral string (e.g. Bash command first line, file path for Edit) truncated to 200 chars, used for agent activity.
 - **Golden tests**: `testdata/hooks/claude-code/<version>/<event>.json` → `<event>.golden.json`, regenerated with `-update`.
 - **Capture-off hashing happens here**, before enrichment, so correlation by `prompt_hash` still works.
@@ -58,8 +58,8 @@ flowchart TD
   ss -- no --> cap
   ver -- no --> cap
   warn --> cap{"capture_content false?"}
-  cap -- yes --> hash["replace prompt, input, output with sha256 and length"]
-  cap -- no --> out["events with raw_ref hook:event#sha256-prefix"]
+  cap -- yes --> hash["replace prompt, input, output with HMAC and length"]
+  cap -- no --> out["events with raw_ref hook:event#hmac-prefix"]
   hash --> out
 ```
 

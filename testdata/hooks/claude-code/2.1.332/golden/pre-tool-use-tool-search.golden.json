@@ -1,0 +1,50 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_012RzVkL5HYpo5ivyK8Wa4hy",
+        "input": {
+          "query": "select:TaskCreate,TaskUpdate",
+          "max_results": 5
+        },
+        "input_hash": "cb628da773c42e7883f963d41742c227d61e9b4e333baf566fe48ff0305cd441",
+        "input_len": 56,
+        "summary": "select:TaskCreate,TaskUpdate",
+        "tool": "ToolSearch"
+      },
+      "raw_ref": "hook:PreToolUse#1207452215639760"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_012RzVkL5HYpo5ivyK8Wa4hy",
+        "input_hash": "cb628da773c42e7883f963d41742c227d61e9b4e333baf566fe48ff0305cd441",
+        "input_len": 56,
+        "summary": "ToolSearch",
+        "tool": "ToolSearch"
+      },
+      "raw_ref": "hook:PreToolUse#1207452215639760"
+    }
+  ]
+}

@@ -198,8 +198,8 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 | FR-10 | Accept Claude Code hook payloads at `POST /v1/hooks/{harness}` for: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. Every event arrives as an HTTP hook except `SessionStart` and `SessionEnd`, which reach the endpoint through a command hook running `specwave hook` (§7.1): Claude Code 2.1.332 skips HTTP hooks on `SessionStart` and shows the user a failure line for a failed `SessionEnd` HTTP hook (RESEARCH.md §5.1, ARCHITECTURE ADR-028). | P0 | Recorded fixtures for each event normalize without loss. |
 | FR-11 | Normalize every payload to `CrewEvent` and append it to a durable log before acknowledging. | P0 | A crash after the 200 response loses no event. |
 | FR-12 | Observational hooks are answered in **under 20 ms p99** on localhost. | P0 | Load test at 200 events/s. |
-| FR-13 | Unknown events and unknown fields are stored raw and never cause an error response. | P0 | A fixture with extra fields is accepted. |
-| FR-14 | Detect the harness version at `SessionStart` and warn in the UI when it is below the supported minimum. | P1 | Banner appears with the required version. |
+| FR-13 | Unknown events and unknown fields never cause an error response. An unknown event is stored as a `note` with its raw payload (with `store.capture_content: false`, the payload's hash, length, and identifier-shaped top-level key names). Unknown fields on a known event are ignored for mapping and covered by the event's `raw_ref` (a hash of the body); the raw body is stored only in `note` events (ARCHITECTURE §5). | P0 | A fixture with extra fields is accepted and maps to the same fields; a `FutureEvent` payload gives one `note` and no error. |
+| FR-14 | Detect the harness version at `SessionStart` and warn in the UI when it is below the supported minimum. Claude Code puts no version in any hook payload, so the version comes from the undocumented `AI_AGENT=claude-code_<ver>_harness` variable that command hooks inherit: the `specwave hook` forwarder sends it to the server as a request header, and the hook handler passes it to the adapter (user decision 2026-11-28, ARCHITECTURE ADR-033). The adapter records it as `harness_version` and adds a `note` of type `version_warning` naming the minimum (§9). An unknown version gives no warning and never blocks ingest. | P1 | Adapter: a `SessionStart` at 2.1.300 yields a `version_warning` note naming 2.1.307, and 2.1.307 yields none (`add-claude-code-adapter`). End to end: the banner appears with the required version once the forwarder header and the handler wiring land (`add-hook-ingest`); until then no live session gets a version or a warning. |
 
 ### 5.3 OpenSpec stage tracking
 
@@ -221,7 +221,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 | FR-31 | Infer each sub-agent's parent by correlating the spawning tool call with the next `SubagentStart`. Mark the link `inferred` when it was not matched by an explicit id. | P0 | A recorded six-way parallel fan-out reconstructs the correct tree. |
 | FR-32 | Group repeated runs of the same role under one card with a run count. | P1 | — |
 | FR-33 | Associate each agent with a change when one can be determined; otherwise show it under "Unassigned". | P0 | — |
-| FR-34 | Agent status transitions: `queued → running → done / failed`, plus `blocked` while an approval is pending. | P0 | — |
+| FR-34 | Agent status transitions: `queued → running → done / failed`, plus `blocked` while an approval is pending. | P0 | `blocked` exactly while the agent has a pending request, until the agent ends (`done` or `failed`), with no timeout in the projection; checked on every golden session in `testdata/sessions` (ARCHITECTURE §6). |
 | FR-35 | Selecting a card opens a detail panel with role, parent, timing, tasks, token usage, and the last messages. | P1 | — |
 
 ### 5.5 Messages
@@ -232,7 +232,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 | FR-41 | Classify `relay`, `followup`, `resume`, and `error` messages. | P1 | — |
 | FR-42 | Show a per-change message stream, newest first, limited to the latest 150 in the DOM. | P0 | — |
 | FR-43 | Animate a hand-off along the wire between sender and receiver; clicking a message replays its animation. | P1 | Honours `prefers-reduced-motion`. |
-| FR-44 | Message bodies are truncated to 2,000 characters in the projection; the full text stays in the event log. | P0 | — |
+| FR-44 | Message bodies are truncated to 2,000 characters (Unicode code points) in the projection and marked `truncated`; the full text stays in the event log. | P0 | The projection keeps the newest 1,000 messages (ARCHITECTURE §6). |
 
 ### 5.6 Context metering
 
@@ -392,7 +392,7 @@ Environment names are `SPECWAVE_` plus the key upper-cased with `.` replaced by 
 ## 8. Data requirements
 
 - **Event log:** one append-only JSONL file per session at `<store.dir>/sessions/<session_id>/events.jsonl`. This is the system of record.
-- **Projection:** in memory, rebuilt by replaying the log; collections `changes`, `agents`, `messages`, `requests`.
+- **Projection:** in memory, rebuilt by replaying the log; `session`, the collections `changes`, `agents`, `messages`, `requests`, and `cursor` (ARCHITECTURE §6).
 - **Retention:** sessions older than 30 days are pruned on start unless `store.keep` is `true` (§7.3). Nothing leaves the machine.
 - **Git hygiene:** `specwave serve` adds `.specwave/` to `.git/info/exclude` when it creates the directory. It never edits `.gitignore`.
 
@@ -404,13 +404,13 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 
 | Component | Minimum | Tested | Notes |
 |---|---|---|---|
-| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. 2.1.332 runs only command (and `mcp_tool`) hooks on `SessionStart`, so `SessionStart` and `SessionEnd` use command hooks (FR-10). On Windows those command hooks need Git Bash; without it they fail (silently for `SessionStart`) and no server starts (ARCHITECTURE §10). |
+| Claude Code | 2.1.307 | 2.1.332 | Needs correct sub-agent transcript token usage. 2.1.310+ enables optional OTel parent ids. Hook-response scope (R7, R8) verified on 2.1.332; fixtures in `testdata/hooks/claude-code/2.1.332/`. 2.1.332 runs only command (and `mcp_tool`) hooks on `SessionStart`, so `SessionStart` and `SessionEnd` use command hooks (FR-10). The minimum is enforced as a warning only: a version below it gives a `version_warning` note (FR-14), never a refusal. Hook payloads carry no version; it comes from the command-hook environment (FR-14). On Windows those command hooks need Git Bash; without it they fail (silently for `SessionStart`) and no server starts (ARCHITECTURE §10). |
 | OpenSpec CLI | 1.11.0 | 1.17.x, 2.2.x | Optional. Read through `--json` output only. |
 | Browsers | last 2 versions of Chrome, Edge, Firefox, Safari | | SSE and CSS `color-mix()` required. |
 | Go (build) | 1.23 | | Not needed by users. |
 | Node (launcher) | 18 | | Only for `npx`; the server itself does not use Node. |
 
-**Harness independence.** All harness-specific code lives behind an adapter that converts native payloads to `CrewEvent`. No package outside `internal/adapter/` may reference a harness-specific field name.
+**Harness independence.** All harness-specific code lives behind an adapter that converts native payloads to `CrewEvent`. No package outside `internal/adapter/` may reference a harness-specific field name. `internal/archtest` enforces this for Claude Code hook field names in string literals and struct tags of non-test Go files (ARCHITECTURE §4).
 
 ---
 
@@ -438,7 +438,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | Layer | Approach |
 |---|---|
 | Normalizers | Table tests over recorded hook fixtures per harness version. |
-| Projector | Golden-file tests: `events.jsonl` in, projection JSON out. Replay must be deterministic. |
+| Projector | Golden-file tests: `events.jsonl` in, projection JSON out, from the shared set in `testdata/sessions` that the TypeScript reducer also runs. Replay must be deterministic. |
 | Correlation | Synthetic and recorded parallel fan-outs (2, 6, 20 agents; nested spawns; interleaved starts). |
 | Approval | Integration test with a fake harness: hold, approve, deny, timeout, no-viewer, server restart mid-hold. |
 | API | Contract tests for auth, Origin/Host checks, body limits, and SSE resume. |

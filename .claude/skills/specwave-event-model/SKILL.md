@@ -14,7 +14,8 @@ from `event.NewID` at ingest, monotonic, total order per session, SSE id; the st
 generator from the last logged id with `event.FloorID` / `(*Generator).Floor`, never backwards; a floor > 24 h ahead
 returns `ErrFloorAhead`; ids saturate at the max ULID, never wrap),
 `ts` (adapters truncate
-to whole ms at ingest), `harness`, `harness_version`, `session_id`, `change_id`, `agent{id,type,
+to whole ms at ingest; Claude Code: ingest time), `harness`, `harness_version` (from `adapter.Meta`; Claude Code hook input
+has none), `session_id`, `change_id`, `agent{id,type,
 parent_id,parent_source,model}`, `kind`, `stage{id,status}` (both required when present),
 `payload` (raw JSON), `raw_ref`, plus Go-only `Extra map[string]json.RawMessage` (`json:"-"`) for
 unknown top-level fields. `agent.id == "main"` for the orchestrator. `parent_source` ∈
@@ -28,6 +29,19 @@ Kinds (30, `event.Kinds()`, `event.Known(k)`): `session.start/end`, `stage.enter
 `tool.pre/post/fail`, `task.created/completed`, `approval.request/decision`,
 `steer.queued/delivered/expired/withdrawn`, `agent.pause/resume`, `worktree.create/remove`,
 `usage.tokens`, `note`. Adding a kind is additive (no `v` bump).
+
+Payload keys are harness-neutral (ARCH §5 "Payload keys"): `tool`, `call_id`, `summary` (≤ 200
+chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `duration_ms`,
+`child_type`, `child_id`, `background`, `status`, `prompt`, `prompt_hash`, `prompt_len`,
+`request_id` (= event id on `approval.request`), `command`, `task_id`, `subject`, `text`, `exit`,
+`resumed`, `background_count`, `cwd`, `permission_mode`, `source`, `reason`, `transcript_path`,
+`model`. Absent keys are omitted, never empty. With capture off every content key `K` (`input`,
+`output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`) becomes
+`K_hash` + `K_len` in the adapter; `prompt_hash`/`prompt_len` are always present. `note` payloads
+always have `type`: `user_prompt`, `task_notification`, `skill`, `turn_end`, `notification`
+(Claude Code events with no v0 kind, ADR-032), `version_warning`, `unknown_event`,
+`invalid_identifier`, `decode_error`, `invalid_event`. `raw_ref` from the Claude Code adapter is
+`hook:<event>#<16 hex of the body's HMAC>` (no `#…` without a key); the raw body is kept only in notes.
 
 Compatibility (NFR-07, ARCH §5, ADR-020):
 - `Decode` (readers): never rejects an unknown kind (consumers use `Known` to treat it as a
@@ -58,18 +72,64 @@ ordinary events back into the pipeline.
 
 ## Projection
 
-`State{Session, Changes, Agents, Messages(ring, newest last), Requests, Cursor}`.
-Agent status: `queued → running → done | failed`, plus `blocked` while an approval is pending.
-Message text truncated to 2,000 chars in projection; full text stays in the log (FR-44).
+ARCH §6 lists every type and JSON name. `State{session, changes, agents, messages, requests,
+cursor, dropped{agents,changes,requests}}`; also `Session`, `Change`, `Agent` (incl.
+`activity_call_id`), `Note`, `Message` (`truncated`), `Request` (`pending | resolved`), and an
+unexported request index (never encoded, rebuilt by `Apply` after decode). API: `New()`,
+`Apply(State, event.Event) State`, `Fold([]event.Event) State`, deep `Clone()`. `Apply` may mutate
+its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 
-`project.Apply(state, event) state` is pure: no clock, no I/O, no randomness. Everything time-based
-comes from `event.ts`.
+- Pure: imports only `encoding/json`, `time`, `internal/event`, no dot/blank imports; no clock or
+  timer (`time.Now`, `Since`, `Until`, `Sleep`, `After`, `Tick`, `NewTimer`, `NewTicker`,
+  `AfterFunc`); no local time zone (`time.LoadLocation`, `LoadLocationFromTZData`, `time.Local`,
+  any `.Local` selector: call, method value `t.Local`, method expression `time.Time.Local`); no id
+  generator (`event.NewID`, `FloorID`, `NewGenerator`); no `go`, `select`, or channel types; times
+  only from `event.ts` (`TestProjectorIsPure`, `TestPurityCheckerFindsViolations`;
+  `internal/archtest` `EventOnly`).
+- Bounds: code-point limits, content 2,000 (`cwd`, activity, `tool`, `command`, message text) and
+  identifiers 256 (event ids, `type`, `model`, `parent_*`, `harness*`, `permission_mode`,
+  `end_reason`, `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`); envelope ids cut
+  before any rule (cut value is the key); a cut string is a copy, never sharing the input's
+  memory (`TestCutFieldsDoNotRetainInput`). Caps `MaxAgents` 512 (`event.MainAgentID` always
+  admitted beyond it, so at most 513), `MaxChanges` 256, `MaxPendingRequests` 256 (refusal →
+  `dropped.*` + 1, counts events); resolved requests 1,000, evict oldest `decided_at` (`null`
+  sorts first), tie → smaller id by code point. No field names a change not in `changes`.
+- Dispatch: `cursor` = event id; unknown kind (`!event.Known`) and `note` stop there (NFR-07);
+  else common step (first session id/harness, latest harness_version; change created with 0-based
+  `order`; agent created `queued`, latest non-empty identity and `change_id` win, `""` = Unassigned)
+  then the kind's handler from a `map[event.Kind]handler` table.
+- Status (FR-34): *live* = `blocked` while the agent has any pending request, else `running`; no
+  timeout. `session.start`/`agent.spawn` → live; tool events on `queued` → live; accepted request →
+  `blocked`; decision → live; `agent.stop` → `failed` iff `exit` is `"error"`/`"failed"`, else
+  `done`; `session.end` → its agent `done` unless `failed`. `runs` counts `agent.spawn`.
+- Requests: keyed by `request_id` (else event id). Repeat while pending → ignored (first wins,
+  command never changes, repeater not blocked); repeat after resolution → replaces it, from any
+  agent; first decision wins; `outcome` kept as text, never interpreted.
+- Activity (FR-30): `tool.pre` `summary`, else `tool`, with `activity_call_id`; cleared by the end
+  event with the same `call_id` (or none on either side).
+- Messages (FR-44): ring 1,000, oldest first; text cut at 2,000 Unicode code points, `truncated:
+  true` only when cut.
+- Payload: exact key, last duplicate wins, absent or non-string → `""`.
+- JSON: every field always present (`""` `0` `false` `[]` `{}`); times UTC `…T03:14:15.100Z`
+  (toISOString) or `null` (zero, or UTC year < 0 or > 9999).
 
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json`.
-- Go test and TS test both fold the same events and compare to the same expected JSON.
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (17 sessions;
+  six generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
+  `cap-*`). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
+  the port must match; it is the source of truth for `store.ts`.
+- Go test and TS test both fold the same events and compare to the same expected JSON, as parsed
+  JSON, never bytes. TS hazards: make strings well formed (lone surrogates → U+FFFD) before
+  cutting; count with `Array.from`, not `.length`/`.slice`; hold maps in `Map` or
+  `Object.create(null)` + `Object.hasOwn` (`__proto__`, `constructor` are ids); never spread a
+  payload.
+- Canonical log: TS reads only server-encoded events (SSE, `/v1/state`, export). The HTML export
+  inlines events re-encoded via `event.Decode` + `MarshalJSON`, never raw log lines
+  (`TestGoldenLogsAreCanonical`).
+- Regenerate: `go test ./internal/project -run 'TestGeneratedSessionsUpToDate|TestGoldenSessions'
+  -update`, then review by hand; CI runs without `-update`.
 - Any projection change updates both reducers and the golden files in the same change.
 
 ## Storage
@@ -79,4 +139,9 @@ last line discarded on recovery; lines over 1 MiB plus a margin rejected before 
 generator seeded with the last id via `FloorID`) + `meta.json`. `.specwave/run/server.json` holds pid, host, port,
 `token_hash`, started_at, version (`0600`); `.specwave/run/token` holds this start's token for
 `serve --open` (`0600`, removed on stop). Retention 30 days at start unless `store.keep: true`. `store.capture_content: false` keeps only
-hashes and lengths of prompts and tool I/O.
+hashes and lengths of prompts, tool I/O, and message bodies, applied in the adapter (ARCH §9). Every
+`K_hash` is HMAC-SHA-256 under a per-store random key (`Options.HashKey`, created by
+`add-hook-ingest` in `.specwave/run`, `0600`); no key or a key shorter than 32 bytes means no hash, never plain SHA-256. Capture on
+caps each content value at 64 KiB encoded (`K_truncated` + `K_hash` + `K_len`), so lines stay under
+the store's 2 MiB cap. `decode_error`: `raw_hash`/`raw_len` over the raw bytes; `raw_text` only with
+capture on.

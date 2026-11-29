@@ -1,0 +1,57 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.fail",
+      "payload": {
+        "call_id": "toolu_01Nrs4gQHUsMePeXiQsZzgs5",
+        "duration_ms": 660,
+        "error": "Exit code 1",
+        "input": {
+          "command": "false",
+          "description": "Run false to confirm a non-zero exit"
+        },
+        "input_hash": "57295977283365da5fc01263f2ca880540c158814844f8d662239cce987e9ba6",
+        "input_len": 72,
+        "interrupted": false,
+        "summary": "false",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PostToolUseFailure#89c9f06466ca38ab"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.fail",
+      "payload": {
+        "call_id": "toolu_01Nrs4gQHUsMePeXiQsZzgs5",
+        "duration_ms": 660,
+        "error_hash": "1b906aadfe6deccf36e3f68ff883b4ab36d2218a5c5c808379b34ff18f38e7f2",
+        "error_len": 11,
+        "input_hash": "57295977283365da5fc01263f2ca880540c158814844f8d662239cce987e9ba6",
+        "input_len": 72,
+        "interrupted": false,
+        "summary": "Bash",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PostToolUseFailure#89c9f06466ca38ab"
+    }
+  ]
+}

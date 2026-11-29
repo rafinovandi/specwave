@@ -1,0 +1,61 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_013bzrgzm9zGTTQLdZrtHkid",
+        "child_type": "spike-a",
+        "input": {
+          "description": "Spike A echo run",
+          "prompt": "Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.",
+          "subagent_type": "spike-a",
+          "run_in_background": false
+        },
+        "input_hash": "3b52ef04e6bc4ce8ae7c6269aea98f660f57e41b2fbb2fb1a1fb2d69a45ddb40",
+        "input_len": 182,
+        "prompt": "Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.",
+        "prompt_hash": "524731556437d082526073d6a98b0a1e5699befc022b4aa4dc24d657b3295363",
+        "prompt_len": 84,
+        "summary": "Spike A echo run",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PreToolUse#df2a74302b3a86de"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_013bzrgzm9zGTTQLdZrtHkid",
+        "child_type": "spike-a",
+        "input_hash": "3b52ef04e6bc4ce8ae7c6269aea98f660f57e41b2fbb2fb1a1fb2d69a45ddb40",
+        "input_len": 182,
+        "prompt_hash": "524731556437d082526073d6a98b0a1e5699befc022b4aa4dc24d657b3295363",
+        "prompt_len": 84,
+        "summary": "Agent",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PreToolUse#df2a74302b3a86de"
+    }
+  ]
+}

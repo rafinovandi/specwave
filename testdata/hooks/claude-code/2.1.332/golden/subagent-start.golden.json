@@ -1,0 +1,40 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "a66ac15846127ede3",
+        "type": "spike-a"
+      },
+      "kind": "agent.spawn",
+      "payload": {
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001/subagents/agent-a66ac15846127ede3.jsonl"
+      },
+      "raw_ref": "hook:SubagentStart#09fb0fa4ccd8d8af"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "agent": {
+        "id": "a66ac15846127ede3",
+        "type": "spike-a"
+      },
+      "kind": "agent.spawn",
+      "payload": {
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001/subagents/agent-a66ac15846127ede3.jsonl"
+      },
+      "raw_ref": "hook:SubagentStart#09fb0fa4ccd8d8af"
+    }
+  ]
+}

@@ -1,8 +1,15 @@
 // Package archtest enforces the repository's dependency rule (ARCHITECTURE §4)
-// as an ordinary Go test, so CI needs no extra lint tool.
+// and harness field isolation (TRD §9) as ordinary Go tests, so CI needs no
+// extra lint tool.
 //
-// Rule: only internal/api (the composition root) and internal/adapter itself
-// may import internal/adapter/... . Test imports count too.
+// Rules (test imports count too):
+//
+//   - Only internal/api (the composition root) and internal/adapter itself may
+//     import internal/adapter/... .
+//   - The packages in EventOnly may import, from this module, only
+//     internal/event and their own subtree.
+//   - No non-test Go file outside internal/adapter/ names a Claude Code hook
+//     field (ClaudeCodeFields) in a string literal (fields.go).
 package archtest
 
 import (
@@ -51,6 +58,49 @@ func AdapterViolations(module string, pkgs []Package) []Violation {
 			for _, imp := range list {
 				v := Violation{Importer: p.ImportPath, Imported: imp}
 				if within(imp, adapter) && !seen[v] {
+					seen[v] = true
+					out = append(out, v)
+				}
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
+	return out
+}
+
+// EventOnly lists the module-relative package trees that may import, from
+// this module, only internal/event (ARCHITECTURE §4: enrich, project and
+// store depend on event only). The projector is checked from
+// add-state-projector on; store and enrich join when they get code.
+var EventOnly = []string{"internal/project"}
+
+// EventOnlyViolations returns every import, by a package in one of the
+// module-relative trees roots, of a module package other than
+// module/internal/event or a package in the importer's own tree, sorted.
+// Standard library and third-party imports are not this rule's concern.
+func EventOnlyViolations(module string, pkgs []Package, roots []string) []Violation {
+	ev := module + "/internal/event"
+	var out []Violation
+	seen := map[Violation]bool{}
+	for _, p := range pkgs {
+		importer := strings.TrimSuffix(p.ImportPath, "_test")
+		tree := ""
+		for _, r := range roots {
+			if within(importer, module+"/"+r) {
+				tree = module + "/" + r
+				break
+			}
+		}
+		if tree == "" {
+			continue
+		}
+		for _, list := range [][]string{p.Imports, p.TestImports, p.XTestImports} {
+			for _, imp := range list {
+				if !within(imp, module) || imp == ev || within(imp, tree) {
+					continue
+				}
+				v := Violation{Importer: p.ImportPath, Imported: imp}
+				if !seen[v] {
 					seen[v] = true
 					out = append(out, v)
 				}

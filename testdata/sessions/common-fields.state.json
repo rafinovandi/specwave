@@ -1,0 +1,103 @@
+{
+  "session": {
+    "id": "c3e5a7b9-5d6f-4c8e-9a0b-9f0000000329",
+    "harness": "claude-code",
+    "harness_version": "2.1.331",
+    "cwd": "/work/demo",
+    "permission_mode": "bypassPermissions",
+    "started_at": "2026-11-28T11:00:00.250Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "add-billing": {
+      "id": "add-billing",
+      "title": "",
+      "order": 1,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "add-search": {
+      "id": "add-search",
+      "title": "",
+      "order": 2,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "a1": {
+      "id": "a1",
+      "type": "backend-lead",
+      "model": "claude-opus",
+      "parent_id": "main",
+      "parent_source": "explicit",
+      "change_id": "add-billing",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "started_at": "2026-11-28T11:00:00.500Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "add-auth",
+      "status": "running",
+      "activity": "Read: go.mod",
+      "activity_call_id": "c-0",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "started_at": "2026-11-28T11:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "messages": [
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5Q00006",
+      "kind": "msg.followup",
+      "from": "main",
+      "to": "a1",
+      "via": "",
+      "change_id": "",
+      "text": "Also billing.",
+      "truncated": false,
+      "ts": "2026-11-28T11:00:01.500Z"
+    }
+  ],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5Q0000F",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}

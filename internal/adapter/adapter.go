@@ -1,0 +1,118 @@
+package adapter
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/santekno/specwave/internal/event"
+)
+
+// Adapter converts one harness's native hook payloads into CrewEvents
+// (ARCHITECTURE §13). Implementations live in subpackages; nothing outside
+// internal/adapter/ sees a harness field name.
+type Adapter interface {
+	// Name is the {harness} path segment of POST /v1/hooks/{harness} and
+	// the Event.Harness value.
+	Name() string
+	// Normalize returns the events for one payload. It may return several
+	// (for example a session start and a version warning). Unknown events,
+	// unknown fields, and malformed input become note events, never an
+	// error (FR-13); every returned event passes event.Validate.
+	Normalize(raw []byte, meta Meta) ([]event.Event, error)
+	// Permission extracts a permission request, if the payload is one.
+	Permission(raw []byte) (*PermissionRequest, bool)
+	// Decision renders a human decision in the harness's response format.
+	// An empty body means "no decision": the harness shows its own prompt.
+	Decision(d Decision) ([]byte, error)
+	// TranscriptPath returns the transcript for an agent, if the harness
+	// has one. hint is the session transcript path from session.start.
+	TranscriptPath(sessionID, agentID, hint string) string
+}
+
+// Meta is what the caller knows about a payload beyond its bytes.
+type Meta struct {
+	// Now is the ingest time. Adapters truncate it to whole milliseconds
+	// (ARCHITECTURE §5 ts). The zero value means time.Now().
+	Now time.Time
+	// HarnessVersion is the harness version when the caller learned it
+	// outside the payload (Claude Code puts none in its hook input), or "".
+	HarnessVersion string
+}
+
+// PermissionRequest is a harness permission request in neutral terms.
+// add-approval-broker implements its extraction and owns its semantics.
+type PermissionRequest struct {
+	SessionID string
+	AgentID   string
+	Tool      string
+	Command   string
+	Input     json.RawMessage
+}
+
+// Outcome is a human decision on a permission request.
+type Outcome string
+
+// The outcomes a dashboard user can choose.
+const (
+	OutcomeAllow Outcome = "allow"
+	OutcomeDeny  Outcome = "deny"
+)
+
+// Decision is a decision handed over from the token-gated API (SEC-07). By
+// names who decided; an empty By is not a human decision, and no adapter
+// may render allow for it.
+type Decision struct {
+	Outcome Outcome
+	Message string
+	By      string
+}
+
+// Registry resolves adapters by name. Build it once at start; it is safe for
+// concurrent reads.
+type Registry struct {
+	byName map[string]Adapter
+}
+
+// NewRegistry returns a registry of the given adapters. A nil adapter, a
+// name that is not a valid identifier, or a duplicate name is an error.
+func NewRegistry(adapters ...Adapter) (*Registry, error) {
+	r := &Registry{byName: make(map[string]Adapter, len(adapters))}
+	for _, a := range adapters {
+		if a == nil {
+			return nil, fmt.Errorf("adapter: nil adapter")
+		}
+		name := a.Name()
+		if !event.ValidIdent(name) {
+			return nil, fmt.Errorf("adapter: invalid name %q", name)
+		}
+		if _, dup := r.byName[name]; dup {
+			return nil, fmt.Errorf("adapter: duplicate name %q", name)
+		}
+		r.byName[name] = a
+	}
+	return r, nil
+}
+
+// Lookup returns the adapter registered under name.
+func (r *Registry) Lookup(name string) (Adapter, bool) {
+	if r == nil {
+		return nil, false
+	}
+	a, ok := r.byName[name]
+	return a, ok
+}
+
+// Names returns the registered names, sorted.
+func (r *Registry) Names() []string {
+	if r == nil {
+		return nil
+	}
+	out := make([]string, 0, len(r.byName))
+	for n := range r.byName {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}

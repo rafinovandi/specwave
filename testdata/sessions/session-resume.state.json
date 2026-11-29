@@ -1,0 +1,43 @@
+{
+  "session": {
+    "id": "e5f0b3d1-7a2c-4e8b-a1d4-4a00000000d4",
+    "harness": "claude-code",
+    "harness_version": "2.1.333",
+    "cwd": "/work/demo/web",
+    "permission_mode": "plan",
+    "started_at": "2026-11-28T06:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {},
+  "agents": {
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "running",
+      "activity": "Read",
+      "activity_call_id": "call-2",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "started_at": "2026-11-28T06:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "messages": [],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5W00005",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}

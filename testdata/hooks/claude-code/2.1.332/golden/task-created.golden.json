@@ -1,0 +1,44 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "task.created",
+      "payload": {
+        "subject": "probe task",
+        "task_id": "1",
+        "text": "fixture probe"
+      },
+      "raw_ref": "hook:TaskCreated#81fa76af26e5cdb3"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000005",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "task.created",
+      "payload": {
+        "subject_hash": "35e4f7856a691bb405d89945d3d4981eb711fa700a5b6bce8763494bcfd5b3cd",
+        "subject_len": 10,
+        "task_id": "1",
+        "text_hash": "78ab8e2d11a2342a8534fb1f6c3039f7276590a67f6be81bbd9fff0733bf79de",
+        "text_len": 13
+      },
+      "raw_ref": "hook:TaskCreated#81fa76af26e5cdb3"
+    }
+  ]
+}
