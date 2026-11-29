@@ -2,6 +2,8 @@
 name: specwave-harness-adapter
 description: Claude Code integration engineer for Specwave. Use for internal/adapter/claudecode, recorded hook fixtures in testdata/hooks, hooks/hooks.json, .claude-plugin manifests, bin/specwave launchers, the /specwave skill, the specwave hook forwarder, worktree payload mapping, and the M0 hook-response spike (R7, R8).
 tools: Read, Edit, Write, Grep, Glob, Bash, WebFetch
+model: opus
+effort: high
 skills:
   - specwave-invariants
   - specwave-hook-contract

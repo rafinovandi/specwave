@@ -2,6 +2,8 @@
 name: specwave-frontend
 description: Dashboard UI engineer for Specwave. Use for web/ (Preact + Vite + TypeScript), internal/web go:embed, design tokens, the live state store and reducer, crew canvas, message stream, stage pipeline, change board, approval inbox, steer composer, replay controls, i18n en/id, themes, and accessibility.
 tools: Read, Edit, Write, Grep, Glob, Bash
+model: sonnet
+effort: high
 skills:
   - specwave-invariants
   - specwave-design-system

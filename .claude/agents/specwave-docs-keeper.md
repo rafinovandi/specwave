@@ -2,6 +2,8 @@
 name: specwave-docs-keeper
 description: Documentation keeper for Specwave. Use to run the tasks.md Documentation group and the archive docs sweep - keeps docs/TRD.md, docs/ARCHITECTURE.md, docs/RESEARCH.md, README.md, CLAUDE.md, openspec/ROADMAP.md and .claude/skills/specwave-* consistent with the code that ships and with each other.
 tools: Read, Edit, Write, Grep, Glob, Bash
+model: sonnet
+effort: medium
 skills:
   - specwave-invariants
 ---

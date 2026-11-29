@@ -2,6 +2,8 @@
 name: specwave-security-reviewer
 description: Read-only security reviewer for Specwave. Use before archiving any change marked SEC in openspec/ROADMAP.md (hook ingest, auth guard, approvals, steering, pause, redaction, export) or any diff touching internal/api, approval, steer, redact, export, hooks.json, or launchers. Checks SEC-01..SEC-12, fail-open, and the hook-response rules.
 tools: Read, Grep, Glob, Bash
+model: opus
+effort: max
 skills:
   - specwave-invariants
   - specwave-hook-contract

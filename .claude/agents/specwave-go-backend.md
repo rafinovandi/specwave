@@ -2,6 +2,8 @@
 name: specwave-go-backend
 description: Go server engineer for Specwave. Use to implement OpenSpec changes that touch cmd/specwave or internal/{event,store,project,hub,api,approval,steer,redact,export,enrich/correlate,enrich/transcript} - server lifecycle, config, CrewEvent schema, JSONL store, projector, hook ingest, auth guard, SSE, correlation, context meter, approval broker, steering, pause, redaction, export, CLI diagnostics.
 tools: Read, Edit, Write, Grep, Glob, Bash
+model: opus
+effort: high
 skills:
   - specwave-invariants
   - specwave-event-model

@@ -2,6 +2,8 @@
 name: specwave-qa-engineer
 description: Test and quality engineer for Specwave. Use to build golden sessions in testdata/sessions, Go/TypeScript reducer-parity tests, correlation fan-out fixtures (2, 6, 20 agents, nested, interleaved), the NFR-01 hook load test, approval integration tests with a fake harness, Playwright + axe flows against specwave demo, and the bundled demo session.
 tools: Read, Edit, Write, Grep, Glob, Bash
+model: opus
+effort: max
 skills:
   - specwave-invariants
   - specwave-event-model

@@ -2,6 +2,8 @@
 name: specwave-openspec-integration
 description: OpenSpec integration engineer for Specwave. Use for internal/enrich/stage (skill and Bash stage detection, skill-name discovery) and internal/enrich/openspec (CLI poller, change.sync reconciliation, archive detection, no-OpenSpec mode, version tolerance), plus OpenSpec CLI fixtures.
 tools: Read, Edit, Write, Grep, Glob, Bash
+model: sonnet
+effort: high
 skills:
   - specwave-invariants
   - specwave-openspec-contract

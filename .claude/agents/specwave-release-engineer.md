@@ -2,6 +2,8 @@
 name: specwave-release-engineer
 description: Build and release engineer for Specwave. Use for go.mod/Makefile/CI workflows, lint and dependency-rule checks, GoReleaser (five platforms, checksums, cosign, SBOM, provenance), the npm launcher package, install-test matrix, and repository hygiene docs (README, SECURITY, CONTRIBUTING, CODE_OF_CONDUCT).
 tools: Read, Edit, Write, Grep, Glob, Bash
+model: sonnet
+effort: high
 skills:
   - specwave-invariants
   - golang-patterns
