@@ -1,0 +1,4 @@
+{"v":0,"id":"01JDK3W8Q2M7X4T9B6N5R0T100","ts":"2026-11-28T03:14:15.100Z","harness":"claude-code","harness_version":"2.1.332","session_id":"torn","agent":{"id":"main"},"kind":"session.start","payload":{"cwd":"/work/demo","permission_mode":"default"}}
+{"v":0,"id":"01JDK3W8Q2M7X4T9B6N5R0T101","ts":"2026-11-28T03:14:15.200Z","harness":"claude-code","harness_version":"2.1.332","session_id":"torn","agent":{"id":"a1","type":"backend-engineer","parent_id":"main","parent_source":"inferred"},"kind":"agent.spawn","payload":{"transcript_path":"/tmp/a1.jsonl"}}
+{"v":0,"id":"01JDK3W8Q2M7X4T9B6N5R0T102","ts":"2026-11-28T03:14:15.300Z","harness":"claude-code","harness_version":"2.1.332","session_id":"torn","agent":{"id":"a1"},"kind":"tool.pre","payload":{"tool":"Bash","summary":"go test ./..."}}
+{"v":0,"id":"01JDK3W8Q2M7X4T9B6N5R0T103","ts":"2026-11-28T03:14:15.400Z","harness":"claude-code","session_id":"torn","agent":{"id":"a1"},"kind":"tool.po

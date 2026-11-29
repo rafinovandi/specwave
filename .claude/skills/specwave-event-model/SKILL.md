@@ -50,7 +50,7 @@ Compatibility (NFR-07, ARCH §5, ADR-020):
   Missing `v` reads as `0`; any other `v` on valid JSON gives `ErrUnsupportedVersion` and a zero
   event; a corrupt line is a plain decode error whatever its `v`. Field names match
   case-insensitively (last wins). `Decode` never calls `Validate`. Callers cap line length first
-  (1 MiB hook limit plus a margin). `FuzzDecode` covers it.
+  (store `MaxLineBytes`, 2 MiB: 1 MiB hook limit plus 1 MiB). `FuzzDecode` covers it.
 - `Validate` (producers at ingest): `*ValidationError` listing every failing field by JSON path;
   rejects unknown kinds (send `note`, FR-13), non-canonical ids, identifiers failing
   `ValidIdent`, bad enums, invalid payload or `Extra` JSON, and `Extra` keys that case-fold to a
@@ -65,7 +65,10 @@ new-writer, non-compact, `v1`). OTel GenAI mapping lives in `internal/event/otel
 ## Pipeline
 
 Handler: decode → normalize → push to bounded channel (4096) → respond. One pipeline goroutine per
-session: enrich → append → project → publish. Store fsync every 100 ms or 256 events. Hub client
+session: enrich → append → project → publish (store before projector). `Append` writes the line to
+the OS at once (a process crash loses nothing acknowledged); fsync is batched per session: durable
+within 100 ms (adaptive timer armed at `FlushInterval − (overhead estimate + 10 ms)`) or at 256
+pending events, never blocking `Append` (ADR-035). Hub client
 buffer 256; slow client dropped and resyncs from `/v1/state`. Full channel: still 200, count drop
 in a `note`. I/O enrichers (transcript tailer, OpenSpec poller) run in own goroutines and emit
 ordinary events back into the pipeline.
@@ -134,11 +137,27 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 
 ## Storage
 
-`.specwave/sessions/<session_id>/events.jsonl` (append-only, `O_APPEND`, one object per line, torn
-last line discarded on recovery; lines over 1 MiB plus a margin rejected before `Decode`; id
-generator seeded with the last id via `FloorID`) + `meta.json`. `.specwave/run/server.json` holds pid, host, port,
+`internal/store` (ARCH §9, ADR-035…037). `<store.dir>/sessions/<session_id>/events.jsonl`
+(append-only, `O_APPEND`, one canonical object per line in one `write`) + `meta.json` (harness,
+versions, first/last ts, count, last id: an unsynced cache rebuilt from the log; `List` reads it).
+`store.dir` defaults to `./.specwave`; `run/` always stays in the project's `./.specwave/run/`.
+Session ids pass `ValidIdent`; a case-only variant of an open or existing session dir gives
+`ErrCaseConflict`. `Append` errors: `ErrInvalidEvent` (wrong session or id), `ErrEventTooLarge`
+(> `MaxLineBytes` = 2 MiB), `ErrDegraded`.
+Recovery: `OpenSessionFunc` streams events to a callback in log order (production path; index of
+40 bytes per event, bounded buffers, parallel decode); `OpenSession` collects them and is test-only
+(`TestCollectingOpenSessionTestOnly_NFR02`). Torn tail truncated; over-long, corrupt, `v` ≠ 0,
+foreign-session, and bad-id lines skipped, counted (`Recovery.Skipped`), kept in the file. Then
+`event.FloorID` with the last id; `ErrFloorAhead` is logged and ignored. `ReadAfterFunc(session, id, fn)`
+streams events after `id`, all when empty or unknown (FR-83); `ReadAfter` collects them.
+Retention at `store.Open`: last event older than 30 days (`meta.json` `last_ts`, else dir mtime)
+is removed unless `store.keep: true`, decided under the store lock. Dirs `0700`, files `0600` (set exactly); symlinks,
+foreign-owned, hard-linked, non-regular entries refused (`ErrUnsafePath`, `O_NOFOLLOW`).
+Degraded: a failed open, write, or fsync sets `Degraded()`; `Append` then returns `ErrDegraded`
+at once; the server keeps going in memory, banner on, export off, until restart.
+`.specwave/run/server.json` holds pid, host, port,
 `token_hash`, started_at, version (`0600`); `.specwave/run/token` holds this start's token for
-`serve --open` (`0600`, removed on stop). Retention 30 days at start unless `store.keep: true`. `store.capture_content: false` keeps only
+`serve --open` (`0600`, removed on stop). `store.capture_content: false` keeps only
 hashes and lengths of prompts, tool I/O, and message bodies, applied in the adapter (ARCH §9). Every
 `K_hash` is HMAC-SHA-256 under a per-store random key (`Options.HashKey`, created by
 `add-hook-ingest` in `.specwave/run`, `0600`); no key or a key shorter than 32 bytes means no hash, never plain SHA-256. Capture on
