@@ -12,6 +12,7 @@ import (
 	"github.com/santekno/specwave/internal/adapter/claudecode"
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/enrich/correlate"
+	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/pipeline"
 	"github.com/santekno/specwave/internal/redact"
@@ -37,6 +38,14 @@ type IngestOptions struct {
 	// Enrichers are built per session (pipeline.Options.Enrichers) and run
 	// after the built-in parent correlator (correlatorFor), in order.
 	Enrichers []func(sessionID string) pipeline.Enricher
+	// Transcripts are the context meter's transcript formats by harness
+	// (TranscriptFormats, add-context-meter, ARCHITECTURE §7.3). When it is
+	// not empty, NewIngest runs one transcript tailer beside the pipeline:
+	// every live event is observed after it is appended and projected, and
+	// the tailer's usage.tokens events are submitted like hook events
+	// (dropped and counted when the queue is full). Events recovered from
+	// the log are never observed. Nil or empty runs no meter.
+	Transcripts map[string]transcript.Format
 	// Logger receives warnings. It never receives event content or the key.
 	Logger *slog.Logger
 
@@ -46,6 +55,7 @@ type IngestOptions struct {
 	redact       pipeline.RedactFunc // overrides redactorFor
 	noRedact     bool                // run without a redaction stage (tests the SEC-06 guard)
 	now          func() time.Time
+	meter        func(*transcript.Options) // adjusts the tailer's options
 }
 
 // Ingest is the hook-ingest composition: the adapters, the pipeline, and
@@ -58,6 +68,10 @@ type Ingest struct {
 	now        func() time.Time
 	capture    bool
 	responders atomic.Pointer[[]Responder]
+
+	meter     *transcript.Tailer // nil without transcript formats
+	meterStop context.CancelFunc
+	meterDone chan struct{} // closed when the tailer's Run has returned
 }
 
 // redactorFor returns the secret-redaction stage of the pipeline: one
@@ -121,17 +135,63 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 	enrichers := make([]func(string) pipeline.Enricher, 0, 1+len(opts.Enrichers))
 	enrichers = append(enrichers, correlatorFor)
 	enrichers = append(enrichers, opts.Enrichers...)
+	pub := opts.Publisher
+	if len(opts.Transcripts) > 0 {
+		to := transcript.Options{
+			Formats: opts.Transcripts,
+			// Runs on the tailer goroutine, which starts after in.pipe is set.
+			Emit:   func(e event.Event) { in.pipe.Submit(e) },
+			Logger: log,
+		}
+		if opts.meter != nil {
+			opts.meter(&to)
+		}
+		in.meter = transcript.New(to)
+		// The tailer observes what was appended, so it sees agent.spawn
+		// with the parent link the correlator set (enrichers run before
+		// the store), and only live events: the publisher is never called
+		// for events recovered from the log.
+		pub = in.observer(pub)
+	}
 	in.pipe = pipeline.New(pipeline.Options{
 		Store:        opts.Store,
 		Enrichers:    enrichers,
 		Redact:       rf,
-		Publisher:    opts.Publisher,
+		Publisher:    pub,
 		QueueSize:    opts.queueSize,
 		SessionQueue: opts.sessionQueue,
 		Now:          now,
 		Logger:       log,
 	})
+	if in.meter != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		in.meterStop, in.meterDone = cancel, make(chan struct{})
+		go func() {
+			defer close(in.meterDone)
+			in.meter.Run(ctx)
+		}()
+	}
 	return in, nil
+}
+
+// observer returns the publisher that hands each appended, projected event
+// to the context meter before next sees it. Observe only queues (no I/O,
+// never blocks); a panic in it is logged and never reaches next or the
+// session goroutine.
+func (in *Ingest) observer(next pipeline.Publisher) pipeline.Publisher {
+	return pipeline.PublisherFunc(func(e event.Event, data []byte) {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					in.log.Warn("transcript meter: observe panicked", "kind", string(e.Kind))
+				}
+			}()
+			in.meter.Observe(e)
+		}()
+		if next != nil {
+			next.Publish(e, data)
+		}
+	})
 }
 
 // Pipeline returns the running pipeline, for components that emit their own
@@ -157,10 +217,29 @@ func (in *Ingest) responderList() []Responder {
 	return nil
 }
 
-// Close stops the pipeline after it has processed what was queued, then
-// closes the store, which flushes every log.
+// MeterStats returns the context meter's counters, and false when no meter
+// runs.
+func (in *Ingest) MeterStats() (transcript.Stats, bool) {
+	if in.meter == nil {
+		return transcript.Stats{}, false
+	}
+	return in.meter.Stats(), true
+}
+
+// Close stops the context meter (closing its files; a final reading still
+// lingering is not emitted), then the pipeline after it has processed what
+// was queued, then closes the store, which flushes every log.
 func (in *Ingest) Close(ctx context.Context) error {
-	err := in.pipe.Close(ctx)
+	var err error
+	if in.meterStop != nil {
+		in.meterStop()
+		select {
+		case <-in.meterDone:
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+	}
+	err = errors.Join(err, in.pipe.Close(ctx))
 	if in.store != nil {
 		err = errors.Join(err, in.store.Close())
 	}

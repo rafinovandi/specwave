@@ -21,6 +21,11 @@ import (
 // agent_id is not listed: besides being a Claude Code field it is the
 // neutral key for an agent's id in the projected State (ARCHITECTURE §6,
 // Request.agent_id), shared with the TypeScript reducer.
+//
+// The last line holds Claude Code transcript record fields the context
+// meter's parser reads (add-context-meter, internal/adapter/claudecode
+// transcript.go). Plain input_tokens is not listed: OpenTelemetry's
+// gen_ai.usage.input_tokens is a neutral name (internal/event/otel.go).
 var ClaudeCodeFields = []string{
 	"agent_transcript_path", "agent_type", "background_tasks",
 	"command_args", "command_name", "command_source", "expansion_type",
@@ -29,6 +34,7 @@ var ClaudeCodeFields = []string{
 	"scratchpad_dir", "session_crons", "stop_hook_active", "subagent_type",
 	"task_description", "task_subject", "teammate_name", "tool_input",
 	"tool_name", "tool_response", "tool_use_id",
+	"cache_creation_input_tokens", "cache_read_input_tokens", "isSidechain",
 }
 
 // FieldViolation is one string literal naming a harness field outside the

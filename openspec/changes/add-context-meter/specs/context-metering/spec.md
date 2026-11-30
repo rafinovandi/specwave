@@ -41,6 +41,10 @@ When an agent's transcript cannot be found or parsed, the system SHALL mark that
 - **WHEN** a sub-agent's transcript path does not exist
 - **THEN** the agent's projected meter is unavailable and no `usage.tokens` with zero is emitted
 
+#### Scenario: Transcript outside the transcript directory
+- **WHEN** an agent's transcript path lies outside the harness's transcript directory, or names a symbolic link, a FIFO, a device, or a directory
+- **THEN** the file is not read and the agent gets one `usage.tokens` with `unavailable: true`, a `reason`, and no token numbers
+
 #### Scenario: Corrupt line
 - **WHEN** a transcript contains an unparseable line
 - **THEN** the line is skipped and metering continues for that agent

@@ -129,6 +129,9 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   (empty group deleted; a group whose first member left takes `agents[0]`'s id). `runs` = sum of
   members' `runs`, `latest` = latest `started_at` (tie → later member). Sequential runs of a
   role are new agent ids with `runs: 1` each; their group has `runs: 3`.
+- Usage (FR-50, FR-52): `usage.tokens` with `unavailable: true` → `peak_context` and `context_window`
+  0 (hidden); else count `peak_context_tokens` ≥ 1 → `peak_context` = it, `context_window` = count
+  `window` (0 if absent or invalid); latest wins. A count is a JSON whole number 0 to 2^53 − 1.
 - Payload: exact key, last duplicate wins, absent or non-string → `""`.
 - JSON: every field always present (`""` `0` `false` `[]` `{}`); times UTC `…T03:14:15.100Z`
   (toISOString) or `null` (zero, or UTC year < 0 or > 9999).
@@ -136,7 +139,7 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (26 sessions;
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (27 sessions;
   14 generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
   `cap-*` in `internal/project`; `fanout-*`, `correlate-*` in `internal/api`, with
   `-update-correlation`). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards

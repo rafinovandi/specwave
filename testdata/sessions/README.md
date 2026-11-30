@@ -28,7 +28,7 @@ Each session is a pair with the same `<name>`:
 | `approval-lifecycle` | two pending requests on one agent (blocked until both resolve, tool events while blocked keep it blocked); decisions for unknown ids; `expired` and `released` outcomes; a request without `request_id` (keyed by event id); a `request_id` repeated while pending is ignored (the first request, its command and `requested_at` stay); agent stopped while blocked stays `done`; a hold with no decision (server restart mid-hold) stays `pending`/`blocked` |
 | `approval-blocked-respawn` | FR-34 `blocked` survives every "alive again" event while a request is pending: a late `session.start` (compact, then resume as the last event) keeps `main` `blocked`; a stop and respawn with a pending request leaves the sub-agent `blocked`, as do its tool events; control: a respawn after the request resolved is `running` |
 | `message-truncation` | 5,000 ASCII (cut), exactly 2,000 (kept), 2,001 (cut), 2,000 CJK code points (6,000 bytes, kept), 1,999 + two emoji (cut after one emoji, so 2,001 UTF-16 units), a combining mark counted on its own, no text, non-string text, `</script>` and U+2028 kept verbatim; `via` on `msg.relay`; all six `msg.*` kinds |
-| `common-fields` | a log whose first event is not `session.start`; change `order` 0, 1, 2; latest non-empty `change_id` and identity fields win; message `change_id` from the event, not the agent; an unknown kind and a `note` on a known agent (no identity, change, or version change); kinds with no rule yet (`stage.enter`, `worktree.create`, `steer.queued`, `agent.pause`, `change.sync`, `usage.tokens`, `task.*`) touch only the common fields |
+| `common-fields` | a log whose first event is not `session.start`; change `order` 0, 1, 2; latest non-empty `change_id` and identity fields win; message `change_id` from the event, not the agent; an unknown kind and a `note` on a known agent (no identity, change, or version change); kinds with no rule yet (`stage.enter`, `worktree.create`, `steer.queued`, `agent.pause`, `change.sync`, `task.*`) touch only the common fields; a `usage.tokens` sets `a1`'s meter |
 | `message-ring-overflow` | **generated** (`ringEvents` in `internal/project/generated_test.go`): 1,234 messages over all six kinds, two agents, tool calls in between, a 2,500-code-point message that is cut and then dropped by the ring, a 2,001 one that is kept cut, and a final unknown-kind event; only the newest 1,000 messages remain, oldest first |
 | `request-id-reuse` | **generated** (`internal/project/generated_limits_test.go`, as are the five below): a `request_id` shared by two agents while pending (the repeat is ignored, the first tool and command stay, neither agent is left `blocked`); a repeat by the same agent while pending; a second decision (ignored, first wins); a repeat after resolution by another agent and by the same agent (each a new request); an unknown outcome (`Allow please`, kept as text) |
 | `parity-hazards` | TypeScript hazards: lone UTF-16 surrogates in `summary`, `command` and message text (read as U+FFFD, including a cut that ends on one); agent, change, request, call, `from` and `via` ids named after `Object.prototype` members (`__proto__`, `constructor`, `hasOwnProperty`, `toString`, `valueOf`); a `__proto__` payload key that must not be read through |
@@ -45,6 +45,7 @@ Each session is a pair with the same `<name>`:
 | `correlate-unmatched` | an agent no spawn call explains (`main`, `unknown`); an untyped spawn call matched to a `general-purpose` start; a call that never starts (`note` `spawn_unmatched` after 60 s) |
 | `run-groups` | run grouping (FR-32): three sequential `reviewer` runs for one change under `main` (one group, `runs` 3, `latest` the third); same type for another change and under another parent (own groups); two workers grouped, then the first one's link corrected (it leaves, the group takes the second worker's id, the first starts its own group); a resume under the same id (group `runs` 2); a later `change_id` moving an agent (its old group is removed, the new one takes its id); an agent with no type until a later event names one; an agent with no parent (no group); an unknown kind and a `note` naming another parent (no move) |
 | `run-groups-members` | run-group recount rules that only show in the final state when each has its own group (FR-32): two `tester` runs started in the same millisecond (`latest` the later member); a resume of the earlier `worker` run after a later one started (`latest` moves back to it, `runs` 3); a `builder` resume in the same millisecond as the other run's start (tie: `latest` stays the later member, not the resumed one); the latest of three `reviewer` runs, not the first, corrected to another parent (the group keeps its id, `runs` 2, `latest` recounted to the second run) and joining that parent's existing `reviewer` group |
+| `context-meter` | `usage.tokens` (FR-50, FR-51, FR-52, `add-context-meter`): peak and window set; no `window` (unknown model) gives `context_window` 0; a zero, string, fractional, negative, above 2^53 - 1, or wrong-case `peak_context_tokens` changes nothing; `3000.0` and `2e5` are whole numbers; `unavailable: true` hides the meter (both 0), the string `"true"` does not; a lower later peak replaces the higher one (latest wins); a window of `-5` reads as 0; a payload that is not an object; duplicate keys (last wins); a reading after `agent.stop` still applies; an agent first seen by `usage.tokens` stays `queued`; 2^53 - 1 kept. A later reading for `a1` or `main` overwrites most of those, so each rule also has an agent whose last event it is (the expected state can only show the last one): `r-rejects` (100 / 200,000, then a zero, `"7"`, `2500.5`, `-3`, 2^53, wrong-case, `true`, `[7]` or `null` peak, a non-object payload, and no peak, each with `window` 1: stays 100 / 200,000), `r-whole` (`3000.0` / `2e5` after 100 / 1,000), `r-lower` (9,000 then 8,000: 8,000), `r-nowindow` (no `window`: 0), `r-negwindow` (`-5`: 0), `r-hide` (`unavailable: true`: 0 / 0), `r-hide-numbers` (`unavailable: true` with numbers in the same event: 0 / 0), `r-flag-one` (`unavailable: 1` is not the flag: 110 / 200,000) |
 
 ## Comparing
 
@@ -152,7 +153,9 @@ the 30 v0 kinds, or is `note`, nothing else changes.
 **Payload reading.** The payload is read as a JSON object with exact key
 lookup. A field that is absent or not a JSON string reads as `""`. A payload
 that is missing, not an object, or not valid JSON reads as empty. Apply never
-fails.
+fails. A *count* (`peak_context_tokens`, `window`) is a JSON number holding a
+whole value from 1 to 2^53 - 1 (`1`, `1.0`, `1e0` alike); anything else reads
+as 0. A *flag* (`unavailable`) is set only by the JSON literal `true`.
 
 **Kind rules** (`agent` is the event's agent; skipped when there is none).
 *live* means `blocked` when the agent has at least one `pending` request
@@ -173,9 +176,10 @@ out:
 | `approval.request` | `id` = payload `request_id`, or the event id when that is `""`. If `requests[id]` is **pending**, nothing (first wins: its tool and command never change, and the repeating agent is not blocked). If it is **resolved**, it is removed and the new request takes its place (whichever agent sends it). Then, if 256 requests are pending, nothing but `dropped.requests` + 1. Else `requests[id]` = `{status: "pending", agent_id: agent id or "", change_id: event change_id if in changes else "", tool, command, requested_at: ts}`; agent → `blocked` |
 | `approval.decision` | `requests[payload request_id]`; if absent or already resolved, nothing (first decision wins). Else `status: "resolved"`, `outcome` and `by` as text (an outcome is never interpreted: `"Allow please"` is not `allow`), `decided_at` = ts; apply the resolved-request cap; then, if `agents[request.agent_id]` is `blocked`, it → *live* (so it stays `blocked` while another request is pending) |
 | `msg.brief`, `msg.report`, `msg.relay`, `msg.followup`, `msg.resume`, `msg.error` | append `{id, kind, from, to, via, change_id, text, truncated, ts}`; `kind` is the full event kind; `change_id` is the event's if that change is in `changes`, else `""`; `text` is cut to the first 2,000 **Unicode code points** (`Array.from(text)`, not `.length` or `.slice`, which count UTF-16 units) and `truncated` is `true` only when cut; keep the newest 1,000 messages, oldest first |
+| `usage.tokens` | if payload `unavailable` is `true`: `peak_context` → 0, `context_window` → 0 (meter hidden, FR-52). Else, when the count `peak_context_tokens` is at least 1: `peak_context` = it, `context_window` = the count `window` (0 when absent or invalid: no denominator, FR-51); latest event wins. Else nothing |
 
 All other v0 kinds get only the common rules until the change that owns them
-adds a rule (stage, change sync, steering, pause, worktree, usage, tasks).
+adds a rule (stage, change sync, steering, pause, worktree, tasks).
 
 **Run groups (FR-32)**, after the kind rule, for every known non-`note`
 event that has an agent (the capped-out case has none). A run group is the
@@ -216,7 +220,7 @@ sequential ones; the card must show each member's status, not only
 ## TypeScript parity hazards
 
 Where JavaScript differs from Go by default. Each has a golden
-(`parity-hazards`, `field-limits`, `message-truncation`).
+(`parity-hazards`, `field-limits`, `message-truncation`, `context-meter`).
 
 - **Lone surrogates.** `encoding/json` reads an unpaired `\ud800`…`\udfff`
   escape (or a reversed pair) as U+FFFD; `JSON.parse` keeps the lone UTF-16
@@ -243,6 +247,13 @@ Where JavaScript differs from Go by default. Each has a golden
   with `Object.hasOwn(p, key) && typeof p[key] === "string"`, and never
   spread or `Object.assign` a payload: a `__proto__` key would become the
   prototype.
+- **Counts.** Read a count with `typeof v === "number" &&
+  Number.isSafeInteger(v) && v >= 1`, else 0; never `Number(v)` or
+  `parseInt` (a string `"7"` is not a count, and `Number` would also read
+  `true` as 1 and `[7]` as 7). `JSON.parse` turns `9007199254740992` into a
+  number that is not a safe integer, so it reads as 0, as in Go. A flag is
+  only `=== true`, never truthiness (`unavailable: 1` is not set). Agent
+  `r-rejects` and `r-flag-one` in `context-meter`.
 - **Times.** Compare stored times in whole milliseconds (`Date.parse`), as
   the resolved-request cap does; that is all the state keeps, and `null`
   sorts first. The instant `0001-01-01T00:00:00Z` is Go's zero time, so the
