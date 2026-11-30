@@ -92,6 +92,7 @@
 
 - [ ] 8.1 Stage 5 gate (high): `specwave-qa-engineer` and `specwave-security-reviewer` on one stable snapshot; verify both return ship and the reviewer ends with `VERDICT: pass`
 - [ ] 8.2 Record each loop round (findings, owning role, what was rerun or reused); verify one line per round, or "no loop"
+  - Docs loop (CI follow-ups): no drift (README, CLAUDE.md, CONTRIBUTING.md, docs/RELEASING.md, TRD §11/NFR-08/NFR-12, ARCHITECTURE §14, ROADMAP rows 31/37, specwave-invariants all match the pins-changed rule, demo move to add-demo-session, axe-gate self-test, and musl label; the flush-timing test change needs no doc edit)
 - [ ] 8.3 Write `add-release-pipeline-commit.txt` and `PR-<nn>-add-release-pipeline.md` in the scratchpad and show both raw; verify nothing is committed, pushed, tagged, or published
 
 ## Workflow follow-up
