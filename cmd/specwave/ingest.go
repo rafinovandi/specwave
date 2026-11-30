@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/santekno/specwave/internal/api"
 	"github.com/santekno/specwave/internal/config"
@@ -39,7 +40,11 @@ func startIngest(projectDir string, paths runtimePaths, cfg config.Config, trans
 	if err != nil {
 		logger.Warn("event store unusable; sessions run in memory only", "dir", dir, "err", err)
 	}
-	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Transcripts: transcripts, Publisher: pub, Logger: logger, Stage: stage.New(stage.Options{ProjectDirs: projectDirNames(projectDir)})})
+	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Transcripts: transcripts, Publisher: pub, Logger: logger, Stage: stage.New(stage.Options{ProjectDirs: projectDirNames(projectDir)}),
+		OpenSpec: &api.OpenSpecOptions{
+			PollInterval: time.Duration(cfg.OpenSpec.PollSeconds) * time.Second,
+			ProjectDirs:  projectDirNames(projectDir),
+		}})
 	if err != nil {
 		// Only a broken adapter registry gets here; keep hooks failing open.
 		logger.Error("hook ingest not started", "err", err)

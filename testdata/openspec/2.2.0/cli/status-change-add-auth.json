@@ -1,0 +1,104 @@
+{
+  "changeName": "add-auth",
+  "schemaName": "spec-driven",
+  "planningHome": {
+    "kind": "repo",
+    "root": "/work/demo",
+    "changesDir": "/work/demo/openspec/changes",
+    "defaultSchema": "spec-driven"
+  },
+  "changeRoot": "/work/demo/openspec/changes/add-auth",
+  "artifactPaths": {
+    "proposal": {
+      "outputPath": "proposal.md",
+      "resolvedOutputPath": "/work/demo/openspec/changes/add-auth/proposal.md",
+      "existingOutputPaths": [
+        "/work/demo/openspec/changes/add-auth/proposal.md"
+      ]
+    },
+    "specs": {
+      "outputPath": "specs/**/*.md",
+      "resolvedOutputPath": "/work/demo/openspec/changes/add-auth/specs/**/*.md",
+      "existingOutputPaths": [
+        "/work/demo/openspec/changes/add-auth/specs/auth/spec.md"
+      ]
+    },
+    "design": {
+      "outputPath": "design.md",
+      "resolvedOutputPath": "/work/demo/openspec/changes/add-auth/design.md",
+      "existingOutputPaths": [
+        "/work/demo/openspec/changes/add-auth/design.md"
+      ]
+    },
+    "tasks": {
+      "outputPath": "tasks.md",
+      "resolvedOutputPath": "/work/demo/openspec/changes/add-auth/tasks.md",
+      "existingOutputPaths": [
+        "/work/demo/openspec/changes/add-auth/tasks.md"
+      ]
+    }
+  },
+  "isPlanningComplete": true,
+  "isComplete": true,
+  "applyRequires": [
+    "tasks"
+  ],
+  "nextSteps": [
+    "All planning artifacts are complete. Run openspec instructions apply --change \"add-auth\" --json to inspect implementation progress."
+  ],
+  "actionContext": {
+    "mode": "repo-local",
+    "sourceOfTruth": "repo",
+    "planningArtifacts": [
+      "proposal",
+      "specs",
+      "design",
+      "tasks"
+    ],
+    "linkedContext": [],
+    "allowedEditRoots": [
+      "/work/demo"
+    ],
+    "requiresAffectedAreaSelection": false,
+    "constraints": [
+      "Repo-local change artifacts and implementation edits are scoped to this project."
+    ]
+  },
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done",
+      "requires": []
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done",
+      "requires": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "done",
+      "requires": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "done",
+      "requires": [
+        "specs",
+        "design"
+      ]
+    }
+  ],
+  "root": {
+    "path": "/work/demo",
+    "source": "nearest"
+  }
+}

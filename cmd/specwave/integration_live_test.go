@@ -213,22 +213,32 @@ func TestBinaryHookToStream_G3(t *testing.T) {
 			}
 		}
 	}()
+	// next returns the next crew frame that is not a change.sync: the
+	// session's OpenSpec poller (add-openspec-reconciler) logs those on its
+	// own schedule (with no openspec on PATH, as on CI, a session status),
+	// so they may come between the hook events this test posts.
 	next := func(within time.Duration) event.Event {
 		t.Helper()
-		select {
-		case f, ok := <-frames:
-			if !ok || f.event != "crew" {
-				t.Fatalf("got %+v (open %v), want a crew frame", f, ok)
+		deadline := time.After(within)
+		for {
+			select {
+			case f, ok := <-frames:
+				if !ok || f.event != "crew" {
+					t.Fatalf("got %+v (open %v), want a crew frame", f, ok)
+				}
+				e, err := event.Decode([]byte(f.data))
+				if err != nil || e.ID != f.id {
+					t.Fatalf("crew data %s: %v", f.data, err)
+				}
+				if e.Kind == event.KindChangeSync {
+					continue
+				}
+				return e
+			case <-deadline:
+				t.Fatalf("no crew frame within %v", within)
 			}
-			e, err := event.Decode([]byte(f.data))
-			if err != nil || e.ID != f.id {
-				t.Fatalf("crew data %s: %v", f.data, err)
-			}
-			return e
-		case <-time.After(within):
-			t.Fatalf("no crew frame within %v", within)
+			return event.Event{}
 		}
-		return event.Event{}
 	}
 	// No Last-Event-ID: the session from its first event, replayed from the
 	// log (its live copy, if still pending at the subscribe, is dropped).
@@ -249,8 +259,10 @@ func TestBinaryHookToStream_G3(t *testing.T) {
 
 	snap.Cursor = ""
 	getJSON("/v1/state", &snap)
-	if snap.Cursor != pre.ID {
-		t.Errorf("/v1/state cursor %q, want %q", snap.Cursor, pre.ID)
+	// The cursor is the tool.pre, or a later change.sync of the poller; ids
+	// are in log order, so it must not sort before the tool.pre.
+	if snap.Cursor < pre.ID {
+		t.Errorf("/v1/state cursor %q, want %q or later", snap.Cursor, pre.ID)
 	}
 	var list struct {
 		Sessions []struct {

@@ -76,7 +76,7 @@ func TestZeroStateEncodesLikeNew(t *testing.T) {
 	if got, want := encode(t, zero), encode(t, New()); got != want {
 		t.Errorf("normalized zero state = %s, want %s", got, want)
 	}
-	want := `{"session":{"id":"","harness":"","harness_version":"","cwd":"","permission_mode":"","started_at":null,"ended_at":null,"end_reason":""},"changes":{},"agents":{},"groups":{},"messages":[],"requests":{},"cursor":"","dropped":{"agents":0,"changes":0,"requests":0}}`
+	want := `{"session":{"id":"","harness":"","harness_version":"","cwd":"","permission_mode":"","started_at":null,"ended_at":null,"end_reason":""},"changes":{},"agents":{},"groups":{},"messages":[],"requests":{},"cursor":"","dropped":{"agents":0,"changes":0,"requests":0},"openspec":{"state":"","reason":"","version":"","notice":""}}`
 	if got := encode(t, New()); got != want {
 		t.Errorf("New() = %s\nwant %s", got, want)
 	}

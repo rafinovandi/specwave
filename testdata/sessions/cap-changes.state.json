@@ -14,7 +14,9 @@
       "id": "c-0001",
       "title": "",
       "order": 0,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -23,7 +25,9 @@
       "id": "c-0002",
       "title": "",
       "order": 1,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -32,7 +36,9 @@
       "id": "c-0003",
       "title": "",
       "order": 2,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -41,7 +47,9 @@
       "id": "c-0004",
       "title": "",
       "order": 3,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -50,7 +58,9 @@
       "id": "c-0005",
       "title": "",
       "order": 4,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -59,7 +69,9 @@
       "id": "c-0006",
       "title": "",
       "order": 5,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -68,7 +80,9 @@
       "id": "c-0007",
       "title": "",
       "order": 6,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -77,7 +91,9 @@
       "id": "c-0008",
       "title": "",
       "order": 7,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -86,7 +102,9 @@
       "id": "c-0009",
       "title": "",
       "order": 8,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -95,7 +113,9 @@
       "id": "c-0010",
       "title": "",
       "order": 9,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -104,7 +124,9 @@
       "id": "c-0011",
       "title": "",
       "order": 10,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -113,7 +135,9 @@
       "id": "c-0012",
       "title": "",
       "order": 11,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -122,7 +146,9 @@
       "id": "c-0013",
       "title": "",
       "order": 12,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -131,7 +157,9 @@
       "id": "c-0014",
       "title": "",
       "order": 13,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -140,7 +168,9 @@
       "id": "c-0015",
       "title": "",
       "order": 14,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -149,7 +179,9 @@
       "id": "c-0016",
       "title": "",
       "order": 15,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -158,7 +190,9 @@
       "id": "c-0017",
       "title": "",
       "order": 16,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -167,7 +201,9 @@
       "id": "c-0018",
       "title": "",
       "order": 17,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -176,7 +212,9 @@
       "id": "c-0019",
       "title": "",
       "order": 18,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -185,7 +223,9 @@
       "id": "c-0020",
       "title": "",
       "order": 19,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -194,7 +234,9 @@
       "id": "c-0021",
       "title": "",
       "order": 20,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -203,7 +245,9 @@
       "id": "c-0022",
       "title": "",
       "order": 21,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -212,7 +256,9 @@
       "id": "c-0023",
       "title": "",
       "order": 22,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -221,7 +267,9 @@
       "id": "c-0024",
       "title": "",
       "order": 23,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -230,7 +278,9 @@
       "id": "c-0025",
       "title": "",
       "order": 24,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -239,7 +289,9 @@
       "id": "c-0026",
       "title": "",
       "order": 25,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -248,7 +300,9 @@
       "id": "c-0027",
       "title": "",
       "order": 26,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -257,7 +311,9 @@
       "id": "c-0028",
       "title": "",
       "order": 27,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -266,7 +322,9 @@
       "id": "c-0029",
       "title": "",
       "order": 28,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -275,7 +333,9 @@
       "id": "c-0030",
       "title": "",
       "order": 29,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -284,7 +344,9 @@
       "id": "c-0031",
       "title": "",
       "order": 30,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -293,7 +355,9 @@
       "id": "c-0032",
       "title": "",
       "order": 31,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -302,7 +366,9 @@
       "id": "c-0033",
       "title": "",
       "order": 32,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -311,7 +377,9 @@
       "id": "c-0034",
       "title": "",
       "order": 33,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -320,7 +388,9 @@
       "id": "c-0035",
       "title": "",
       "order": 34,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -329,7 +399,9 @@
       "id": "c-0036",
       "title": "",
       "order": 35,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -338,7 +410,9 @@
       "id": "c-0037",
       "title": "",
       "order": 36,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -347,7 +421,9 @@
       "id": "c-0038",
       "title": "",
       "order": 37,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -356,7 +432,9 @@
       "id": "c-0039",
       "title": "",
       "order": 38,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -365,7 +443,9 @@
       "id": "c-0040",
       "title": "",
       "order": 39,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -374,7 +454,9 @@
       "id": "c-0041",
       "title": "",
       "order": 40,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -383,7 +465,9 @@
       "id": "c-0042",
       "title": "",
       "order": 41,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -392,7 +476,9 @@
       "id": "c-0043",
       "title": "",
       "order": 42,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -401,7 +487,9 @@
       "id": "c-0044",
       "title": "",
       "order": 43,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -410,7 +498,9 @@
       "id": "c-0045",
       "title": "",
       "order": 44,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -419,7 +509,9 @@
       "id": "c-0046",
       "title": "",
       "order": 45,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -428,7 +520,9 @@
       "id": "c-0047",
       "title": "",
       "order": 46,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -437,7 +531,9 @@
       "id": "c-0048",
       "title": "",
       "order": 47,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -446,7 +542,9 @@
       "id": "c-0049",
       "title": "",
       "order": 48,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -455,7 +553,9 @@
       "id": "c-0050",
       "title": "",
       "order": 49,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -464,7 +564,9 @@
       "id": "c-0051",
       "title": "",
       "order": 50,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -473,7 +575,9 @@
       "id": "c-0052",
       "title": "",
       "order": 51,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -482,7 +586,9 @@
       "id": "c-0053",
       "title": "",
       "order": 52,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -491,7 +597,9 @@
       "id": "c-0054",
       "title": "",
       "order": 53,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -500,7 +608,9 @@
       "id": "c-0055",
       "title": "",
       "order": 54,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -509,7 +619,9 @@
       "id": "c-0056",
       "title": "",
       "order": 55,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -518,7 +630,9 @@
       "id": "c-0057",
       "title": "",
       "order": 56,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -527,7 +641,9 @@
       "id": "c-0058",
       "title": "",
       "order": 57,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -536,7 +652,9 @@
       "id": "c-0059",
       "title": "",
       "order": 58,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -545,7 +663,9 @@
       "id": "c-0060",
       "title": "",
       "order": 59,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -554,7 +674,9 @@
       "id": "c-0061",
       "title": "",
       "order": 60,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -563,7 +685,9 @@
       "id": "c-0062",
       "title": "",
       "order": 61,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -572,7 +696,9 @@
       "id": "c-0063",
       "title": "",
       "order": 62,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -581,7 +707,9 @@
       "id": "c-0064",
       "title": "",
       "order": 63,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -590,7 +718,9 @@
       "id": "c-0065",
       "title": "",
       "order": 64,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -599,7 +729,9 @@
       "id": "c-0066",
       "title": "",
       "order": 65,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -608,7 +740,9 @@
       "id": "c-0067",
       "title": "",
       "order": 66,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -617,7 +751,9 @@
       "id": "c-0068",
       "title": "",
       "order": 67,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -626,7 +762,9 @@
       "id": "c-0069",
       "title": "",
       "order": 68,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -635,7 +773,9 @@
       "id": "c-0070",
       "title": "",
       "order": 69,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -644,7 +784,9 @@
       "id": "c-0071",
       "title": "",
       "order": 70,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -653,7 +795,9 @@
       "id": "c-0072",
       "title": "",
       "order": 71,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -662,7 +806,9 @@
       "id": "c-0073",
       "title": "",
       "order": 72,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -671,7 +817,9 @@
       "id": "c-0074",
       "title": "",
       "order": 73,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -680,7 +828,9 @@
       "id": "c-0075",
       "title": "",
       "order": 74,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -689,7 +839,9 @@
       "id": "c-0076",
       "title": "",
       "order": 75,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -698,7 +850,9 @@
       "id": "c-0077",
       "title": "",
       "order": 76,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -707,7 +861,9 @@
       "id": "c-0078",
       "title": "",
       "order": 77,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -716,7 +872,9 @@
       "id": "c-0079",
       "title": "",
       "order": 78,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -725,7 +883,9 @@
       "id": "c-0080",
       "title": "",
       "order": 79,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -734,7 +894,9 @@
       "id": "c-0081",
       "title": "",
       "order": 80,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -743,7 +905,9 @@
       "id": "c-0082",
       "title": "",
       "order": 81,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -752,7 +916,9 @@
       "id": "c-0083",
       "title": "",
       "order": 82,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -761,7 +927,9 @@
       "id": "c-0084",
       "title": "",
       "order": 83,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -770,7 +938,9 @@
       "id": "c-0085",
       "title": "",
       "order": 84,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -779,7 +949,9 @@
       "id": "c-0086",
       "title": "",
       "order": 85,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -788,7 +960,9 @@
       "id": "c-0087",
       "title": "",
       "order": 86,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -797,7 +971,9 @@
       "id": "c-0088",
       "title": "",
       "order": 87,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -806,7 +982,9 @@
       "id": "c-0089",
       "title": "",
       "order": 88,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -815,7 +993,9 @@
       "id": "c-0090",
       "title": "",
       "order": 89,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -824,7 +1004,9 @@
       "id": "c-0091",
       "title": "",
       "order": 90,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -833,7 +1015,9 @@
       "id": "c-0092",
       "title": "",
       "order": 91,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -842,7 +1026,9 @@
       "id": "c-0093",
       "title": "",
       "order": 92,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -851,7 +1037,9 @@
       "id": "c-0094",
       "title": "",
       "order": 93,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -860,7 +1048,9 @@
       "id": "c-0095",
       "title": "",
       "order": 94,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -869,7 +1059,9 @@
       "id": "c-0096",
       "title": "",
       "order": 95,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -878,7 +1070,9 @@
       "id": "c-0097",
       "title": "",
       "order": 96,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -887,7 +1081,9 @@
       "id": "c-0098",
       "title": "",
       "order": 97,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -896,7 +1092,9 @@
       "id": "c-0099",
       "title": "",
       "order": 98,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -905,7 +1103,9 @@
       "id": "c-0100",
       "title": "",
       "order": 99,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -914,7 +1114,9 @@
       "id": "c-0101",
       "title": "",
       "order": 100,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -923,7 +1125,9 @@
       "id": "c-0102",
       "title": "",
       "order": 101,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -932,7 +1136,9 @@
       "id": "c-0103",
       "title": "",
       "order": 102,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -941,7 +1147,9 @@
       "id": "c-0104",
       "title": "",
       "order": 103,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -950,7 +1158,9 @@
       "id": "c-0105",
       "title": "",
       "order": 104,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -959,7 +1169,9 @@
       "id": "c-0106",
       "title": "",
       "order": 105,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -968,7 +1180,9 @@
       "id": "c-0107",
       "title": "",
       "order": 106,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -977,7 +1191,9 @@
       "id": "c-0108",
       "title": "",
       "order": 107,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -986,7 +1202,9 @@
       "id": "c-0109",
       "title": "",
       "order": 108,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -995,7 +1213,9 @@
       "id": "c-0110",
       "title": "",
       "order": 109,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1004,7 +1224,9 @@
       "id": "c-0111",
       "title": "",
       "order": 110,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1013,7 +1235,9 @@
       "id": "c-0112",
       "title": "",
       "order": 111,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1022,7 +1246,9 @@
       "id": "c-0113",
       "title": "",
       "order": 112,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1031,7 +1257,9 @@
       "id": "c-0114",
       "title": "",
       "order": 113,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1040,7 +1268,9 @@
       "id": "c-0115",
       "title": "",
       "order": 114,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1049,7 +1279,9 @@
       "id": "c-0116",
       "title": "",
       "order": 115,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1058,7 +1290,9 @@
       "id": "c-0117",
       "title": "",
       "order": 116,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1067,7 +1301,9 @@
       "id": "c-0118",
       "title": "",
       "order": 117,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1076,7 +1312,9 @@
       "id": "c-0119",
       "title": "",
       "order": 118,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1085,7 +1323,9 @@
       "id": "c-0120",
       "title": "",
       "order": 119,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1094,7 +1334,9 @@
       "id": "c-0121",
       "title": "",
       "order": 120,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1103,7 +1345,9 @@
       "id": "c-0122",
       "title": "",
       "order": 121,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1112,7 +1356,9 @@
       "id": "c-0123",
       "title": "",
       "order": 122,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1121,7 +1367,9 @@
       "id": "c-0124",
       "title": "",
       "order": 123,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1130,7 +1378,9 @@
       "id": "c-0125",
       "title": "",
       "order": 124,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1139,7 +1389,9 @@
       "id": "c-0126",
       "title": "",
       "order": 125,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1148,7 +1400,9 @@
       "id": "c-0127",
       "title": "",
       "order": 126,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1157,7 +1411,9 @@
       "id": "c-0128",
       "title": "",
       "order": 127,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1166,7 +1422,9 @@
       "id": "c-0129",
       "title": "",
       "order": 128,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1175,7 +1433,9 @@
       "id": "c-0130",
       "title": "",
       "order": 129,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1184,7 +1444,9 @@
       "id": "c-0131",
       "title": "",
       "order": 130,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1193,7 +1455,9 @@
       "id": "c-0132",
       "title": "",
       "order": 131,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1202,7 +1466,9 @@
       "id": "c-0133",
       "title": "",
       "order": 132,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1211,7 +1477,9 @@
       "id": "c-0134",
       "title": "",
       "order": 133,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1220,7 +1488,9 @@
       "id": "c-0135",
       "title": "",
       "order": 134,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1229,7 +1499,9 @@
       "id": "c-0136",
       "title": "",
       "order": 135,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1238,7 +1510,9 @@
       "id": "c-0137",
       "title": "",
       "order": 136,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1247,7 +1521,9 @@
       "id": "c-0138",
       "title": "",
       "order": 137,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1256,7 +1532,9 @@
       "id": "c-0139",
       "title": "",
       "order": 138,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1265,7 +1543,9 @@
       "id": "c-0140",
       "title": "",
       "order": 139,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1274,7 +1554,9 @@
       "id": "c-0141",
       "title": "",
       "order": 140,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1283,7 +1565,9 @@
       "id": "c-0142",
       "title": "",
       "order": 141,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1292,7 +1576,9 @@
       "id": "c-0143",
       "title": "",
       "order": 142,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1301,7 +1587,9 @@
       "id": "c-0144",
       "title": "",
       "order": 143,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1310,7 +1598,9 @@
       "id": "c-0145",
       "title": "",
       "order": 144,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1319,7 +1609,9 @@
       "id": "c-0146",
       "title": "",
       "order": 145,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1328,7 +1620,9 @@
       "id": "c-0147",
       "title": "",
       "order": 146,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1337,7 +1631,9 @@
       "id": "c-0148",
       "title": "",
       "order": 147,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1346,7 +1642,9 @@
       "id": "c-0149",
       "title": "",
       "order": 148,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1355,7 +1653,9 @@
       "id": "c-0150",
       "title": "",
       "order": 149,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1364,7 +1664,9 @@
       "id": "c-0151",
       "title": "",
       "order": 150,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1373,7 +1675,9 @@
       "id": "c-0152",
       "title": "",
       "order": 151,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1382,7 +1686,9 @@
       "id": "c-0153",
       "title": "",
       "order": 152,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1391,7 +1697,9 @@
       "id": "c-0154",
       "title": "",
       "order": 153,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1400,7 +1708,9 @@
       "id": "c-0155",
       "title": "",
       "order": 154,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1409,7 +1719,9 @@
       "id": "c-0156",
       "title": "",
       "order": 155,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1418,7 +1730,9 @@
       "id": "c-0157",
       "title": "",
       "order": 156,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1427,7 +1741,9 @@
       "id": "c-0158",
       "title": "",
       "order": 157,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1436,7 +1752,9 @@
       "id": "c-0159",
       "title": "",
       "order": 158,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1445,7 +1763,9 @@
       "id": "c-0160",
       "title": "",
       "order": 159,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1454,7 +1774,9 @@
       "id": "c-0161",
       "title": "",
       "order": 160,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1463,7 +1785,9 @@
       "id": "c-0162",
       "title": "",
       "order": 161,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1472,7 +1796,9 @@
       "id": "c-0163",
       "title": "",
       "order": 162,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1481,7 +1807,9 @@
       "id": "c-0164",
       "title": "",
       "order": 163,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1490,7 +1818,9 @@
       "id": "c-0165",
       "title": "",
       "order": 164,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1499,7 +1829,9 @@
       "id": "c-0166",
       "title": "",
       "order": 165,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1508,7 +1840,9 @@
       "id": "c-0167",
       "title": "",
       "order": 166,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1517,7 +1851,9 @@
       "id": "c-0168",
       "title": "",
       "order": 167,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1526,7 +1862,9 @@
       "id": "c-0169",
       "title": "",
       "order": 168,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1535,7 +1873,9 @@
       "id": "c-0170",
       "title": "",
       "order": 169,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1544,7 +1884,9 @@
       "id": "c-0171",
       "title": "",
       "order": 170,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1553,7 +1895,9 @@
       "id": "c-0172",
       "title": "",
       "order": 171,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1562,7 +1906,9 @@
       "id": "c-0173",
       "title": "",
       "order": 172,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1571,7 +1917,9 @@
       "id": "c-0174",
       "title": "",
       "order": 173,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1580,7 +1928,9 @@
       "id": "c-0175",
       "title": "",
       "order": 174,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1589,7 +1939,9 @@
       "id": "c-0176",
       "title": "",
       "order": 175,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1598,7 +1950,9 @@
       "id": "c-0177",
       "title": "",
       "order": 176,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1607,7 +1961,9 @@
       "id": "c-0178",
       "title": "",
       "order": 177,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1616,7 +1972,9 @@
       "id": "c-0179",
       "title": "",
       "order": 178,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1625,7 +1983,9 @@
       "id": "c-0180",
       "title": "",
       "order": 179,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1634,7 +1994,9 @@
       "id": "c-0181",
       "title": "",
       "order": 180,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1643,7 +2005,9 @@
       "id": "c-0182",
       "title": "",
       "order": 181,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1652,7 +2016,9 @@
       "id": "c-0183",
       "title": "",
       "order": 182,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1661,7 +2027,9 @@
       "id": "c-0184",
       "title": "",
       "order": 183,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1670,7 +2038,9 @@
       "id": "c-0185",
       "title": "",
       "order": 184,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1679,7 +2049,9 @@
       "id": "c-0186",
       "title": "",
       "order": 185,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1688,7 +2060,9 @@
       "id": "c-0187",
       "title": "",
       "order": 186,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1697,7 +2071,9 @@
       "id": "c-0188",
       "title": "",
       "order": 187,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1706,7 +2082,9 @@
       "id": "c-0189",
       "title": "",
       "order": 188,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1715,7 +2093,9 @@
       "id": "c-0190",
       "title": "",
       "order": 189,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1724,7 +2104,9 @@
       "id": "c-0191",
       "title": "",
       "order": 190,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1733,7 +2115,9 @@
       "id": "c-0192",
       "title": "",
       "order": 191,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1742,7 +2126,9 @@
       "id": "c-0193",
       "title": "",
       "order": 192,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1751,7 +2137,9 @@
       "id": "c-0194",
       "title": "",
       "order": 193,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1760,7 +2148,9 @@
       "id": "c-0195",
       "title": "",
       "order": 194,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1769,7 +2159,9 @@
       "id": "c-0196",
       "title": "",
       "order": 195,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1778,7 +2170,9 @@
       "id": "c-0197",
       "title": "",
       "order": 196,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1787,7 +2181,9 @@
       "id": "c-0198",
       "title": "",
       "order": 197,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1796,7 +2192,9 @@
       "id": "c-0199",
       "title": "",
       "order": 198,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1805,7 +2203,9 @@
       "id": "c-0200",
       "title": "",
       "order": 199,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1814,7 +2214,9 @@
       "id": "c-0201",
       "title": "",
       "order": 200,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1823,7 +2225,9 @@
       "id": "c-0202",
       "title": "",
       "order": 201,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1832,7 +2236,9 @@
       "id": "c-0203",
       "title": "",
       "order": 202,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1841,7 +2247,9 @@
       "id": "c-0204",
       "title": "",
       "order": 203,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1850,7 +2258,9 @@
       "id": "c-0205",
       "title": "",
       "order": 204,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1859,7 +2269,9 @@
       "id": "c-0206",
       "title": "",
       "order": 205,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1868,7 +2280,9 @@
       "id": "c-0207",
       "title": "",
       "order": 206,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1877,7 +2291,9 @@
       "id": "c-0208",
       "title": "",
       "order": 207,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1886,7 +2302,9 @@
       "id": "c-0209",
       "title": "",
       "order": 208,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1895,7 +2313,9 @@
       "id": "c-0210",
       "title": "",
       "order": 209,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1904,7 +2324,9 @@
       "id": "c-0211",
       "title": "",
       "order": 210,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1913,7 +2335,9 @@
       "id": "c-0212",
       "title": "",
       "order": 211,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1922,7 +2346,9 @@
       "id": "c-0213",
       "title": "",
       "order": 212,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1931,7 +2357,9 @@
       "id": "c-0214",
       "title": "",
       "order": 213,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1940,7 +2368,9 @@
       "id": "c-0215",
       "title": "",
       "order": 214,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1949,7 +2379,9 @@
       "id": "c-0216",
       "title": "",
       "order": 215,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1958,7 +2390,9 @@
       "id": "c-0217",
       "title": "",
       "order": 216,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1967,7 +2401,9 @@
       "id": "c-0218",
       "title": "",
       "order": 217,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1976,7 +2412,9 @@
       "id": "c-0219",
       "title": "",
       "order": 218,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1985,7 +2423,9 @@
       "id": "c-0220",
       "title": "",
       "order": 219,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -1994,7 +2434,9 @@
       "id": "c-0221",
       "title": "",
       "order": 220,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2003,7 +2445,9 @@
       "id": "c-0222",
       "title": "",
       "order": 221,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2012,7 +2456,9 @@
       "id": "c-0223",
       "title": "",
       "order": 222,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2021,7 +2467,9 @@
       "id": "c-0224",
       "title": "",
       "order": 223,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2030,7 +2478,9 @@
       "id": "c-0225",
       "title": "",
       "order": 224,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2039,7 +2489,9 @@
       "id": "c-0226",
       "title": "",
       "order": 225,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2048,7 +2500,9 @@
       "id": "c-0227",
       "title": "",
       "order": 226,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2057,7 +2511,9 @@
       "id": "c-0228",
       "title": "",
       "order": 227,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2066,7 +2522,9 @@
       "id": "c-0229",
       "title": "",
       "order": 228,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2075,7 +2533,9 @@
       "id": "c-0230",
       "title": "",
       "order": 229,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2084,7 +2544,9 @@
       "id": "c-0231",
       "title": "",
       "order": 230,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2093,7 +2555,9 @@
       "id": "c-0232",
       "title": "",
       "order": 231,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2102,7 +2566,9 @@
       "id": "c-0233",
       "title": "",
       "order": 232,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2111,7 +2577,9 @@
       "id": "c-0234",
       "title": "",
       "order": 233,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2120,7 +2588,9 @@
       "id": "c-0235",
       "title": "",
       "order": 234,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2129,7 +2599,9 @@
       "id": "c-0236",
       "title": "",
       "order": 235,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2138,7 +2610,9 @@
       "id": "c-0237",
       "title": "",
       "order": 236,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2147,7 +2621,9 @@
       "id": "c-0238",
       "title": "",
       "order": 237,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2156,7 +2632,9 @@
       "id": "c-0239",
       "title": "",
       "order": 238,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2165,7 +2643,9 @@
       "id": "c-0240",
       "title": "",
       "order": 239,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2174,7 +2654,9 @@
       "id": "c-0241",
       "title": "",
       "order": 240,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2183,7 +2665,9 @@
       "id": "c-0242",
       "title": "",
       "order": 241,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2192,7 +2676,9 @@
       "id": "c-0243",
       "title": "",
       "order": 242,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2201,7 +2687,9 @@
       "id": "c-0244",
       "title": "",
       "order": 243,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2210,7 +2698,9 @@
       "id": "c-0245",
       "title": "",
       "order": 244,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2219,7 +2709,9 @@
       "id": "c-0246",
       "title": "",
       "order": 245,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2228,7 +2720,9 @@
       "id": "c-0247",
       "title": "",
       "order": 246,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2237,7 +2731,9 @@
       "id": "c-0248",
       "title": "",
       "order": 247,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2246,7 +2742,9 @@
       "id": "c-0249",
       "title": "",
       "order": 248,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2255,7 +2753,9 @@
       "id": "c-0250",
       "title": "",
       "order": 249,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2264,7 +2764,9 @@
       "id": "c-0251",
       "title": "",
       "order": 250,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2273,7 +2775,9 @@
       "id": "c-0252",
       "title": "",
       "order": 251,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2282,7 +2786,9 @@
       "id": "c-0253",
       "title": "",
       "order": 252,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2291,7 +2797,9 @@
       "id": "c-0254",
       "title": "",
       "order": 253,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2300,7 +2808,9 @@
       "id": "c-0255",
       "title": "",
       "order": 254,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2309,7 +2819,9 @@
       "id": "c-0256",
       "title": "",
       "order": 255,
-      "stages": {},
+      "stages": {
+        "propose": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -2436,5 +2948,11 @@
     "agents": 0,
     "changes": 6,
     "requests": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
   }
 }

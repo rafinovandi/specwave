@@ -14,7 +14,9 @@
       "id": "add-auth",
       "title": "",
       "order": 0,
-      "stages": {},
+      "stages": {
+        "apply": "running"
+      },
       "completed_tasks": 0,
       "total_tasks": 0,
       "archived": false
@@ -107,5 +109,11 @@
     "agents": 0,
     "changes": 0,
     "requests": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
   }
 }

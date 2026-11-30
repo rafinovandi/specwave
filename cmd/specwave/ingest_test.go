@@ -125,7 +125,26 @@ func postHook(t *testing.T, port int, payload []byte) (int, string) {
 
 // readLog returns the events of session sid under storeDir, read line by
 // line as the store writes them.
+// readLog returns the hook-derived events of a session log. The OpenSpec
+// poller (add-openspec-reconciler) logs change.sync events of its own, and
+// whether it logs one at all depends on whether an openspec CLI is on the
+// PATH of the machine running the tests (a runner without it logs the
+// "unavailable" status, a developer machine may log changes), so tests
+// that count or order the events of their hooks must not see them. Tests
+// of the reconciler itself use readLogAll.
 func readLog(t *testing.T, storeDir, sid string) []event.Event {
+	t.Helper()
+	var out []event.Event
+	for _, e := range readLogAll(t, storeDir, sid) {
+		if e.Kind != event.KindChangeSync {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// readLogAll returns every event of a session log, poller output included.
+func readLogAll(t *testing.T, storeDir, sid string) []event.Event {
 	t.Helper()
 	f, err := os.Open(filepath.Join(storeDir, "sessions", sid, "events.jsonl"))
 	if err != nil {

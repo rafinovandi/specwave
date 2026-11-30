@@ -1,0 +1,147 @@
+{
+  "session": {
+    "id": "7d1e3f50-8a2b-4c6d-9e1f-0a3b5c7d9e12",
+    "harness": "claude-code",
+    "harness_version": "",
+    "cwd": "/work/demo",
+    "permission_mode": "",
+    "started_at": "2026-11-30T03:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "archived-flag": {
+      "id": "archived-flag",
+      "title": "",
+      "order": 4,
+      "stages": {
+        "archive": "done"
+      },
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "bad-values": {
+      "id": "bad-values",
+      "title": "",
+      "order": 0,
+      "stages": {
+        "propose": "done"
+      },
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "duplicate-keys": {
+      "id": "duplicate-keys",
+      "title": "",
+      "order": 2,
+      "stages": {
+        "design": "done"
+      },
+      "completed_tasks": 4,
+      "total_tasks": 9,
+      "archived": false
+    },
+    "no-members": {
+      "id": "no-members",
+      "title": "",
+      "order": 5,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "not-object": {
+      "id": "not-object",
+      "title": "",
+      "order": 6,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "null-after-value": {
+      "id": "null-after-value",
+      "title": "",
+      "order": 8,
+      "stages": {
+        "archive": "done"
+      },
+      "completed_tasks": 3,
+      "total_tasks": 8,
+      "archived": true
+    },
+    "null-payload": {
+      "id": "null-payload",
+      "title": "",
+      "order": 7,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "number-forms": {
+      "id": "number-forms",
+      "title": "",
+      "order": 1,
+      "stages": {
+        "apply": "running"
+      },
+      "completed_tasks": 1000000,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "proto-keys": {
+      "id": "proto-keys",
+      "title": "",
+      "order": 3,
+      "stages": {
+        "explore": "queued",
+        "propose": "running",
+        "verify": "queued"
+      },
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "started_at": "2026-11-30T03:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "groups": {},
+  "messages": [],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5X00018",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  },
+  "openspec": {
+    "state": "available",
+    "reason": "",
+    "version": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "notice": ""
+  }
+}

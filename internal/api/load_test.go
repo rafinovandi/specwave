@@ -10,10 +10,12 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +27,7 @@ import (
 	"github.com/santekno/specwave/internal/adapter/claudecode"
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/enrich/correlate"
+	"github.com/santekno/specwave/internal/enrich/stage"
 	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/store"
@@ -55,7 +58,12 @@ func strictTiming() bool { return !raceEnabled && os.Getenv("CI") == "" }
 // in strict mode, logged otherwise; see the end of the test for which p99).
 // The 1 MiB bodies are half a percent of the requests, so the mix's p99 does
 // not see them; their own round trip and handler time are logged only.
-func TestHookLoad_NFR01(t *testing.T) { runHookLoad(t, false) }
+//
+// Like serve, the ingest runs the stage detector (hermetic: loadStage), so
+// every hook also passes through skill and Bash detection, and the stage
+// events it derives are logged beside the hook events (add-stage-detection
+// follow-up, ADR-045).
+func TestHookLoad_NFR01(t *testing.T) { runHookLoad(t, loadMode{}) }
 
 // TestHookLoadMeter_NFR01 is TestHookLoad_NFR01 with the context meter on,
 // as serve runs it (IngestOptions.Transcripts): every session and
@@ -65,9 +73,47 @@ func TestHookLoad_NFR01(t *testing.T) { runHookLoad(t, false) }
 // same bounds hold, every usage.tokens is in the logs, and none reports a
 // zero reading (NFR-01, NFR-05, FR-11, FR-50, FR-52). Run the spec length
 // with -run 'TestHookLoadMeter_NFR01$' -args -hook-load=60s.
-func TestHookLoadMeter_NFR01(t *testing.T) { runHookLoad(t, true) }
+func TestHookLoadMeter_NFR01(t *testing.T) { runHookLoad(t, loadMode{meter: true}) }
 
-func runHookLoad(t *testing.T, meter bool) {
+// TestHookLoadDuringReconcile_NFR01 is add-openspec-reconciler task 4.2 and
+// its spec scenario "CLI slow during a burst" (NFR-01, NFR-05): the load of
+// TestHookLoad_NFR01, less SessionEnd (see runHookLoad), while each
+// session's OpenSpec poller runs cycles against a slow CLI (0.6 s per JSON
+// command) through the production ExecRunner, so real processes start, are
+// read, and are waited on during the load. The detector's stage requests
+// feed the pollers as in serve. Every response must still be 200 {} with
+// nothing dropped, the pollers' change.sync events reach the logs like hook
+// events, and the p99 bounds are those of TestHookLoad_NFR01 (strict mode
+// only). The spec run:
+//
+//	go test -count=1 -v -run TestHookLoadDuringReconcile_NFR01 ./internal/api -args -hook-load=60s
+func TestHookLoadDuringReconcile_NFR01(t *testing.T) { runHookLoad(t, loadMode{reconcile: true}) }
+
+// loadMode selects what runs beside the hook load. The stage detector always
+// runs.
+type loadMode struct {
+	meter     bool // the context meter, with growing transcripts
+	reconcile bool // OpenSpec pollers against a slow fake CLI
+}
+
+// loadStage is the stage detector of the load runs: the production detector
+// with the file system reduced to two scratch directories, so no run reads
+// the developer's home or the repository's skills. The home holds the
+// OpenSpec 2.x skill directories, so session.start discovery does real
+// (small) directory listings beside the load.
+func loadStage(t *testing.T, project string) *stage.Detector {
+	t.Helper()
+	home := t.TempDir()
+	for _, n := range []string{"openspec-explore", "openspec-propose", "openspec-apply-change", "openspec-verify-change", "openspec-archive-change"} {
+		if err := os.MkdirAll(filepath.Join(home, ".claude", "skills", n), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return stage.New(stage.Options{Home: home, ProjectDirs: []string{project}})
+}
+
+func runHookLoad(t *testing.T, mode loadMode) {
+	meter := mode.meter
 	if testing.Short() {
 		t.Skip("load test skipped in -short mode")
 	}
@@ -80,7 +126,14 @@ func runHookLoad(t *testing.T, meter bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bodies := loadBodies(t, agents)
+	var skip []string // loadBodies always leaves out permission-request.json
+	if mode.reconcile {
+		// A session ends once. Replayed every 2.3 s per session, SessionEnd
+		// would stop that session's poller each time, mid-cycle, so no
+		// reconciliation would stay running, which is the scenario's premise.
+		skip = append(skip, "session-end.json")
+	}
+	bodies := loadBodies(t, agents, skip...)
 	var transcripts map[string]transcript.Format
 	stopAppend := func() {}
 	if meter {
@@ -92,8 +145,17 @@ func runHookLoad(t *testing.T, meter bool) {
 	cfg := config.Default()
 	cfg.Store.CaptureContent = true
 	var redacted atomic.Int64
-	in, err := NewIngest(IngestOptions{Config: cfg, HashKey: testKey, Store: st, Transcripts: transcripts,
-		redact: countingRedactor(redactorFor(testKey), &redacted)})
+	project := t.TempDir()
+	opts := IngestOptions{Config: cfg, HashKey: testKey, Store: st, Transcripts: transcripts,
+		redact: countingRedactor(redactorFor(testKey), &redacted)}
+	var cli *slowCLI
+	if mode.reconcile {
+		cli = newSlowCLI(t)
+		project = cli.project
+		opts.OpenSpec = cli.options()
+	}
+	opts.Stage = loadStage(t, project)
+	in, err := NewIngest(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,11 +286,14 @@ func runHookLoad(t *testing.T, meter bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// derived counts the events the parent correlator added (msg.*,
-	// spawn_unmatched notes); they are logged but were never submitted.
-	// usage.tokens events come from the context meter, which submits them
-	// like hook events, so they count as accepted.
-	var logged, derived, usage, unavailable, zero uint64
+	// derived counts the events the parent correlator (msg.*, spawn_unmatched
+	// notes) and the stage detector (stage.* and skill notes, which carry
+	// the id of their trigger) added; they are logged but were never
+	// submitted. usage.tokens events come from the context meter, and
+	// change.sync events from the pollers, which submit them like hook
+	// events, so they count as accepted.
+	var logged, derived, stageDerived, usage, unavailable, zero uint64
+	syncs := map[string]int{} // change.sync events per session (reconcile run)
 	for _, m := range metas {
 		last := ""
 		err := st2.ReadAfterFunc(m.SessionID, "", func(e event.Event) error {
@@ -239,6 +304,12 @@ func runHookLoad(t *testing.T, meter bool) {
 			logged++
 			if strings.HasPrefix(e.RawRef, correlate.DerivedRefPrefix) {
 				derived++
+			} else if stageDerivedEvent(e) {
+				derived++
+				stageDerived++
+			}
+			if e.Kind == event.KindChangeSync {
+				syncs[m.SessionID]++
 			}
 			if strings.Contains(string(e.Payload), fakeSecret) {
 				return fmt.Errorf("SEC-06: secret in the log: event %s", e.ID)
@@ -274,16 +345,19 @@ func runHookLoad(t *testing.T, meter bool) {
 		return s[int(float64(len(s)-1)*p)]
 	}
 	t.Logf("NFR-01 load: %s, %d agents, %d requests (%d of 1 MiB), %.0f/s; p50 %s, p95 %s, p99 %s, max %s; 1 MiB p99 %s; handler p50 %s, p99 %s, max %s; "+
-		"1 MiB handler p99 %s, max %s; accepted %d, dropped %d, appended %d, logged %d (derived %d), redacted %d; "+
+		"1 MiB handler p99 %s, max %s; accepted %d, dropped %d, appended %d, logged %d (derived %d, of which by the stage detector %d), redacted %d; "+
 		"meter %v: usage.tokens logged %d (unavailable %d, zero %d), tails %d, emitted %d, dropped ops %d; Go resident baseline %.1f MB, peak %.1f MB; strict %v",
 		*hookLoad, agents, sent.Load(), len(bigSample), float64(sent.Load())/hookLoad.Seconds(),
 		pct(all, .5), pct(all, .95), pct(all, .99), pct(all, 1), pct(bigSample, .99), pct(server, .5), pct(server, .99), pct(server, 1),
-		pct(bigServer, .99), pct(bigServer, 1), stats.Accepted, stats.Dropped, stats.Appended, logged, derived, redacted.Load(),
+		pct(bigServer, .99), pct(bigServer, 1), stats.Accepted, stats.Dropped, stats.Appended, logged, derived, stageDerived, redacted.Load(),
 		meter, usage, unavailable, zero, meterStats.Tails, meterStats.Emitted, meterStats.DroppedOps,
 		float64(baseline)/1e6, float64(peak.Load())/1e6, strictTiming())
 
+	if stageDerived == 0 {
+		t.Error("the stage detector derived no event during the load: the hooks named no OpenSpec skill or command")
+	}
 	if logged-derived != stats.Accepted {
-		t.Errorf("FR-11: %d events in the logs (%d derived by the correlator), %d accepted", logged, derived, stats.Accepted)
+		t.Errorf("FR-11: %d events in the logs (%d derived by the correlator and the stage detector), %d accepted", logged, derived, stats.Accepted)
 	}
 	switch {
 	case !meter && usage != 0:
@@ -313,6 +387,24 @@ func runHookLoad(t *testing.T, meter bool) {
 	}
 	if got := float64(sent.Load()) / hookLoad.Seconds(); got < rate*0.8 {
 		t.Errorf("offered rate %.0f/s, want about %d/s", got, rate)
+	}
+	// The reconcile run must have reconciled during the load, or it proves
+	// nothing: every session's poller ran the CLI, and change.sync events
+	// went through the pipeline into the logs (counted in FR-11 above).
+	if cli != nil {
+		runs := cli.runs(t)
+		total := 0
+		for _, n := range syncs {
+			total += n
+		}
+		t.Logf("reconciliation during the load: %d --version, %d status, %d list CLI runs; %d change.sync events in %d of %d sessions",
+			runs["--version"], runs["status"], runs["list"], total, len(syncs), len(metas))
+		if runs["status"] < 4 {
+			t.Errorf("FR-22: %d `openspec status` runs during the load, want at least one per session (4)", runs["status"])
+		}
+		if total == 0 {
+			t.Error("FR-22: no change.sync reached a log during the load")
+		}
 	}
 	// The handler's own time is asserted in every strict run. The client-side
 	// round trip, which also measures how the host schedules 20 client
@@ -397,14 +489,57 @@ func growTranscripts(t *testing.T, files []string) (stop func()) {
 	return sync.OnceFunc(func() { close(quit); <-done })
 }
 
-// loadBodies gives each agent the observational fixtures with its own
-// session (4 sessions) and agent id.
-func loadBodies(t *testing.T, agents int) [][][]byte {
+// stageDerivedEvent reports whether e is one the stage detector derived: a
+// stage event or a skill note, each of which names its trigger.
+func stageDerivedEvent(e event.Event) bool {
+	switch e.Kind {
+	case event.KindStageEnter, event.KindStageExit, event.KindNote:
+	default:
+		return false
+	}
+	var p struct {
+		TriggerID string `json:"trigger_id"`
+	}
+	return json.Unmarshal(e.Payload, &p) == nil && p.TriggerID != ""
+}
+
+// openspecBodies are the two hooks the stage detector acts on, made from
+// recorded fixtures (no recorded hook names an OpenSpec skill or command):
+// the expansion of the apply skill for add-auth, and an `openspec validate
+// add-auth` Bash call. Each derives stage events and, in the reconcile run,
+// asks the poller for a cycle.
+func openspecBodies(t *testing.T) []map[string]any {
 	t.Helper()
-	var base []map[string]any
+	read := func(name string) map[string]any {
+		var m map[string]any
+		if err := json.Unmarshal(fixture(t, name), &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	expansion := read("user-prompt-expansion.json")
+	expansion["command_name"], expansion["command_args"], expansion["prompt"] = "openspec-apply-change", "add-auth", "/openspec-apply-change add-auth"
+	bash := read("post-tool-use-bash-subagent.json")
+	in, ok := bash["tool_input"].(map[string]any)
+	if !ok {
+		t.Fatal("post-tool-use-bash-subagent.json has no tool_input object")
+	}
+	in["command"] = "openspec validate add-auth"
+	return []map[string]any{expansion, bash}
+}
+
+// loadBodies gives each agent the recorded fixtures except the skip names,
+// with its own session (4 sessions) and agent id.
+func loadBodies(t *testing.T, agents int, skip ...string) [][][]byte {
+	t.Helper()
+	// The OpenSpec hooks come first: an agent posts every body of its list
+	// in turn but a short run (3 s is 30 posts) does not get through a list
+	// that grows with the recorded fixtures (the workflow-* spike added
+	// ten), so bodies at the end would never be sent.
+	base := openspecBodies(t)
 	for _, name := range fixtureNames(t) {
-		if name == "permission-request.json" {
-			continue // held, not observational
+		if name == "permission-request.json" || slices.Contains(skip, name) {
+			continue // a PermissionRequest is held, not observational
 		}
 		var m map[string]any
 		if err := json.Unmarshal(fixture(t, name), &m); err != nil {
@@ -468,4 +603,99 @@ func countingRedactor(rf func(event.Event) (event.Event, bool), n *atomic.Int64)
 		}
 		return out, failed
 	}
+}
+
+// slowCLI is the fake `openspec` of TestHookLoadDuringReconcile_NFR01: a
+// POSIX shell script alone on PATH, which the production ExecRunner starts as
+// a real process (no test needs a global openspec). Each run appends its
+// first argument to calls.log, then answers from the recorded 2.2.0 output
+// after a delay: 0.1 s for --version, 0.6 s for status and list. list reports
+// one of eight task counts for add-auth, picked by the script's pid, so most
+// cycles change the CLI view and emit a change.sync.
+type slowCLI struct {
+	dir     string // the script, its data, and calls.log
+	project string // the served project directory, where the CLI runs
+}
+
+func newSlowCLI(t *testing.T) *slowCLI {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake openspec is a POSIX shell script")
+	}
+	c := &slowCLI{dir: t.TempDir(), project: t.TempDir()}
+	if strings.ContainsAny(c.dir, "'\"$`\\\n") {
+		t.Skipf("temp dir %q cannot be quoted in the fake script", c.dir)
+	}
+	src := filepath.Join("..", "..", "testdata", "openspec", "2.2.0", "cli")
+	status, err := os.ReadFile(filepath.Join(src, "status-all.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := os.ReadFile(filepath.Join(src, "list.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"status-all.json": status}
+	for i := 0; i < 8; i++ {
+		b := bytes.Replace(list, []byte(`"completedTasks": 3`), []byte(fmt.Sprintf(`"completedTasks": %d`, i)), 1)
+		if bytes.Equal(b, list) && i != 3 {
+			t.Fatal("list.json fixture edit failed")
+		}
+		files[fmt.Sprintf("list-%d.json", i)] = b
+	}
+	files["openspec"] = []byte(fmt.Sprintf(`#!/bin/sh
+echo "$1" >> '%[1]s/calls.log'
+case "$1" in
+--version) /bin/sleep 0.1; echo 2.2.0 ;;
+status) /bin/sleep 0.6; /bin/cat '%[1]s/status-all.json' ;;
+list) /bin/sleep 0.6; /bin/cat "%[1]s/list-$(($$ %% 8)).json" ;;
+*) exit 2 ;;
+esac
+`, c.dir))
+	for name, b := range files {
+		mode := os.FileMode(0o600)
+		if name == "openspec" {
+			mode = 0o700
+		}
+		if err := os.WriteFile(filepath.Join(c.dir, name), b, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", c.dir)
+	// Run the new script once before the load: a loaded macOS host can hold
+	// the first exec of a freshly written executable for seconds, longer
+	// than a short run, and that delay belongs to neither the CLI nor
+	// Specwave. calls.log then counts the runs of the load only.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, filepath.Join(c.dir, "openspec"), "--version").Output(); err != nil || strings.TrimSpace(string(out)) != "2.2.0" {
+		t.Fatalf("fake openspec --version = %q, %v", out, err)
+	}
+	if err := os.Remove(filepath.Join(c.dir, "calls.log")); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// options turns the reconciler on with the production runner and the
+// smallest openspec.poll_seconds. The load sessions' cwd is outside the
+// project and home, so every CLI run happens in the project directory.
+func (c *slowCLI) options() *OpenSpecOptions {
+	return &OpenSpecOptions{PollInterval: time.Second, ProjectDirs: []string{c.project}}
+}
+
+// runs counts the CLI runs by first argument.
+func (c *slowCLI) runs(t *testing.T) map[string]int {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(c.dir, "calls.log"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	out := map[string]int{}
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if l != "" {
+			out[l]++
+		}
+	}
+	return out
 }

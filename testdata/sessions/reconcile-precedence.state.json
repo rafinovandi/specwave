@@ -1,0 +1,91 @@
+{
+  "session": {
+    "id": "7d1e3f50-8a2b-4c6d-9e1f-0a3b5c7d9e13",
+    "harness": "claude-code",
+    "harness_version": "",
+    "cwd": "/work/demo",
+    "permission_mode": "",
+    "started_at": "2026-11-30T03:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {
+        "apply": "done",
+        "archive": "done",
+        "design": "done",
+        "propose": "done",
+        "specs": "done",
+        "tasks": "done",
+        "verify": "done"
+      },
+      "completed_tasks": 8,
+      "total_tasks": 8,
+      "archived": true
+    },
+    "add-billing": {
+      "id": "add-billing",
+      "title": "",
+      "order": 2,
+      "stages": {
+        "explore": "failed"
+      },
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    },
+    "add-search": {
+      "id": "add-search",
+      "title": "",
+      "order": 1,
+      "stages": {
+        "explore": "running"
+      },
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "add-billing",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "started_at": "2026-11-30T03:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "groups": {},
+  "messages": [],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5Y00021",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}
