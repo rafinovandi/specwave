@@ -1,6 +1,9 @@
 package redact
 
 import (
+	"math"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -434,38 +437,74 @@ var hostileShapes = []struct{ name, unit, tail string }{
 	{"pem begin then end", "-----" + "BEGIN RSA PRIVATE KEY-----" + "\nMIIE\n-----END RSA PRIVATE KEY-----", ""},
 }
 
-func bestOf(n int, f func()) time.Duration {
-	best := time.Duration(1<<63 - 1)
-	for i := 0; i < n; i++ {
-		st := time.Now()
-		f()
-		if d := time.Since(st); d < best {
-			best = d
+// Linear-time checks compare cost(4n) with cost(n): linear work gives about
+// 4, quadratic 16. linearStrict is the bound for local runs without -race;
+// linearTolerant applies under -race or on CI (shared runners), where cache
+// pressure from other jobs lifts linear shapes to 7-8 even on the minimum of
+// many rounds (measured with busy loops on every core and GOMAXPROCS=2) and
+// one CI run gave 10.2 (PR #19). Quadratic growth still fails both.
+const (
+	linearStrict   = 8
+	linearTolerant = 12
+)
+
+// strictTiming reports whether the linear-time checks use linearStrict and
+// the short measurement: only without -race and outside CI, the same rule as
+// internal/store and cmd/specwave.
+func strictTiming() bool { return !raceEnabled && os.Getenv("CI") == "" }
+
+// linearLimit is the cost(4n)/cost(n) bound for this run.
+func linearLimit() float64 {
+	if strictTiming() {
+		return linearStrict
+	}
+	return linearTolerant
+}
+
+// timed runs f once after a GC, so it does not pay for earlier garbage.
+func timed(f func()) time.Duration {
+	runtime.GC()
+	st := time.Now()
+	f()
+	return time.Since(st)
+}
+
+// linearRatio is cost(large)/cost(small), each the minimum over alternating
+// rounds. Noise only adds time, so the minimum removes a scheduler stall
+// without hiding superlinear growth: a quadratic large input is slow in
+// every round. Alternating keeps a burst of noise from landing on all the
+// timings of one side. It measures at least 5 rounds and goes on, while the
+// ratio is at or over limit, up to 10 rounds (strict) or 30 (CI, -race).
+func linearRatio(small, large func()) float64 {
+	limit, maxRounds := linearLimit(), 10
+	if !strictTiming() {
+		maxRounds = 30
+	}
+	a, b := time.Duration(math.MaxInt64), time.Duration(math.MaxInt64)
+	var r float64
+	for i := 0; i < maxRounds; i++ {
+		a = min(a, timed(small))
+		b = min(b, timed(large))
+		if r = float64(b) / float64(max(a, time.Microsecond)); i >= 4 && r < limit {
+			break
 		}
 	}
-	return best
+	return r
 }
 
 // TestHostileInputLinear: for every rule's hostile shape, masking 4n bytes
-// costs less than 8 times masking n bytes (quadratic would be 16 times).
-// A ratio, not an absolute bound, so it holds under -race, coverage, and
-// a loaded machine (security review item 1, QA B).
+// costs less than 8 times masking n bytes (12 under -race or on CI;
+// quadratic would be 16 times). A ratio of minimums, not an absolute bound,
+// so it holds under -race, coverage, and a loaded machine (security review
+// item 1, QA B).
 func TestHostileInputLinear(t *testing.T) {
 	const n = 64 << 10
 	for _, h := range hostileShapes {
 		small := strings.Repeat(h.unit, n/len(h.unit)) + h.tail
 		large := strings.Repeat(h.unit, 4*n/len(h.unit)) + h.tail
-		ratio := func() float64 {
-			a := bestOf(5, func() { mask(small, true) })
-			b := bestOf(5, func() { mask(large, true) })
-			return float64(b) / float64(max(a, time.Microsecond))
-		}
-		r := ratio()
-		if r >= 8 {
-			r = ratio() // one retry for scheduler noise
-		}
-		if r >= 8 {
-			t.Errorf("%s: cost(4n)/cost(n) = %.1f, want < 8", h.name, r)
+		r := linearRatio(func() { mask(small, true) }, func() { mask(large, true) })
+		if limit := linearLimit(); r >= limit {
+			t.Errorf("%s: cost(4n)/cost(n) = %.1f, want < %g (strict=%v)", h.name, r, limit, strictTiming())
 		}
 	}
 }
@@ -506,23 +545,16 @@ var hostileEvents = []struct {
 
 // TestHostileEventLinear: the JSON walker, including name/value pairs and
 // JWKs whose deciding member comes after the values, stays linear: cost(4n)
-// / cost(n) < 8 (quadratic would be 16), and every deferred value masks.
+// / cost(n) < 8 (12 under -race or on CI; quadratic would be 16), and every
+// deferred value masks.
 func TestHostileEventLinear(t *testing.T) {
 	r := New(Options{})
 	for _, h := range hostileEvents {
 		t.Run(h.name, func(t *testing.T) {
 			small, large := ev(event.KindNote, h.build(1000)), ev(event.KindNote, h.build(4000))
-			ratio := func() float64 {
-				a := bestOf(5, func() { r.Event(small) })
-				b := bestOf(5, func() { r.Event(large) })
-				return float64(b) / float64(max(a, time.Microsecond))
-			}
-			q := ratio()
-			if q >= 8 {
-				q = ratio() // one retry for scheduler noise
-			}
-			if q >= 8 {
-				t.Errorf("event cost(4n)/cost(n) = %.1f, want < 8", q)
+			q := linearRatio(func() { r.Event(small) }, func() { r.Event(large) })
+			if limit := linearLimit(); q >= limit {
+				t.Errorf("event cost(4n)/cost(n) = %.1f, want < %g (strict=%v)", q, limit, strictTiming())
 			}
 			out, res := r.Event(large)
 			if res.Failed || res.Spans < 4000 || out.Validate() != nil {
