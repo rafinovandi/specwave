@@ -423,7 +423,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | SEC-03 | Validate `Host` (`127.0.0.1:<port>` or `localhost:<port>`) and `Origin` (when present, the same host and port over `http`) on every request to defeat DNS rebinding and cross-site requests. Emit no CORS headers. |
 | SEC-04 | The hook endpoint accepts loopback connections only and enforces a 1 MiB body limit. |
 | SEC-05 | Runtime files are created with mode `0600`, directories `0700`. |
-| SEC-06 | Redact by default on export (FR-71). Apply secret-pattern masking (API keys, bearer tokens, private keys, `.env` values) to stored content before it reaches the UI. |
+| SEC-06 | Redact by default on export (FR-71). Apply secret-pattern masking (API keys, bearer tokens, private keys, `.env` values, credentials in URLs) to captured content before it is stored or reaches the UI (ARCHITECTURE §11). |
 | SEC-07 | Never auto-approve. A dashboard decision is a human action tied to the token. Settings-level `deny` rules are never overridden. |
 | SEC-08 | Serve the UI with a strict Content-Security-Policy: no remote scripts, no inline event handlers, no `eval`. |
 | SEC-09 | All agent-originated text is rendered as text, never as HTML. |
