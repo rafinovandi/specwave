@@ -3,11 +3,14 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 
 	"github.com/santekno/specwave/internal/adapter"
+	"github.com/santekno/specwave/internal/approval"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/forward"
 	"github.com/santekno/specwave/internal/pipeline"
@@ -55,15 +58,19 @@ type Hook struct {
 	Accepted bool
 }
 
-// Responder may contribute the body of a hook response (FR-60 approvals,
-// FR-68 notes, FR-6C pause). Respond returns the body and true to answer, or
-// false to pass. Responders are asked in order and the first that answers
-// wins. Respond runs on the hook's request goroutine before the response is
-// written, so every responder except the approval broker's hold must return
-// in O(1) without I/O (NFR-01). The body must be one JSON object that is a
-// contract shape for the hook's event (specwave-hook-contract); anything
-// else is discarded and the default answer sent (the responder output guard,
-// FR-6D, SEC-07, SEC-12).
+// Responder may contribute the body of a hook response (FR-68 notes, FR-6C
+// pause). Respond returns the body and true to answer, or false to pass.
+// Responders are asked in order and the first that answers wins. Respond
+// runs on the hook's request goroutine before the response is written, so it
+// must return in O(1) without I/O (NFR-01). The body must be one JSON object
+// that is a contract shape for the hook's event (specwave-hook-contract);
+// anything else is discarded and the default answer sent (the responder
+// output guard, FR-6D, SEC-07, SEC-12).
+//
+// Responders are never asked about a held event (PermissionRequest): only
+// the approval broker answers those, and only with a human decision from the
+// token-gated decision route (SEC-07, made structural by
+// add-approval-broker; see hookHandler.hold).
 type Responder interface {
 	Respond(ctx context.Context, h Hook) (body []byte, ok bool)
 }
@@ -77,9 +84,11 @@ func (f ResponderFunc) Respond(ctx context.Context, h Hook) ([]byte, bool) { ret
 var emptyObject = []byte("{}")
 
 // hookHandler is POST /v1/hooks/{harness}. in may be nil: the route then
-// answers like an idle server, recording nothing.
+// answers like an idle server, recording nothing. approvals may be nil: a
+// held event is then answered at once with an empty body.
 type hookHandler struct {
-	in *Ingest
+	in        *Ingest
+	approvals *approval.Broker
 }
 
 // ServeHTTP answers every request that reached it with 200 and an empty
@@ -153,7 +162,78 @@ func (h hookHandler) serve(r *http.Request, harness string, st *hookState) []byt
 			hook.Accepted = false
 		}
 	}
+	if contract.Held(hook.Event) {
+		// Only the approval broker answers a held event; the responders are
+		// never asked (SEC-07).
+		return h.hold(r.Context(), ad, hook, contract)
+	}
 	return h.respond(r.Context(), hook, contract, fallback)
+}
+
+// errRendered is the render failure for a decision body the adapter could
+// not produce or the output guard refused.
+var errRendered = errors.New("api: decision body refused")
+
+// hold answers a held event (PermissionRequest) through the approval
+// broker (ARCHITECTURE §7.4, FR-60…FR-62, SEC-07). It returns the decision
+// body only when a human decided on the token-gated route and the decision
+// was recorded; every other path, including any problem here, is an empty
+// body so the harness shows its own prompt. A request is held only when the
+// adapter made an approval.request event for it and that event was
+// accepted by the pipeline, so the dashboard can see it.
+//
+// The server's ReadTimeout does not cut a hold short: net/http lifts the
+// read deadline once the body is read (startBackgroundRead), so the request
+// context ends only when the harness goes away
+// (TestApprovalHoldOutlivesReadTimeout).
+func (h hookHandler) hold(ctx context.Context, ad adapter.Adapter, hook Hook, contract HookForwarder) []byte {
+	if h.approvals == nil || !hook.Accepted {
+		return nil
+	}
+	req, ok := approvalRequestOf(hook.Events)
+	if !ok {
+		return nil
+	}
+	perm, ok := ad.Permission(hook.Raw)
+	if !ok || perm.SessionID != req.SessionID {
+		return nil
+	}
+	req.Tool, req.Command = perm.Tool, perm.Command
+	render := func(d approval.Decision) ([]byte, error) {
+		body, err := ad.Decision(adapter.Decision{Outcome: adapter.Outcome(d.Outcome), Message: d.Message, By: d.By})
+		if err != nil {
+			return nil, err
+		}
+		if len(body) == 0 || !allowedHookBody(contract, hook.Event, body) {
+			h.note(req.SessionID, hook.Harness, map[string]any{"type": NoteResponseRejected, "event": printableName(hook.Event), "responder": "approval"})
+			return nil, errRendered
+		}
+		return body, nil
+	}
+	return h.approvals.Hold(ctx, req, render)
+}
+
+// approvalRequestOf returns the broker request for the approval.request
+// event among evs: its request_id (the event id when absent), session,
+// harness, agent, and time.
+func approvalRequestOf(evs []event.Event) (approval.Request, bool) {
+	for _, e := range evs {
+		if e.Kind != event.KindApprovalRequest {
+			continue
+		}
+		var p struct {
+			RequestID string `json:"request_id"`
+		}
+		_ = json.Unmarshal(e.Payload, &p)
+		id := p.RequestID
+		if id == "" {
+			id = e.ID
+		}
+		return approval.Request{
+			ID: id, SessionID: e.SessionID, Harness: e.Harness, AgentID: e.Agent.ID, Arrived: e.TS,
+		}, true
+	}
+	return approval.Request{}, false
 }
 
 // normalize runs the adapter under recover; a panic is a note and !ok.

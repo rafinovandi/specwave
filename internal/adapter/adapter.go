@@ -41,8 +41,10 @@ type Meta struct {
 	HarnessVersion string
 }
 
-// PermissionRequest is a harness permission request in neutral terms.
-// add-approval-broker implements its extraction and owns its semantics.
+// PermissionRequest is a harness permission request in neutral terms, as
+// Adapter.Permission extracts it for the approval broker (internal/approval,
+// ARCHITECTURE §7.4). It is held in memory only: Command and Input are
+// content and are never logged or published from here.
 type PermissionRequest struct {
 	SessionID string
 	AgentID   string
@@ -62,7 +64,7 @@ const (
 
 // Decision is a decision handed over from the token-gated API (SEC-07). By
 // names who decided; an empty By is not a human decision, and no adapter
-// may render allow for it.
+// may render allow or deny for it. Message is the deny reason (FR-65).
 type Decision struct {
 	Outcome Outcome
 	Message string

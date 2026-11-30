@@ -178,6 +178,19 @@ func TestStage3ForwarderFailsOpen(t *testing.T) {
 		{name: "server down, no server.json", port: "none", wantSent: -1},
 		{name: "server down, connection refused", port: "refused", wantSent: -1},
 		{name: "server down, malformed stdin", port: "refused", stdin: []byte(`{"hook_event_name":`), wantSent: -1},
+		// add-approval-broker task 6.4 (NFR-05, SEC-07): a PermissionRequest,
+		// whose budget is the hold window, still ends at once with no output
+		// when the server is down, and prints nothing when the server drops
+		// the held connection (a crash or restart mid-hold), so Claude Code
+		// shows its own prompt.
+		{name: "server down, PermissionRequest, no server.json", port: "none", stdin: []byte(permissionRq), wantSent: -1, maxTime: 2600 * time.Millisecond},
+		{name: "server down, PermissionRequest, connection refused", port: "refused", stdin: []byte(permissionRq), wantSent: -1, maxTime: 2600 * time.Millisecond},
+		{name: "server drops a held PermissionRequest", stdin: []byte(permissionRq), respond: func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(100 * time.Millisecond) // mid-hold
+			if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
+				_ = c.Close()
+			}
+		}, wantSent: 1, maxTime: 2600 * time.Millisecond},
 		// Malformed JSON stdin with a server up: forwarded unchanged; the
 		// server's {} is passed through.
 		{name: "malformed JSON stdin", stdin: []byte(`{"hook_event_name":"PostToolUse",`), want: respEmptyObject, wantSent: 1},

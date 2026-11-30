@@ -10,8 +10,8 @@ import (
 	"github.com/santekno/specwave/internal/event"
 )
 
-// Task 2.1: the registry resolves claude-code, and its decision stub
-// renders an empty body.
+// Task 2.1: the registry resolves claude-code; its decision rendering
+// (add-approval-broker) refuses a decision with no human behind it.
 func TestRegistryResolvesClaudeCode(t *testing.T) {
 	r, err := adapter.NewRegistry(claudecode.New(claudecode.Options{}))
 	if err != nil {
@@ -21,9 +21,9 @@ func TestRegistryResolvesClaudeCode(t *testing.T) {
 	if !ok || a.Name() != claudecode.Harness {
 		t.Fatalf("Lookup(claude-code) = %v, %v", a, ok)
 	}
-	body, err := a.Decision(adapter.Decision{Outcome: adapter.OutcomeAllow, By: "dashboard"})
-	if err != nil || len(body) != 0 {
-		t.Errorf("Decision = %q, %v; want empty body", body, err)
+	body, err := a.Decision(adapter.Decision{Outcome: adapter.OutcomeAllow})
+	if err == nil || len(body) != 0 {
+		t.Errorf("Decision without By = %q, %v; want no body and an error", body, err)
 	}
 	if _, ok := r.Lookup("codex"); ok {
 		t.Error("codex resolved before it exists")

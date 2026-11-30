@@ -357,7 +357,7 @@ Every request on every route passes the `Host` check, then the `Origin` check (S
 | `GET` | `/` and static assets | The embedded dashboard and its static assets, with the CSP (SEC-08). No token; `Host` and `Origin` are still checked. |
 | `GET` | `/v1/state` | Full projection snapshot of the current session, or `?session=<id>`; `404` for an unknown id. Carries a read-only `settings.ui.language`. Requires the token. |
 | `GET` | `/v1/stream` | Server-Sent Events; resumes from `Last-Event-ID` exactly once and in order, or sends `event: resync` (then refetch `/v1/state`). Requires the token, as a header or `?token=`; the only route that accepts a query token. |
-| `POST` | `/v1/approvals/{id}/decision` | Approve or deny. Requires the token. |
+| `POST` | `/v1/approvals/{id}/decision` | Approve (`{"outcome":"allow"}`) or deny (`{"outcome":"deny","message":"…"}`, message optional). Requires the token. `200`, `400` (malformed body), `401`, `404` (unknown id), `409` (already decided, expired, or released) (ARCHITECTURE §8). |
 | `POST` | `/v1/agents/{id}/notes` | Queue a steering note. Requires the token. |
 | `DELETE` | `/v1/agents/{id}/notes/{note_id}` | Withdraw a note that is still queued. Requires the token. |
 | `PUT` / `DELETE` | `/v1/agents/{id}/pause` | Pause or resume one agent. Requires the token. |
@@ -426,7 +426,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | SEC-04 | The hook endpoint accepts loopback connections only and enforces a 1 MiB body limit. |
 | SEC-05 | Runtime files are created with mode `0600`, directories `0700`. |
 | SEC-06 | Redact by default on export (FR-71). Apply secret-pattern masking (API keys, bearer tokens, private keys, `.env` values, credentials in URLs) to captured content before it is stored or reaches the UI (ARCHITECTURE §11). |
-| SEC-07 | Never auto-approve. A dashboard decision is a human action tied to the token. Settings-level `deny` rules are never overridden. |
+| SEC-07 | Never auto-approve. A dashboard decision is a human action tied to the token. Settings-level `deny` rules are never overridden. Structural: the hook handler never asks a responder about a `PermissionRequest`, so only the approval broker, after a token-gated decision, can return a decision body; timeout, no viewer, last viewer leaving, shutdown, and any error answer with an empty body (ARCHITECTURE §7.4, ADR-049). |
 | SEC-08 | Serve the UI with a strict Content-Security-Policy: no remote scripts, no inline event handlers, no `eval`. |
 | SEC-09 | All agent-originated text is rendered as text, never as HTML. |
 | SEC-10 | No telemetry, analytics, or remote logging. |

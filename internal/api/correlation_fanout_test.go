@@ -563,7 +563,14 @@ func encodeLog(t *testing.T, log []event.Event) []byte {
 
 func compareFile(t *testing.T, path string, got []byte, same func(a, b []byte) bool) {
 	t.Helper()
-	if *updateCorrelation {
+	compareFileUpdate(t, path, got, same, *updateCorrelation, "-update-correlation")
+}
+
+// compareFileUpdate is compareFile with its own update flag (named in the
+// failure message).
+func compareFileUpdate(t *testing.T, path string, got []byte, same func(a, b []byte) bool, update bool, flagName string) {
+	t.Helper()
+	if update {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -573,10 +580,10 @@ func compareFile(t *testing.T, path string, got []byte, same func(a, b []byte) b
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("%v (run with -update-correlation to create it)", err)
+		t.Fatalf("%v (run with %s to create it)", err, flagName)
 	}
 	if !same(got, want) {
-		t.Errorf("%s differs from the generated output (rerun with -update-correlation after checking the change)", path)
+		t.Errorf("%s differs from the generated output (rerun with %s after checking the change)", path, flagName)
 	}
 }
 

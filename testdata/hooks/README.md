@@ -8,7 +8,8 @@ testdata/hooks/
 └── claude-code/
     └── 2.1.332/
         ├── <event>[-<variant>].json         # one recorded payload, anonymised
-        └── golden/<same name>.golden.json   # expected events, capture on and off
+        ├── golden/<same name>.golden.json   # expected events, capture on and off
+        └── golden/responses/<event>.<decision>.json   # expected hook response bodies, byte for byte
 ```
 
 Who reads them:
@@ -21,6 +22,8 @@ Who reads them:
   `claude-code/2.1.332/*.json`.
 
 Goldens sit in `golden/`, not beside the fixture, so the `*.json` globs above never read them.
+`golden/responses/` holds the `PermissionRequest` decision bodies the adapter renders for a human
+allow, deny, and deny with a message (`TestDecisionGolden`, add-approval-broker; same `-update`).
 
 ## Recording a payload
 

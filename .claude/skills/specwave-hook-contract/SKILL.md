@@ -76,8 +76,9 @@ reference only, not a fixture. Capture off (`Options.CaptureContent` false, the 
 HMAC-SHA-256 under `Options.HashKey` (per store; empty or < 32-byte key → no hash). Content capped at 64 KiB
 encoded. `cwd` and transcript paths kept only if absolute and clean (`transcript_rejected: true`
 otherwise); `agent_type`, `model`, `tool`, `call_id` printable, ≤ 128 chars. `raw_ref` =
-`hook:<event>#<16 hex of body HMAC>`. `Decision` is a stub returning an empty body; `Permission`
-reports nothing (`add-approval-broker`).
+`hook:<event>#<16 hex of body HMAC>`. `Permission` extracts session, agent, tool, and command of a `PermissionRequest`; `Decision`
+renders only a human `allow` or `deny` (empty `By` or any other outcome is refused), else an empty
+body (`add-approval-broker`, ADR-049).
 
 ## Allowed responses
 
@@ -89,7 +90,11 @@ reports nothing (`add-approval-broker`).
 | Note queued, `SubagentStop` (first time for this agent) or `Stop` (orchestrator) | `{"decision":"block","reason":"Note from the user, sent through Specwave:\n<note>"}` |
 | Paused agent, `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Paused from Specwave. Wait for the user to resume."}}` |
 | `PermissionRequest`, user decided | `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` or `{"behavior":"deny","message":"…"}` — `decision` is an **object** |
-| `PermissionRequest`, no viewer / timeout / shutdown / error | empty body |
+| `PermissionRequest`, no viewer / timeout / last viewer left / harness gone / shutdown / error | empty body (recorded as `approval.decision` `expired` or `released`) |
+
+Only `Broker.Hold` answers a `PermissionRequest`; the handler never asks the responders (SEC-07). The
+deny `message` is optional. The decision route is `POST /v1/approvals/{id}/decision` (`200`, `400`,
+`401`, `404`, `409`).
 
 Forbidden everywhere: `updatedInput`, `continue: false`, `allow` from any path other than a human
 dashboard decision. One note per response, oldest first. The forwarder also drops

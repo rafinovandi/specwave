@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/santekno/specwave/internal/api"
+	"github.com/santekno/specwave/internal/approval"
 	"github.com/santekno/specwave/internal/brand"
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/hub"
@@ -287,15 +288,25 @@ func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveO
 	// (add-context-meter). Opened after the listener, so only the start that
 	// owns the port writes the log and tails transcripts.
 	ingest, st := startIngest(e.dir, paths, cfg, meterFormats(), logger, events)
+	// The approval broker (add-approval-broker, ARCHITECTURE §7.4) holds
+	// PermissionRequest hooks while the hub has a viewer, for the validated
+	// approval.hold_seconds (never clamped, ADR-024), and records each
+	// decision through the pipeline.
+	approvals := newApprovals(cfg, events, ingest)
 	srv := newHTTPServer(api.NewHandler(api.Options{
 		Version: version, PID: pid, Port: info.Port, Token: token, Logger: logger, Config: cfg, Ingest: ingest,
-		Hub: events, Store: st, Live: ingest.Pipeline(),
+		Hub: events, Store: st, Live: ingest.Pipeline(), Approvals: approvals,
 	}), logger)
-	// Shutdown waits for handlers to return; closing the hub ends every
-	// open /v1/stream so a viewing tab cannot hold the stop for the full
-	// shutdown timeout. The pipeline, closed after Shutdown, may still
-	// publish; a closed hub drops those events (they are in the log).
-	srv.RegisterOnShutdown(events.Close)
+	// Shutdown waits for handlers to return. Closing the broker first
+	// releases every held PermissionRequest with an empty body (recorded as
+	// released by shutdown) before the process exits; closing the hub then
+	// ends every open /v1/stream so a viewing tab cannot hold the stop for
+	// the full shutdown timeout. The pipeline, closed after Shutdown, may
+	// still publish; a closed hub drops those events (they are in the log).
+	srv.RegisterOnShutdown(func() {
+		approvals.Close()
+		events.Close()
+	})
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 
@@ -471,6 +482,17 @@ func logTail(path string, offset int64) string {
 		return ""
 	}
 	return string(b)
+}
+
+// newApprovals builds the approval broker for serve: the hold window from
+// the validated configuration, viewers from the hub, decisions recorded into
+// the ingest pipeline.
+func newApprovals(cfg config.Config, viewers approval.Viewers, in *api.Ingest) *approval.Broker {
+	return approval.New(approval.Options{
+		Hold:    time.Duration(cfg.Approval.HoldSeconds) * time.Second,
+		Viewers: viewers,
+		Emit:    in.Pipeline().Submit,
+	})
 }
 
 // HTTP server timeouts. A request, body included, must arrive within
