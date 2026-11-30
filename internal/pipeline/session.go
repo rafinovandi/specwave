@@ -158,9 +158,10 @@ func (s *session) close() {
 func (s *session) process(e event.Event) {
 	defer s.flushNotes()
 	// Order the id before the enrichers see e: an enricher that derives
-	// events names e by its id (the correlator's raw_ref "event:<id>") and
-	// takes later ids for them, so e must already hold the id it is logged
-	// under. commit checks again for what the enrichers return.
+	// events names e by its id (the correlator's raw_ref "event:<id>", the
+	// stage detector's trigger_id) and takes later ids for them, so e must
+	// already hold the id it is logged under. commit checks again for what
+	// the enrichers return.
 	s.order(&e)
 	evs := []event.Event{e}
 	for i, en := range s.enrichers {

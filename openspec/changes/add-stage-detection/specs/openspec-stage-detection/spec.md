@@ -35,6 +35,10 @@ When a Bash tool event runs an `openspec` sub-command mapped to a stage, the sys
 - **WHEN** a Bash tool event runs `openspec validate add-auth`
 - **THEN** `stage.enter` for `verify` is recorded for `add-auth`
 
+#### Scenario: Failed archive
+- **WHEN** the Bash tool event for `openspec archive add-auth` ends as a failed tool call or an interrupted post
+- **THEN** `stage.enter` for `archive` was recorded and no `stage.exit` follows
+
 #### Scenario: Command inside a pipeline
 - **WHEN** the Bash command is `cd repo && openspec validate add-auth --strict`
 - **THEN** the `openspec validate` invocation is still recognised
@@ -46,19 +50,45 @@ The system SHALL attach a change id to a stage event when the skill arguments or
 - **WHEN** a session invokes the explore skill with free text and no change id
 - **THEN** a `stage.enter` for `explore` is recorded with an empty `change_id`
 
-### Requirement: Inference never overrides reconciliation
-Stage events from skills or commands SHALL NOT override stage status that came from CLI reconciliation for the same change and stage (FR-22, G2).
+### Requirement: Inferred stage events are marked
+Every stage event the detector emits SHALL carry `payload.source` of `skill` or `bash`, the `signal` that produced it, and the id of the event that triggered it, so the projection can rank it below CLI reconciliation (`source: "cli"`, `change.sync`) (FR-22, G2). The detector SHALL NOT put command text, skill arguments, or prompt text in the payload.
 
-#### Scenario: CLI already reports done
-- **WHEN** reconciliation has reported `proposal` done for `add-auth` and later a propose skill is invoked for it
-- **THEN** the projection keeps `propose` as reported by the CLI until the next reconciliation
+#### Scenario: Marked as inferred
+- **WHEN** a session invokes `openspec-apply-change add-auth`
+- **THEN** the `stage.enter` event's payload holds `source: "skill"`, `signal: "openspec-apply-change"`, and the `trigger_id` of the skill note, and no argument text
 
 ### Requirement: Reconciliation requested after a signal
-After emitting any stage event from a skill or command, the system SHALL request an immediate OpenSpec reconciliation (FR-22, ARCHITECTURE §7.1 cadence).
+After any skill or `openspec` command signal, whether or not it maps to a stage, the system SHALL request an immediate OpenSpec reconciliation as a coalesced in-process request, not as an event (FR-22, ARCHITECTURE §7.1 cadence).
 
 #### Scenario: Signal triggers reconcile
 - **WHEN** a `stage.enter` event with `source: "bash"` is emitted
 - **THEN** a reconciliation run is requested without waiting for the poll interval
+
+#### Scenario: Read-only command
+- **WHEN** a Bash tool event runs `openspec status --change add-auth --json`
+- **THEN** no stage event is emitted and a reconciliation is requested for `add-auth`
+
+#### Scenario: Burst of signals
+- **WHEN** five signals for one session arrive before the reconciler takes its requests
+- **THEN** one request for that session is pending, naming the changes the signals named
+
+### Requirement: Unmapped OpenSpec skill
+An invoked skill named `openspec` or `openspec-*` that maps to no stage SHALL NOT produce a stage event, SHALL be recorded once per session as a `note` of type `unmapped_skill`, and SHALL still request a reconciliation (R3).
+
+#### Scenario: Unknown skill name
+- **WHEN** a session invokes `openspec-brand-new` twice
+- **THEN** one `unmapped_skill` note is recorded and no stage event is emitted
+
+### Requirement: Degraded detection without captured content
+With `store.capture_content` false the adapter keeps no command text, so the system SHALL emit no Bash-derived stage event and SHALL still emit skill-derived events, without a change id when the arguments are only hashed (FR-20, FR-21, NFR-05).
+
+#### Scenario: Capture off
+- **WHEN** capture is off and a Bash tool event holds only `input_hash`, `input_len`, and `summary: "Bash"`
+- **THEN** no stage event is emitted and no reconcile request is made
+
+#### Scenario: Skill with capture off
+- **WHEN** capture is off and `openspec-apply-change` is invoked with hashed arguments
+- **THEN** `stage.enter` for `apply` is recorded with an empty `change_id`
 
 ### Requirement: Detection never blocks a hook
 Stage detection SHALL run off the hook request path and SHALL NOT delay any hook response (NFR-01, NFR-05).

@@ -12,6 +12,7 @@ import (
 	"github.com/santekno/specwave/internal/adapter/claudecode"
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/enrich/correlate"
+	"github.com/santekno/specwave/internal/enrich/stage"
 	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/pipeline"
@@ -36,7 +37,8 @@ type IngestOptions struct {
 	// add-state-stream-api). Nil discards.
 	Publisher pipeline.Publisher
 	// Enrichers are built per session (pipeline.Options.Enrichers) and run
-	// after the built-in parent correlator (correlatorFor), in order.
+	// after the built-in stage detector (Stage) and parent correlator
+	// (correlatorFor), in order.
 	Enrichers []func(sessionID string) pipeline.Enricher
 	// Transcripts are the context meter's transcript formats by harness
 	// (TranscriptFormats, add-context-meter, ARCHITECTURE §7.3). When it is
@@ -46,6 +48,12 @@ type IngestOptions struct {
 	// (dropped and counted when the queue is full). Events recovered from
 	// the log are never observed. Nil or empty runs no meter.
 	Transcripts map[string]transcript.Format
+	// Stage is the OpenSpec stage detector (add-stage-detection, ARCHITECTURE
+	// §7.1). One detector serves every session; NewIngest puts it first among
+	// the enrichers, before the parent correlator, so each event reaches it before it is redacted and the
+	// stage events it derives follow their trigger. Nil turns stage
+	// detection off.
+	Stage *stage.Detector
 	// Logger receives warnings. It never receives event content or the key.
 	Logger *slog.Logger
 
@@ -67,11 +75,34 @@ type Ingest struct {
 	log        *slog.Logger
 	now        func() time.Time
 	capture    bool
+	stage      *stage.Detector
 	responders atomic.Pointer[[]Responder]
 
 	meter     *transcript.Tailer // nil without transcript formats
 	meterStop context.CancelFunc
 	meterDone chan struct{} // closed when the tailer's Run has returned
+}
+
+// stageEnricher adapts the detector to the pipeline's Enricher seam: the
+// event passes through unchanged, followed by the stage events it caused
+// (each already has an id after the trigger's). Observe never panics out and
+// never blocks, so the hook path and the session goroutine are unaffected
+// (NFR-05).
+func stageEnricher(d *stage.Detector) pipeline.Enricher {
+	return pipeline.EnricherFunc(func(e event.Event) []event.Event {
+		derived := d.Observe(e)
+		if len(derived) == 0 {
+			return []event.Event{e}
+		}
+		return append([]event.Event{e}, derived...)
+	})
+}
+
+// secretText reports whether the redactor would mask any part of s. It is
+// the stage detector's test for a change id taken from untrusted text.
+func secretText(s string) bool {
+	_, n := redact.Text(s)
+	return n > 0
 }
 
 // redactorFor returns the secret-redaction stage of the pipeline: one
@@ -91,9 +122,10 @@ func redactorFor(key []byte) pipeline.RedactFunc {
 }
 
 // correlatorFor builds the parent correlator of one session
-// (internal/enrich/correlate, ARCHITECTURE §7.2, ADR-043). It is the first
-// enricher of every session: it runs on the session goroutine before
-// redaction and the store, so the parent links and the msg.* and
+// (internal/enrich/correlate, ARCHITECTURE §7.2, ADR-043). It runs right
+// after the stage detector, whose stage events carry the change id the
+// correlator's run groups need, on the session goroutine before redaction
+// and the store, so the parent links and the msg.* and
 // spawn_unmatched events it derives are written to the log, redacted like
 // any other event, and replay never reruns its heuristics. Derived ids come
 // from event.NewID, the pipeline's generator, which the session goroutine
@@ -131,8 +163,22 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 	if now == nil {
 		now = time.Now
 	}
-	in := &Ingest{registry: reg, store: opts.Store, log: log, now: now, capture: capture}
-	enrichers := make([]func(string) pipeline.Enricher, 0, 1+len(opts.Enrichers))
+	in := &Ingest{registry: reg, store: opts.Store, log: log, now: now, capture: capture, stage: opts.Stage}
+	// Enricher order: the stage detector, then the parent correlator, then
+	// opts.Enrichers. The detector runs first so the stage events it derives
+	// (which carry the change id) pass through the correlator, whose run-group
+	// key and derived messages then see the agent's change (ARCHITECTURE
+	// §7.2); both run before redaction and the store. The transcript tailer
+	// is not an enricher: it observes after append (below).
+	enrichers := make([]func(string) pipeline.Enricher, 0, 2+len(opts.Enrichers))
+	if opts.Stage != nil {
+		det := opts.Stage
+		// The detector copies change ids out of skill arguments and command
+		// text into an envelope field the redactor never masks, so it asks
+		// the redactor's own rules first (SEC-06).
+		det.SetSecret(secretText)
+		enrichers = append(enrichers, func(string) pipeline.Enricher { return stageEnricher(det) })
+	}
 	enrichers = append(enrichers, correlatorFor)
 	enrichers = append(enrichers, opts.Enrichers...)
 	pub := opts.Publisher
@@ -199,6 +245,18 @@ func (in *Ingest) observer(next pipeline.Publisher) pipeline.Publisher {
 // snapshots.
 func (in *Ingest) Pipeline() *pipeline.Pipeline { return in.pipe }
 
+// StageRequests returns the coalesced reconcile requests of the stage
+// detector, or nil when stage detection is off. The OpenSpec reconciler
+// (add-openspec-reconciler) reads it: on each Ready, Take the requests and
+// trigger its own cycle for each session. Nothing reads it before that
+// change; unread requests are bounded and coalesced.
+func (in *Ingest) StageRequests() *stage.Requests {
+	if in.stage == nil {
+		return nil
+	}
+	return in.stage.Requests()
+}
+
 // CaptureContent reports whether content capture is in effect: the
 // configured value, forced off only when no redaction stage is present.
 func (in *Ingest) CaptureContent() bool { return in.capture }
@@ -240,6 +298,16 @@ func (in *Ingest) Close(ctx context.Context) error {
 		}
 	}
 	err = errors.Join(err, in.pipe.Close(ctx))
+	if in.stage != nil {
+		// Skill discovery goroutines are short; a read that hangs holds only
+		// its own goroutine, so shutdown waits no longer than ctx allows.
+		done := make(chan struct{})
+		go func() { in.stage.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+	}
 	if in.store != nil {
 		err = errors.Join(err, in.store.Close())
 	}

@@ -25,13 +25,22 @@ under `testdata/openspec/<version>/`.
 
 1. CLI reconciliation → `change.sync` (authoritative).
 2. Skill invocation (`UserPromptExpansion` or `Skill` tool) → `stage.enter`.
-3. Bash `openspec <verb> …` in `PostToolUse` → `stage.enter/exit`.
+3. Bash `openspec <verb> …`: `tool.pre` → `stage.enter`; `archive`'s successful `tool.post` → `stage.exit`.
 4. Change folder appears under `changes/archive/` → `stage.exit archive (done)`.
 
-Skill names are **discovered** at `session.start` from installed skills (`.agents/skills`,
-`~/.agents/skills`, `~/.claude/skills`) with a built-in fallback table. OpenSpec 2.x names look like
+A change id the detector takes from skill arguments or command text must be kebab-case and `ValidIdent`, and the redactor must not mask any part of it (`stage.Options.Secret`); the envelope `change_id` is never masked, so a flagged id means no change.
+
+Skill names are **discovered** at `session.start` from installed skills (`<cwd>/.agents/skills`,
+`<cwd>/.claude/skills` only when the payload cwd is inside the served project or home directory, `~/.agents/skills`, `~/.claude/skills`; directory names only) with a built-in fallback table. OpenSpec 2.x names look like
 `openspec-explore`, `openspec-propose`, `openspec-apply-change`, `openspec-verify-change`,
 `openspec-archive-change`, plus the `openspec` router (2.2). `/opsx:*` no longer exists.
+Fixtures: `testdata/openspec/{1.17.0,2.2.0}/skills/layout.json` (names only). `internal/enrich/stage`
+maps discovered names by suffix (`-explore`, `-propose`/`-new-change`/`-ff-change`, `-apply-change`,
+`-verify-change`, `-archive-change`/`-bulk-archive-change`); `-continue-change`, `-sync-specs`, `-update-change`,
+`-onboard`, and the router start no stage. Bash commands: `new change` propose; `instructions <artifact>`
+that artifact's stage; `validate <id>` verify; `archive` archive (exit on successful `tool.post`);
+`status|list|show|view` request a reconcile only. An unknown `openspec-*` name gives one `unmapped_skill` note, never a guessed stage. Stage events carry `payload.source` `skill|bash`, `signal`, `trigger_id` (never command text); the command
+comes from `payload.input.command`, so with capture off no Bash signal exists.
 
 ## Stage mapping (spec-driven)
 
