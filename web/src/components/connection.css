@@ -1,0 +1,67 @@
+/* Live connection indicator (FR-83, FR-85). Tokens only. The state is the
+   word and the icon; the colour pair only reinforces them. */
+
+.sw-conn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 100%;
+  gap: var(--space-1);
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.sw-conn__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-full);
+  color: var(--status-wait);
+  background: var(--status-wait-bg);
+}
+
+.sw-conn[data-state='connected'] .sw-conn__pill {
+  color: var(--status-done);
+  background: var(--status-done-bg);
+}
+
+.sw-conn[data-state='reconnecting'] .sw-conn__pill {
+  color: var(--status-block);
+  background: var(--status-block-bg);
+}
+
+.sw-conn[data-state='offline'] .sw-conn__pill {
+  color: var(--status-fail);
+  background: var(--status-fail-bg);
+}
+
+.sw-conn__label {
+  font-weight: 500;
+}
+
+/* What to do next, under the word; muted text on the header surface. */
+.sw-conn__hint {
+  max-width: min(44ch, 100%);
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* The label is spoken in the live announcement; on a narrow screen the icon
+   and the word carry the state on their own. */
+@media (max-width: 560px) {
+  .sw-conn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

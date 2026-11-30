@@ -1,0 +1,142 @@
+{
+  "session": {
+    "id": "5f82be64-9a71-4daf-8ab6-a60000000f06",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "default",
+    "started_at": "2026-11-30T09:00:00.000Z",
+    "ended_at": "2026-11-30T09:00:00.100Z",
+    "end_reason": "clear"
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "a1": {
+      "id": "a1",
+      "type": "backend-engineer",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "running",
+      "activity": "Read: while blocked",
+      "activity_call_id": "call-2",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "a1",
+      "started_at": "2026-11-30T09:00:00.010Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "add-auth",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "started_at": "2026-11-30T09:00:00.000Z",
+      "ended_at": "2026-11-30T09:00:00.100Z"
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "add-auth",
+      "agents": [
+        "a1"
+      ],
+      "runs": 1,
+      "latest": "a1"
+    }
+  },
+  "messages": [
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5G00007",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "a1",
+      "via": "",
+      "change_id": "add-auth",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa�",
+      "truncated": true,
+      "ts": "2026-11-30T09:00:00.070Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5G00008",
+      "kind": "msg.followup",
+      "from": "main",
+      "to": "a1",
+      "via": "",
+      "change_id": "add-auth",
+      "text": "x�🙂y �� z 👍",
+      "truncated": false,
+      "ts": "2026-11-30T09:00:00.080Z"
+    },
+    {
+      "id": "01JDK3W8Q2M7X4T9B6N5G00009",
+      "kind": "msg.relay",
+      "from": "r-�",
+      "to": "a1",
+      "via": "v-�",
+      "change_id": "add-auth",
+      "text": "relay",
+      "truncated": false,
+      "ts": "2026-11-30T09:00:00.090Z"
+    }
+  ],
+  "requests": {
+    "req-�": {
+      "id": "req-�",
+      "agent_id": "a1",
+      "change_id": "add-auth",
+      "tool": "Bash",
+      "command": "rm � -rf build",
+      "status": "resolved",
+      "outcome": "allow",
+      "by": "user�",
+      "requested_at": "2026-11-30T09:00:00.040Z",
+      "decided_at": "2026-11-30T09:00:00.060Z"
+    }
+  },
+  "cursor": "01JDK3W8Q2M7X4T9B6N5G0000A",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}

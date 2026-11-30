@@ -1,6 +1,7 @@
 import markDark from '@logo/specwave-mark-dark.svg';
 import mark from '@logo/specwave-mark.svg';
 import { t } from '../i18n';
+import { ConnectionIndicator } from './ConnectionIndicator';
 import { ThemeToggle } from './ThemeToggle';
 
 /**
@@ -18,6 +19,7 @@ export function Header() {
         <span class="sw-brand__tag">{t('app.tagline')}</span>
       </div>
       <div class="sw-top__actions">
+        <ConnectionIndicator />
         <ThemeToggle />
       </div>
     </header>

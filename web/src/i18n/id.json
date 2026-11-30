@@ -26,5 +26,13 @@
   "detail.hint": "Pilih agen di kanvas untuk melihat brief, alat, penggunaan konteks, dan catatannya.",
   "stream.title": "Aliran pesan",
   "stream.empty": "Belum ada pesan",
-  "stream.hint": "Brief, laporan, relai, dan tindak lanjut antaragen, yang terbaru di bawah."
+  "stream.hint": "Brief, laporan, relai, dan tindak lanjut antaragen, yang terbaru di bawah.",
+  "conn.label": "Koneksi",
+  "conn.connected": "Terhubung",
+  "conn.reconnecting": "Menyambung ulang",
+  "conn.offline": "Luring",
+  "conn.hint.no-token": "Tidak ada token sesi. Buka kembali tautan dasbor dari terminal Anda.",
+  "conn.hint.unauthorized": "Server tidak menerima sesi ini. Buka kembali tautan dasbor dari terminal Anda.",
+  "conn.hint.forbidden": "Server menolak alamat ini. Buka kembali tautan dasbor dari terminal Anda.",
+  "conn.hint.failures": "Server tidak dapat dijangkau. Masih mencoba lagi."
 }

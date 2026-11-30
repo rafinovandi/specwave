@@ -53,6 +53,7 @@ Each session is a pair with the same `<name>`:
 | `run-groups-members` | run-group recount rules that only show in the final state when each has its own group (FR-32): two `tester` runs started in the same millisecond (`latest` the later member); a resume of the earlier `worker` run after a later one started (`latest` moves back to it, `runs` 3); a `builder` resume in the same millisecond as the other run's start (tie: `latest` stays the later member, not the resumed one); the latest of three `reviewer` runs, not the first, corrected to another parent (the group keeps its id, `runs` 2, `latest` recounted to the second run) and joining that parent's existing `reviewer` group |
 | `approval-broker` | **generated** (`TestApprovalGolden` in `internal/api/approval_golden_test.go`, add-approval-broker, from the recorded Claude Code 2.1.332 `PermissionRequest` through the `claudecode` adapter and the real `internal/approval` broker; regenerate with `go test ./internal/api -run TestApprovalGolden -update-approval`): the broker's `approval.decision` events for each path, payload `request_id`, `outcome`, `by`, `duration_ms`: approved by `user` after 8 s (`duration_ms` 8000), denied by `user`, `expired` by `timeout` (120000), `released` by `viewer_left`, by `no_viewer` (same millisecond as its request, the next id), and by `shutdown`; requests from two sub-agents and `main`, capture off (`command_hash`/`input_hash` only); every agent `blocked` during its hold and live after |
 | `context-meter` | `usage.tokens` (FR-50, FR-51, FR-52, `add-context-meter`): peak and window set; no `window` (unknown model) gives `context_window` 0; a zero, string, fractional, negative, above 2^53 - 1, or wrong-case `peak_context_tokens` changes nothing; `3000.0` and `2e5` are whole numbers; `unavailable: true` hides the meter (both 0), the string `"true"` does not; a lower later peak replaces the higher one (latest wins); a window of `-5` reads as 0; a payload that is not an object; duplicate keys (last wins); a reading after `agent.stop` still applies; an agent first seen by `usage.tokens` stays `queued`; 2^53 - 1 kept. A later reading for `a1` or `main` overwrites most of those, so each rule also has an agent whose last event it is (the expected state can only show the last one): `r-rejects` (100 / 200,000, then a zero, `"7"`, `2500.5`, `-3`, 2^53, wrong-case, `true`, `[7]` or `null` peak, a non-object payload, and no peak, each with `window` 1: stays 100 / 200,000), `r-whole` (`3000.0` / `2e5` after 100 / 1,000), `r-lower` (9,000 then 8,000: 8,000), `r-nowindow` (no `window`: 0), `r-negwindow` (`-5`: 0), `r-hide` (`unavailable: true`: 0 / 0), `r-hide-numbers` (`unavailable: true` with numbers in the same event: 0 / 0), `r-flag-one` (`unavailable: 1` is not the flag: 110 / 200,000) |
+| `utf8-replacement` | **hand-written** (its log holds raw invalid UTF-8 bytes `0xFF` and `0x80`, so no Go generator writes it): payload strings read as U+FFFD for an invalid byte and for lone surrogate escapes (`summary`, `command`, `by`, message text, `from`, `via`); a `call_id` and a `request_id` that differ only in which lone surrogate they hold, which match after replacement (the activity is cleared, the request is resolved); a message cut at 2,000 code points right after a U+FFFD from an invalid byte; high-high-low and reversed pairs |
 
 ## Comparing
 
@@ -136,7 +137,7 @@ when read, before they are compared or used as a key.
 | agents | 512 | a new `agent.id` creates no agent once 512 agents are held: `dropped.agents` + 1, and the event's rule runs with no agent. `main` (the orchestrator) counts toward the 512 when it arrives first (then 511 sub-agents fit), and is always admitted when it arrives after the cap is reached, so at most 513 agents |
 | changes | 256 | a new `change_id` creates no change: `dropped.changes` + 1; no agent, message or request takes that change id |
 | pending requests | 256 | `approval.request` adds nothing and blocks no one: `dropped.requests` + 1 |
-| resolved requests | 1,000 | after a decision makes it 1,001, remove the resolved request with the oldest `decided_at` (a `null` `decided_at` sorts before every time), ties broken by the smaller id in code-point order (Go's byte order on UTF-8; in JavaScript compare `Array.from` code points, not `<`, which orders UTF-16 units); computed from the state alone, so a reducer resynchronised from `/v1/state` removes the same one |
+| resolved requests | 1,000 | after a decision makes it 1,001, remove the resolved request with the oldest `decided_at` (a `null` `decided_at` is Go's zero time, year 1, so it sorts before every time except one in year 0000, which sorts before `null`), ties broken by the smaller id in code-point order (Go's byte order on UTF-8; in JavaScript compare `Array.from` code points, not `<`, which orders UTF-16 units); computed from the state alone, so a reducer resynchronised from `/v1/state` removes the same one |
 | messages | 1,000 | drop the oldest (below); not counted in `dropped` |
 | notes per agent | 20 | a new note first removes the agent's oldest note that is not `queued` (delivered, expired, or withdrawn); when all 20 are `queued`, the new note adds nothing: `dropped.notes` + 1 |
 
@@ -243,7 +244,7 @@ sequential ones; the card must show each member's status, not only
 ## TypeScript parity hazards
 
 Where JavaScript differs from Go by default. Each has a golden
-(`parity-hazards`, `field-limits`, `message-truncation`, `context-meter`).
+(`parity-hazards`, `field-limits`, `message-truncation`, `context-meter`, `utf8-replacement`).
 
 - **Lone surrogates.** `encoding/json` reads an unpaired `\ud800`…`\udfff`
   escape (or a reversed pair) as U+FFFD; `JSON.parse` keeps the lone UTF-16
@@ -251,6 +252,12 @@ Where JavaScript differs from Go by default. Each has a golden
   `s.toWellFormed()` (ES2024), or
   `s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD")`.
   Do it before cutting, so a cut can end on U+FFFD.
+- **Invalid UTF-8.** A payload string may hold bytes that are not UTF-8 (the
+  server forwards payloads as they were sent); Go replaces each invalid byte
+  with U+FFFD, and a browser's UTF-8 decoder does the same for a single stray
+  byte (`utf8-replacement`). They differ only for a truncated multi-byte
+  sequence (Go writes one U+FFFD per byte, a browser one per maximal subpart),
+  which no golden uses and the reducer cannot tell apart after decoding.
 - **Counting.** Limits count code points: `Array.from(s).length` and
   `Array.from(s).slice(0, n).join("")`, never `.length` or `.slice`. The
   `join` also builds a new string; V8 can keep a substring's whole parent
@@ -278,8 +285,10 @@ Where JavaScript differs from Go by default. Each has a golden
   only `=== true`, never truthiness (`unavailable: 1` is not set). Agent
   `r-rejects` and `r-flag-one` in `context-meter`.
 - **Times.** Compare stored times in whole milliseconds (`Date.parse`), as
-  the resolved-request cap does; that is all the state keeps, and `null`
-  sorts first. The instant `0001-01-01T00:00:00Z` is Go's zero time, so the
-  projector stores it as `null`; `Date.parse` reads it as a real date, so map
+  the resolved-request cap does; that is all the state keeps. A `null` time
+  is Go's zero time (year 1), so it sorts before every real time except one in
+  year 0000 (`0000-…`, which the projection keeps), which sorts before it. Read `null` as that instant. The
+  instant `0001-01-01T00:00:00Z` is Go's zero time, so the projector stores it
+  as `null`; `Date.parse` reads it as a real date, so map
   that exact instant to `null` too. Years outside 0000–9999 cannot occur in a
   log (RFC 3339 has four-digit years) but are `null` as well.
