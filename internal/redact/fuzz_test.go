@@ -130,16 +130,50 @@ func FuzzContentLen(f *testing.F) {
 	})
 }
 
-// FuzzQuote: the in-package JSON string encoder writes exactly what
-// json.Marshal writes.
+// FuzzQuote: the in-package JSON string encoder writes the event log's
+// canonical form (ARCHITECTURE §5 "Canonical raw form": <, >, &, U+2028,
+// U+2029 and control bytes escaped), the same whatever the Go version.
+// For valid UTF-8 that is exactly what json.Marshal writes. An invalid
+// byte is written as \ufffd: json.Marshal wrote that up to Go 1.24 and
+// writes a raw U+FFFD from Go 1.27, so for such input only the decoded
+// value is compared (CI follow-up, PR #18).
 func FuzzQuote(f *testing.F) {
-	for _, s := range []string{"", "a\"b\\c", "<>&", "\u2028\u2029", "\x00\x1f\b\f\n\r\t", "\xff\xfe", "é漢🙂"} {
+	for _, s := range []string{"", "a\"b\\c", "<>&", "\u2028\u2029", "\x00\x1f\b\f\n\r\t", "\xff\xfe", "é漢🙂", "a\xc3(\xed\xa0\x80z"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
+		got := quote(s)
 		want, _ := json.Marshal(s)
-		if got := quote(s); !bytes.Equal(got, want) {
-			t.Fatalf("quote(%q) = %s, want %s", s, got, want)
+		if utf8.ValidString(s) {
+			if !bytes.Equal(got, want) {
+				t.Fatalf("quote(%q) = %s, want %s", s, got, want)
+			}
+			return
+		}
+		var g, w string
+		if err := json.Unmarshal(got, &g); err != nil {
+			t.Fatalf("quote(%q) = %s is not JSON: %v", s, got, err)
+		}
+		if err := json.Unmarshal(want, &w); err != nil || g != w {
+			t.Fatalf("quote(%q) = %s decodes to %q, json.Marshal's %s to %q", s, got, g, want, w)
+		}
+		// The canonical form, independent of the toolchain: each invalid
+		// byte is \ufffd, every other byte as for valid UTF-8.
+		var canon []byte
+		canon = append(canon, '"')
+		for i := 0; i < len(s); {
+			r, n := utf8.DecodeRuneInString(s[i:])
+			if r == utf8.RuneError && n == 1 {
+				canon = append(canon, `\ufffd`...)
+			} else {
+				q, _ := json.Marshal(s[i : i+n])
+				canon = append(canon, q[1:len(q)-1]...)
+			}
+			i += n
+		}
+		canon = append(canon, '"')
+		if !bytes.Equal(got, canon) {
+			t.Fatalf("quote(%q) = %s, want the canonical %s", s, got, canon)
 		}
 	})
 }

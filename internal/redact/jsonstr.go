@@ -116,7 +116,10 @@ func hex4(body []byte, i int) (rune, bool) {
 	return r, true
 }
 
-// quote encodes s as a JSON string in the form json.Marshal writes.
+// quote encodes s as a JSON string in the event log's canonical form: as
+// json.Marshal writes valid UTF-8 (<, >, &, U+2028, U+2029 and control bytes
+// escaped), and each invalid byte as \ufffd whatever the Go version (Go 1.27's
+// json.Marshal writes a raw U+FFFD there instead). FuzzQuote checks both.
 func quote(s string) []byte { return appendMasked(nil, s, nil) }
 
 // appendMasked appends s as a JSON string literal with each span replaced

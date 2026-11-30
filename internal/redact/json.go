@@ -15,7 +15,7 @@ var errInvalid = errors.New("redact: invalid JSON")
 // api_keys) only strings are. Within one object, a name/value pair whose
 // name names a secret ({"name":"DB_PASSWORD","value":v}, SSM, HAR) masks
 // the value, and a JWK (an object with "kty") masks its private members.
-// A string that changes is re-encoded the way json.Marshal writes it; all
+// A string that changes is re-encoded in the canonical form (quote); all
 // other bytes are copied, so key order and duplicate keys are kept. When
 // nothing is masked src itself is returned. src must be valid JSON; JSON
 // reports errInvalid otherwise.
