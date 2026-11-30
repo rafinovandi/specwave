@@ -29,6 +29,7 @@ type runtimePaths struct {
 	serverJSON string
 	serverLog  string
 	token      string // plaintext token for an attaching serve --open (0600)
+	hashKey    string // per-store content-hash key (0600), kept across restarts
 }
 
 func pathsFor(projectDir string) runtimePaths {
@@ -40,6 +41,7 @@ func pathsFor(projectDir string) runtimePaths {
 		serverJSON: filepath.Join(run, "server.json"),
 		serverLog:  filepath.Join(run, "server.log"),
 		token:      filepath.Join(run, "token"),
+		hashKey:    filepath.Join(run, "hash_key"),
 	}
 }
 

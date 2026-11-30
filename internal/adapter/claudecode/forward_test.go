@@ -239,3 +239,21 @@ func TestHeld(t *testing.T) {
 		t.Error("Held matches a non-event")
 	}
 }
+
+func TestVersionFromEnviron(t *testing.T) {
+	tests := []struct {
+		env  []string
+		want string
+	}{
+		{[]string{"PATH=/bin", "AI_AGENT=claude-code_2-1-332_harness"}, "2.1.332"},
+		{[]string{"AI_AGENT=claude-code_2-1-300_harness", "AI_AGENT=claude-code_2-1-332_harness"}, "2.1.332"},
+		{[]string{"AI_AGENT=codex_1-0-0"}, ""},
+		{[]string{"AI_AGENTX=claude-code_2-1-332_harness"}, ""},
+		{nil, ""},
+	}
+	for _, tt := range tests {
+		if got := VersionFromEnviron(tt.env); got != tt.want {
+			t.Errorf("VersionFromEnviron(%q) = %q, want %q", tt.env, got, tt.want)
+		}
+	}
+}

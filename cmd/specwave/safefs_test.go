@@ -78,6 +78,10 @@ func TestEnsureRuntimeDirRefusesUnsafeEntries(t *testing.T) {
 			must(t, os.MkdirAll(p.run, 0o700))
 			must(t, os.Symlink(vf, p.token))
 		}, "symbolic link"},
+		{"symlinked hash_key", func(t *testing.T, p runtimePaths, vf, _ string) {
+			must(t, os.MkdirAll(p.run, 0o700))
+			must(t, os.Symlink(vf, p.hashKey))
+		}, "symbolic link"},
 		{"dangling server.log symlink", func(t *testing.T, p runtimePaths, vf, _ string) {
 			must(t, os.MkdirAll(p.run, 0o700))
 			must(t, os.Symlink(vf+".new", p.serverLog))

@@ -156,6 +156,22 @@ func VersionFromAgentEnv(v string) string {
 	return s
 }
 
+// AgentEnv is the environment variable that carries the Claude Code
+// version to command hooks (see agentEnvPrefix).
+const AgentEnv = "AI_AGENT"
+
+// VersionFromEnviron returns VersionFromAgentEnv of the last AgentEnv entry
+// in environ (KEY=value pairs, as os.Environ returns them), or "".
+func VersionFromEnviron(environ []string) string {
+	v := ""
+	for _, kv := range environ {
+		if val, ok := strings.CutPrefix(kv, AgentEnv+"="); ok {
+			v = val
+		}
+	}
+	return VersionFromAgentEnv(v)
+}
+
 // taskNotification is the result of a background agent, which Claude Code
 // 2.1.332 delivers to the orchestrator as a UserPromptSubmit whose prompt is
 // a <task-notification> block (RESEARCH §5.8). It is not user input.

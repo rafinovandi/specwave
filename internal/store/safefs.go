@@ -88,10 +88,15 @@ func openChecked(path string, flag int, perm fs.FileMode, wantDir bool) (*os.Fil
 // ensureDir creates d with mode 0700 if it is missing (parents too when
 // parents is set), refuses an unsafe existing entry, and sets 0700 through a
 // descriptor opened without following symlinks (Mkdir is subject to the
-// umask, and an existing directory keeps its mode).
-func ensureDir(d string, parents bool) error {
+// umask). An existing directory is tightened to 0700 only when
+// tightenExisting is set: the store's own sessions/ and session directories
+// are, a store.dir that already existed is not (it may be a directory the
+// user also uses for other things, ARCHITECTURE §9).
+func ensureDir(d string, parents, tightenExisting bool) error {
 	err := checkPath(d, true)
+	created := false
 	if errors.Is(err, fs.ErrNotExist) {
+		created = true
 		mk := os.Mkdir
 		if parents {
 			mk = os.MkdirAll
@@ -103,6 +108,9 @@ func ensureDir(d string, parents bool) error {
 	}
 	if err != nil {
 		return err
+	}
+	if !created && !tightenExisting {
+		return nil
 	}
 	f, err := openChecked(d, os.O_RDONLY|oNonBlock|oDirectory, 0, true)
 	if err != nil {

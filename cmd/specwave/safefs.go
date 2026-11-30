@@ -92,7 +92,7 @@ func readFileChecked(path string, limit int64) ([]byte, error) {
 
 // checkRuntimeFiles validates the run-directory files that exist.
 func checkRuntimeFiles(p runtimePaths) error {
-	for _, f := range []string{p.serverJSON, p.serverLog, p.token} {
+	for _, f := range []string{p.serverJSON, p.serverLog, p.token, p.hashKey} {
 		if err := checkPath(f, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

@@ -32,8 +32,9 @@ Common input fields: `session_id`, `transcript_path`, `cwd`, `permission_mode`, 
 carry that sub-agent's `agent_id`. No parent field exists (CC #100198): parent is inferred by the
 correlator (ARCH §7.2). No payload carries the Claude Code version: command hooks inherit
 `AI_AGENT=claude-code_<maj>-<min>-<patch>_harness` (undocumented), parsed by
-`claudecode.VersionFromAgentEnv`; the forwarder is to send it as a header and ingest to set
-`adapter.Meta.HarnessVersion` (ADR-033, pending). HTTP hooks send `User-Agent: axios/<ver>`.
+`claudecode.VersionFromAgentEnv`; the forwarder sends it as `X-Specwave-Harness-Version` (digits and
+dots, at most 64 bytes; `claudecode.VersionFromEnviron`) and the handler sets
+`adapter.Meta.HarnessVersion` (ADR-033, ADR-042). HTTP hooks send `User-Agent: axios/<ver>`.
 
 ## Adapter mapping as shipped (`internal/adapter/claudecode`, ARCH §5, §13)
 
@@ -74,7 +75,7 @@ reports nothing (`add-approval-broker`).
 | Situation | Body |
 |---|---|
 | Observational, nothing queued | `{}` |
-| Malformed JSON / internal error | `{}` (and a `note` event) |
+| Malformed JSON / internal error / full queue / oversize body / unknown harness | `{}` (and a `note` event: `decode_error`, `pipeline_error`, `queue_full`, `hook_oversize`, `unknown_harness`); an empty body for `PermissionRequest` |
 | Note queued, `PreToolUse`/`PostToolUse` | `{"hookSpecificOutput":{"hookEventName":"<event>","additionalContext":"Note from the user, sent through Specwave:\n<note verbatim>"}}` |
 | Note queued, `SubagentStop` (first time for this agent) or `Stop` (orchestrator) | `{"decision":"block","reason":"Note from the user, sent through Specwave:\n<note>"}` |
 | Paused agent, `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Paused from Specwave. Wait for the user to resume."}}` |
@@ -83,7 +84,10 @@ reports nothing (`add-approval-broker`).
 
 Forbidden everywhere: `updatedInput`, `continue: false`, `allow` from any path other than a human
 dashboard decision. One note per response, oldest first. The forwarder also drops
-`updatedPermissions` (SEC-12).
+`updatedPermissions` (SEC-12). The handler has the same output guard (`api.Responder`, ADR-041): a
+responder body is sent only if `claudecode.ResponseAllowed` accepts it for the event; anything else
+becomes `{}` (empty for `PermissionRequest`) and a `response_rejected` note. A non-loopback peer gets
+`403` (the second 403 case besides the Host/Origin guard).
 
 ## Wiring and timeouts
 

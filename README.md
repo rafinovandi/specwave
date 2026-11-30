@@ -100,7 +100,7 @@ SPECWAVE_DEBUG=1 ./dist/specwave hook < testdata/hooks/claude-code/2.1.332/stop.
 ./dist/specwave stop
 ```
 
-Run `hook` from the same directory as `serve`. Until the hook ingest route is built, the server answers a non-2xx status (no ingest route yet), so `hook` prints nothing; with `SPECWAVE_DEBUG=1` it reports `specwave hook: POST to port 5900: status …`, which shows the payload reached the server. Without a server it reports `no server for this project`.
+Run `hook` from the same directory as `serve`. The server answers `200` with an empty body or `{}`, so `hook` prints nothing for an observational event; with `SPECWAVE_DEBUG=1` it reports the request it made, which shows the payload reached the server. Without a server it reports `no server for this project`.
 
 For Claude Code, `hooks/hooks.command.json` registers every hook event as `"$CLAUDE_PLUGIN_ROOT/bin/specwave" hook || true`, run from the project root (`$CLAUDE_PROJECT_DIR`), with timeouts 3 s, and 160 s for `PermissionRequest`. The plugin then follows whatever port the server recorded. Each event then costs one process start (p99 under 30 ms measured). The plugin's default `hooks/hooks.json` uses `specwave hook` only for `SessionStart` and `SessionEnd`, run from the project root (`$CLAUDE_PROJECT_DIR`), and HTTP hooks to port 4777 for every other event.
 

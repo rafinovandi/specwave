@@ -243,3 +243,36 @@ func TestDialLoopbackOnly(t *testing.T) {
 		}
 	}
 }
+
+// FR-14 (ADR-033): the harness version goes out as HarnessVersionHeader only
+// when it is digits and dots; anything else is not sent, and never breaks
+// the request.
+func TestPostHarnessVersionHeader(t *testing.T) {
+	tests := []struct{ version, want string }{
+		{"2.1.332", "2.1.332"},
+		{"", ""},
+		{"2.1.332\r\nX-Evil: 1", ""},
+		{"latest", ""},
+		{strings.Repeat("1", 64), strings.Repeat("1", 64)},                   // exactly the limit: sent
+		{"2.1." + strings.Repeat("3", 60), "2.1." + strings.Repeat("3", 60)}, // 64 bytes, dotted: sent
+		{strings.Repeat("1", 65), ""},
+	}
+	for _, tt := range tests {
+		var got string
+		var present bool
+		port := loopbackServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, present = r.Header[HarnessVersionHeader]
+			got = r.Header.Get(HarnessVersionHeader)
+			_, _ = w.Write([]byte(`{}`))
+		}))
+		if _, err := Post(context.Background(), Request{Port: port, Path: "/v1/hooks/h", Payload: []byte(`{}`), HarnessVersion: tt.version}); err != nil {
+			t.Fatalf("%q: %v", tt.version, err)
+		}
+		if got != tt.want || present != (tt.want != "") {
+			t.Errorf("version %q: header %q (present %v), want %q", tt.version, got, present, tt.want)
+		}
+	}
+	if HarnessVersionHeader != "X-Specwave-Harness-Version" {
+		t.Errorf("HarnessVersionHeader = %q", HarnessVersionHeader)
+	}
+}

@@ -279,13 +279,12 @@ func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveO
 	for _, w := range warnings {
 		cfgLog.Warn(w.String(), "key", w.Key, "source", string(w.Origin.Source))
 	}
-	srv := &http.Server{
-		Handler: api.NewHandler(api.Options{
-			Version: version, PID: pid, Port: info.Port, Token: token, Logger: logger, Config: cfg,
-		}),
-		ReadHeaderTimeout: 5 * time.Second,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
-	}
+	// Store, hash key, and pipeline (add-hook-ingest). Opened after the
+	// listener, so only the start that owns the port writes the log.
+	ingest := startIngest(e.dir, paths, cfg, logger)
+	srv := newHTTPServer(api.NewHandler(api.Options{
+		Version: version, PID: pid, Port: info.Port, Token: token, Logger: logger, Config: cfg, Ingest: ingest,
+	}), logger)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 
@@ -308,6 +307,10 @@ func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveO
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("shutdown incomplete", "err", err)
+	}
+	// After the handlers: everything acknowledged is processed and flushed.
+	if err := ingest.Close(shutdownCtx); err != nil {
+		logger.Warn("event pipeline did not finish", "err", err)
 	}
 	if err := removeServerInfoIf(paths.serverJSON, pid); err != nil {
 		logger.Warn("could not remove runtime file", "err", err)
@@ -457,4 +460,26 @@ func logTail(path string, offset int64) string {
 		return ""
 	}
 	return string(b)
+}
+
+// HTTP server timeouts. A request, body included, must arrive within
+// serverReadTimeout (a hook body is at most 1 MiB from a local process); the
+// approval hold of PermissionRequest is on the write side and is not
+// limited here. Keep-alive connections idle longer than serverIdleTimeout
+// are closed.
+const (
+	serverReadHeaderTimeout = 5 * time.Second
+	serverReadTimeout       = 10 * time.Second
+	serverIdleTimeout       = 60 * time.Second
+)
+
+// newHTTPServer returns the server for handler with the timeouts above.
+func newHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: serverReadHeaderTimeout,
+		ReadTimeout:       serverReadTimeout,
+		IdleTimeout:       serverIdleTimeout,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
 }
