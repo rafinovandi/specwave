@@ -30,7 +30,7 @@ The three docs cross-reference each other by section and id. When a requirement,
 
 ## Implementation plan and sub-agents
 
-- `openspec/ROADMAP.md` breaks v0.1 into 38 small OpenSpec changes in seven waves (M0–M6), each with one capability, an owner sub-agent, and its dependencies. Apply in wave order.
+- `openspec/ROADMAP.md` breaks v0.1 into 40 small OpenSpec changes in seven waves (M0–M6), each with one capability, an owner sub-agent, and its dependencies. Apply in wave order.
 - Sub-agents live in `.claude/agents/specwave-*.md` (go-backend, harness-adapter, openspec-integration, frontend, qa-engineer, release-engineer, security-reviewer, docs-keeper). Delegate each change to its owner; run `specwave-security-reviewer` before archiving changes marked **SEC**.
 - `openspec/config.yaml` holds the binding artifact rules and the apply/archive pipeline (risk level, stages 1–5, test scope, e2e, loop, PR body, commit message, cleanup). Follow it during apply and archive.
 - Project skills in `.claude/skills/specwave-*` (invariants, hook-contract, event-model, openspec-contract, design-system) condense the docs for those agents. Update them when the docs they summarise change.
