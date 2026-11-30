@@ -73,8 +73,13 @@ arm64 | aarch64) arch=arm64 ;;
 *) die "unsupported CPU architecture $arch" ;;
 esac
 libc=
-if [ "$os" = linux ] && ls /lib/ld-musl-* >/dev/null 2>&1; then
-	libc=" (musl)"
+if [ "$os" = linux ]; then
+	# Globbing is off (set -f above); turn it on for the loader lookup only.
+	set +f
+	for loader in /lib/ld-musl-*; do
+		[ -e "$loader" ] && libc=" (musl)"
+	done
+	set -f
 fi
 target=${os}_$arch
 raw=${name}_${version}_$target$exe
