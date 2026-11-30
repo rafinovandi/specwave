@@ -727,6 +727,38 @@ func TestEnricherSeesLoggedID(t *testing.T) {
 	}
 }
 
+// An enricher sees the id an event keeps in the log, so an id it copies into
+// a derived event (the stage detector's trigger_id) stays valid, and ids it
+// makes afterwards sort after it.
+func TestEnricherSeesFinalID(t *testing.T) {
+	st := openStore(t, t.TempDir())
+	p := New(Options{Store: st, Enrichers: []func(string) Enricher{func(string) Enricher {
+		return EnricherFunc(func(e event.Event) []event.Event {
+			d := ev(e.SessionID, "main", event.KindNote, `{"type":"derived","trigger_id":"`+e.ID+`"}`)
+			return []event.Event{e, d}
+		})
+	}}})
+	late := ev("s1", "main", event.KindToolPost, "")
+	early := ev("s1", "main", event.KindToolPre, "")
+	p.Submit(late)
+	p.Submit(early) // smaller id, accepted second: it is renumbered
+	closeP(t, p)
+	evs := logOf(t, st, "s1")
+	if len(evs) != 4 {
+		t.Fatalf("log has %d events", len(evs))
+	}
+	for i := 1; i < len(evs); i++ {
+		if evs[i].ID <= evs[i-1].ID {
+			t.Errorf("log ids not increasing: %s then %s", evs[i-1].ID, evs[i].ID)
+		}
+	}
+	for _, i := range []int{1, 3} {
+		if got := payloadOf(t, evs[i])["trigger_id"]; got != evs[i-1].ID {
+			t.Errorf("derived event %d names trigger %v, the log holds %s", i, got, evs[i-1].ID)
+		}
+	}
+}
+
 // A publisher panic becomes a note; the event is in the log anyway.
 func TestPublisherPanic(t *testing.T) {
 	st := openStore(t, t.TempDir())

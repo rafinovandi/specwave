@@ -56,7 +56,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 13 | `add-parent-correlation` | `crew-correlation` | FR-31, FR-32, FR-40, FR-41, ARCH §7.2, ADR-043 (results written into the log; correlator first in the session pipeline) | go-backend | 09, 10 |
+| 13 | `add-parent-correlation` | `crew-correlation` | FR-31, FR-32, FR-40, FR-41, ARCH §7.2, ADR-043 (results written into the log; correlator right after the stage detector in the session pipeline) | go-backend | 09, 10 |
 | 14 | `add-context-meter` | `context-metering` | FR-50, FR-52, ARCH §7.3 | go-backend | 10 |
 | 15 | `add-ui-live-state` | `dashboard-live-state` | FR-83, reducer parity, ARCH §12 — **SEC** | frontend | 05, 12 |
 | 16 | `add-crew-canvas` | `crew-canvas` | FR-30, FR-33, FR-35, FR-51, FR-85 | frontend | 13, 14, 15 |
@@ -68,8 +68,8 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 18 | `add-stage-detection` | `openspec-stage-detection` | FR-20, FR-21, ARCH §7.1, R3 | openspec-integration | 07, 10 |
-| 19 | `add-openspec-reconciler` | `openspec-reconciliation` | FR-22, FR-24, FR-25, FR-26 | openspec-integration | 18 |
+| 18 | `add-stage-detection` | `openspec-stage-detection` | FR-20, FR-21, ARCH §7.1, R3, ADR-045; skill and Bash detection emit `stage.enter/exit` marked `payload.source` and a coalesced reconcile request; risk moderate (decision 2026-11-30: the projector and TypeScript fold of `stage.*` moved to 19) | openspec-integration | 07, 10 |
+| 19 | `add-openspec-reconciler` | `openspec-reconciliation` | FR-22, FR-24, FR-25, FR-26; projector and TypeScript fold of `stage.*` and `change.sync` (CLI over inference, moved from 18 on 2026-11-30); takes 18's reconcile requests | openspec-integration + go-backend + frontend | 18 |
 | 20 | `add-stage-pipeline-ui` | `stage-pipeline-view` | FR-23, FR-25 notice | frontend | 15, 19 |
 | 21 | `add-change-board` | `change-board` | FR-74, FR-76 | frontend | 20 |
 | 22 | `add-worktree-labels` | `worktree-labels` | FR-75 | harness-adapter + frontend | 07, 16 |

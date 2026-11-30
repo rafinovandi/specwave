@@ -46,9 +46,10 @@
 // id is not greater than the last id it appended a fresh event.NewID, so the
 // log, the projection cursor, and the SSE id always increase together. It
 // does so before the enrichers run, so an enricher that names the event by
-// id in what it derives (the parent correlator's raw_ref "event:<id>") names
-// the id the event is logged under, and checks again before each append. A
-// payload's request_id keeps the id the event was born with.
+// id in what it derives (the parent correlator's raw_ref "event:<id>", the
+// stage detector's trigger_id) names the id the event is logged under, and
+// checks again before each append. A payload's request_id keeps the id the
+// event was born with.
 //
 // # Fail open
 //

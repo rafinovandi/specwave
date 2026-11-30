@@ -11,6 +11,7 @@ import (
 
 	"github.com/santekno/specwave/internal/api"
 	"github.com/santekno/specwave/internal/config"
+	"github.com/santekno/specwave/internal/enrich/stage"
 	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/pipeline"
 	"github.com/santekno/specwave/internal/store"
@@ -35,7 +36,7 @@ func startIngest(projectDir string, paths runtimePaths, cfg config.Config, trans
 	if err != nil {
 		logger.Warn("event store unusable; sessions run in memory only", "dir", dir, "err", err)
 	}
-	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Transcripts: transcripts, Logger: logger})
+	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Transcripts: transcripts, Logger: logger, Stage: stage.New(stage.Options{ProjectDirs: projectDirNames(projectDir)})})
 	if err != nil {
 		// Only a broken adapter registry gets here; keep hooks failing open.
 		logger.Error("hook ingest not started", "err", err)
@@ -58,6 +59,18 @@ func meterFormats() map[string]transcript.Format {
 		home = ""
 	}
 	return api.TranscriptFormats(home, os.Getenv)
+}
+
+// projectDirNames returns the spellings of the project directory a hook's cwd
+// may use: as the server knows it and with symlinks resolved (on macOS a
+// temp or home directory is reached through a symlink), for the stage
+// detector's confinement of payload cwds.
+func projectDirNames(projectDir string) []string {
+	names := []string{projectDir}
+	if r, err := filepath.EvalSymlinks(projectDir); err == nil && r != projectDir {
+		names = append(names, r)
+	}
+	return names
 }
 
 // storeDir resolves store.dir against the project directory (TRD §7.3).

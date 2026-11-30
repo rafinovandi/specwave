@@ -1,0 +1,52 @@
+{
+  "openspec_version": "2.2.0",
+  "captured": "2026-11-30",
+  "how": "openspec init --tools claude --scope project --no-animation --force (run twice: the first run failed with ENOENT while installing the skills and the second completed), in an empty git repository, with HOME and XDG_CONFIG_HOME pointing at an empty directory and config workflows set to all twelve. Only directory names are recorded; no SKILL.md was read for this file.",
+  "roots": {
+    ".agents/skills": [
+      ".openspec-target",
+      "openspec",
+      "openspec-apply-change",
+      "openspec-archive-change",
+      "openspec-bulk-archive-change",
+      "openspec-continue-change",
+      "openspec-explore",
+      "openspec-ff-change",
+      "openspec-new-change",
+      "openspec-onboard",
+      "openspec-propose",
+      "openspec-sync-specs",
+      "openspec-update-change",
+      "openspec-verify-change"
+    ],
+    ".claude/skills": [
+      "openspec",
+      "openspec-apply-change",
+      "openspec-archive-change",
+      "openspec-bulk-archive-change",
+      "openspec-continue-change",
+      "openspec-explore",
+      "openspec-ff-change",
+      "openspec-new-change",
+      "openspec-onboard",
+      "openspec-propose",
+      "openspec-sync-specs",
+      "openspec-update-change",
+      "openspec-verify-change"
+    ]
+  },
+  "claude_skills_are_symlinks_to_agents_skills": true,
+  "global_scope_observed": {
+    "root": "~/.agents/skills",
+    "note": "Observed on the capture machine, installed 2026-11-28 by openspec init with the global scope and a custom profile of propose, explore, apply, update, sync, archive; ~/.claude/skills holds symlinks to them. Names only.",
+    "names": [
+      "openspec",
+      "openspec-apply-change",
+      "openspec-archive-change",
+      "openspec-explore",
+      "openspec-propose",
+      "openspec-sync-specs",
+      "openspec-update-change"
+    ]
+  }
+}

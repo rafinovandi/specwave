@@ -39,7 +39,7 @@ chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `
 `output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`) becomes
 `K_hash` + `K_len` in the adapter; `prompt_hash`/`prompt_len` are always present. `note` payloads
 always have `type`: `user_prompt`, `task_notification`, `skill`, `turn_end`, `notification`
-(Claude Code events with no v0 kind, ADR-032), `version_warning`, `unknown_event`,
+(Claude Code events with no v0 kind, ADR-032), `version_warning`, `unmapped_skill` (stage detector), `unknown_event`,
 `invalid_identifier`, `decode_error`, `invalid_event`, and from ingest `queue_full`
 (`dropped`, `dropped_total`), `pipeline_error` (`stage`, `count`; one per stage per event or per open), `hook_oversize` (`limit`), `unknown_harness`
 (`raw_len`), `response_rejected` (`event`, `responder`). `raw_ref` from the Claude Code adapter is
@@ -70,11 +70,11 @@ Handler (`internal/api`): decode → normalize → non-blocking submit to the bo
 `internal/pipeline`) → respond; the response is written before the append, so an acknowledged event
 still queued at a process kill is lost (ADR-041, TRD FR-11 as amended 2026-11-30). One dispatcher
 routes by `session_id` to one goroutine per session (inbox 1,024, at most 256 live, least recently
-used closed and reopened with recovery): enrich → redact → id order → fit → append → project →
+used closed and reopened with recovery): id order → enrich → redact → fit → append → project →
 publish (store before projector), each stage under `recover`. Redaction is `redact.Redactor.Event`,
 built once per store with the store's hash key (`pipeline.RedactFunc`), so the log and hub hold only
-`[redacted]` (ADR-038). An id not greater than the last appended gets a fresh `event.NewID`, so ids
-increase in log order; an event over the store's line limit is shrunk by `Fit`. The first event of
+`[redacted]` (ADR-038). An id not greater than the last appended gets a fresh `event.NewID` before the enrichers run, so ids
+increase in log order and a `trigger_id` an enricher copies stays valid; an event over the store's line limit is shrunk by `Fit`. The first event of
 any kind starts a session (cold start), and the session's log is recovered into the projection
 before its first new event; `serve` warms the latest session. `Append` writes the line to
 the OS at once (a process crash loses nothing acknowledged); fsync is batched per session: durable

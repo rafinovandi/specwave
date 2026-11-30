@@ -203,7 +203,7 @@ The relay animation through the orchestrator can be derived from these two event
 
 ### 5.5 Detecting OpenSpec stages (most to least reliable)
 
-1. `UserPromptExpansion` or the `Skill` tool with an OpenSpec skill name (`openspec-explore`, `-propose`, `-apply-change`, `-verify-change`, `-archive-change`, …). Exact names must be read from `.agents/skills`. **[names unverified]**
+1. `UserPromptExpansion` or the `Skill` tool with an OpenSpec skill name (`openspec-explore`, `-propose`, `-apply-change`, `-verify-change`, `-archive-change`, …). Names are read from the installed skill directories, with a fallback table. Recorded 2026-11-30 with `openspec init --tools claude`: OpenSpec 1.17.0 installs 12 skills in `.claude/skills` (`openspec-explore`, `-propose`, `-new-change`, `-continue-change`, `-ff-change`, `-apply-change`, `-verify-change`, `-archive-change`, `-bulk-archive-change`, `-sync-specs`, `-update-change`, `-onboard`) and 12 `/opsx:*` commands; 2.2.0 installs the same 12 skills plus the `openspec` router in `.agents/skills`, linked from `.claude/skills`, and no commands (`testdata/openspec/<version>/skills/layout.json`). **[verified]** The `Skill` tool's input field names (`skill`, `args`) are not yet recorded. **[reported]**
 2. `PostToolUse` Bash events running `openspec new change | status | instructions | validate | archive`.
 3. Polling `openspec status --all --json` and `openspec list --json` for ground truth.
 4. A change folder moving to `changes/archive/YYYY-MM-DD-<name>` marks Archive as done.
@@ -329,7 +329,7 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 - Whether later Claude Code releases keep the `AI_AGENT=claude-code_<ver>_harness` variable in the command-hook environment. It is not in the hooks reference (recorded on 2.1.332, §5.1), yet FR-14 depends on it; re-check when the tested version in TRD §9 moves.
 - Five `tool_input` keys used for the activity summary (`file_path`, `notebook_path`, `url`, `pattern`, `path`) are known only from the hooks reference; record an `Edit`, `Write`, `Read`, `Grep`, and `WebFetch` call to confirm them (§5.1).
 - Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session. Needs the hook ingest route (`add-hook-ingest`); the projector exists since `add-state-projector` (2026-11-28) (`add-hook-forwarder` task 4.3).
-- The exact OpenSpec 2.2 skill names to use as matchers.
+- The `Skill` tool's input field names (`skill`, `args`) on the stage detector's path; the OpenSpec 2.2 and 1.17 skill names themselves were recorded on 30 Nov 2026 (§5.5). **[reported]**
 - ~~Accuracy of parent/child correlation under parallel fan-out~~: final tree right in 7/7 re-addressed recorded fixtures (46 agents), 44/46 parents and 23/46 briefs right at `agent.spawn` (§5.2). **[verified]** on fixtures, 30 Nov 2026.
 - Start order of `SubagentStart` events under a real parallel fan-out. The fixtures use chosen orders. **[inference]** Follow-up: record a live six-way fan-out and compare.
 - Star counts for several repos come from aggregators and may lag by weeks.
