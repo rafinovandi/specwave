@@ -29,8 +29,9 @@ The plugin launchers run a downloaded or cached binary only when its SHA-256 equ
 3. **Pin.** Download `release-candidate` from that run, and on the same branch replace `bin/checksums.txt`:
 
    ```bash
-   gh run download <run-id> --name release-candidate --dir /tmp/specwave-rc
-   scripts/pin-checksums.sh /tmp/specwave-rc/checksums.txt   # writes bin/checksums.txt
+   rc=$(mktemp -d)
+   gh run download <run-id> --name release-candidate --dir "$rc"
+   scripts/pin-checksums.sh "$rc/checksums.txt"   # writes bin/checksums.txt
    git diff bin/checksums.txt
    ```
 
@@ -105,8 +106,10 @@ A version with a prerelease suffix skips only the demo requirement; every other 
      --certificate-identity "https://github.com/santekno/specwave/.github/workflows/release.yml@refs/tags/v$v" \
      --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt   # "Verified OK"
    shasum -a 256 --ignore-missing -c checksums.txt                                         # every downloaded file OK
-   gh attestation verify "specwave_${v}_linux_amd64.tar.gz" --repo santekno/specwave       # exit 0
-   gh attestation verify "specwave_${v}_darwin_arm64" --repo santekno/specwave             # exit 0
+   gh attestation verify "specwave_${v}_linux_amd64.tar.gz" --repo santekno/specwave \
+     --signer-workflow santekno/specwave/.github/workflows/release.yml --source-ref "refs/tags/v$v"   # exit 0
+   gh attestation verify "specwave_${v}_darwin_arm64" --repo santekno/specwave \
+     --signer-workflow santekno/specwave/.github/workflows/release.yml --source-ref "refs/tags/v$v"   # exit 0
    ```
 
    Also run the plugin launcher from a checkout of the rc branch with an empty cache, for example `env -i HOME="$(mktemp -d)" PATH=/usr/bin:/bin sh bin/specwave version`, and expect `specwave 0.1.0-rc.1 (commit none, built unknown, …)`.
@@ -136,7 +139,8 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --ignore-missing -c checksums.txt          # macOS: shasum -a 256 --ignore-missing -c checksums.txt
-gh attestation verify "specwave_${v}_linux_amd64.tar.gz" --repo santekno/specwave
+gh attestation verify "specwave_${v}_linux_amd64.tar.gz" --repo santekno/specwave \
+  --signer-workflow santekno/specwave/.github/workflows/release.yml --source-ref "refs/tags/v$v"
 ```
 
 Or let the installer do the checksum check (and the signature check when `cosign` is on `PATH`):
@@ -153,12 +157,12 @@ All release tooling runs in CI or on the maintainer's machine; none of it is in 
 |---|---|---|
 | GoReleaser | v2.20.3 | MIT |
 | cosign | v3.1.6 | Apache-2.0 |
-| Syft | v1.57.2 | Apache-2.0 |
+| Syft (Anchore's prebuilt release, downloaded by exact URL and cosign-verified by `scripts/install-syft.sh`; CI only, never shipped) | v1.57.2 | Apache-2.0; its Go dependency tree includes MPL-2.0 and other licences, allowed for CI tools that never ship (user decision 2026-11-30, TRD §14, ADR-021) |
 | actionlint (`go run`, not in `go.mod`) | v1.7.12 | MIT |
 | Playwright, `@playwright/test` | lockfile | Apache-2.0 |
 | axe-core, `@axe-core/playwright` (test-only, ADR-021) | lockfile | MPL-2.0 |
 | ShellCheck (runner-provided on `ubuntu-latest`, not downloaded or distributed) | runner image | GPL-3.0, CI-only exception (TRD §14, ADR-040) |
 | Actions: `actions/checkout`, `setup-go`, `setup-node`, `upload-artifact`, `download-artifact`, `attest-build-provenance`, `pnpm/action-setup`, `goreleaser/goreleaser-action` | pinned by SHA in the workflows | MIT |
-| Actions: `sigstore/cosign-installer`, `anchore/sbom-action/download-syft` | pinned by SHA | Apache-2.0 |
+| Action: `sigstore/cosign-installer` | pinned by SHA | Apache-2.0 |
 
 Every action is pinned to a full commit SHA with a version comment, and the Alpine test image by digest; `scripts/releasecheck` fails `make test` otherwise. Dependabot (`.github/dependabot.yml`) proposes updates for GitHub Actions and Go modules weekly.

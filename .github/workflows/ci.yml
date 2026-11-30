@@ -254,6 +254,8 @@ jobs:
     name: release snapshot
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      SYFT_CHECK_FOR_APP_UPDATE: 'false' # no network call from Syft
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -281,10 +283,19 @@ jobs:
       - name: Install web dependencies
         run: pnpm --dir web install --frozen-lockfile
 
-      - name: Install Syft
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          syft-version: v1.57.2
+          cosign-release: v3.1.6
+
+      # Anchore's prebuilt v1.57.2 release, downloaded by exact URL, used only
+      # after cosign verifies the checksums file against Anchore's release
+      # workflow identity and the archive matches it (scripts/install-syft.sh).
+      # A CI-only tool: nothing from it ships in a release.
+      - name: Install Syft
+        run: |
+          scripts/install-syft.sh "$RUNNER_TEMP/syft-bin"
+          echo "$RUNNER_TEMP/syft-bin" >> "$GITHUB_PATH"
 
       - name: Release version
         run: echo "SPECWAVE_VERSION=$(scripts/release-version.sh)" >> "$GITHUB_ENV"
@@ -319,16 +330,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           STRICT_PINS: ${{ inputs.strict-pins }}
-        run: |
-          set -eu
-          strict=
-          if [ "$STRICT_PINS" = true ]; then
-            strict=--strict
-          elif [ "$EVENT_NAME" = pull_request ] && [ "$(scripts/release-check.sh pins-changed "$BASE_SHA")" = changed ]; then
-            echo "this pull request changes the pins in bin/checksums.txt: every pin must equal this build"
-            strict=--strict
-          fi
-          scripts/release-check.sh pins dist/release/assets ${strict:+"$strict"}
+        run: scripts/release-check.sh pins-ci dist/release/assets
 
       - name: Upload the release candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -385,8 +387,11 @@ jobs:
     container:
       image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     steps:
+      # The package is pinned to the version in the Alpine 3.24 repository;
+      # when Alpine publishes a security update the install fails loudly and
+      # this line is bumped (its dependencies resolve from the same repository).
       - name: Install curl
-        run: apk add --no-cache curl
+        run: apk add --no-cache curl=8.23.0-r0
 
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

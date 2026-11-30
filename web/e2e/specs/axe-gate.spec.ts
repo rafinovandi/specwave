@@ -11,6 +11,7 @@
 // Not in e2e: "Gate fails on a tag" and the release itself (a workflow
 // property, checked by scripts/releasecheck TestWorkflowTriggers and the
 // release run).
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 
@@ -34,16 +35,24 @@ test('release-artifacts › Accessibility regression', async ({ page, step, scan
     await expect(page.locator('#low')).toBeVisible();
   });
 
-  await step('THEN the accessibility gate fails and names the finding', async () => {
-    let failure = '';
+  await step('THEN axe reports color-contrast as serious on the fixture element', async () => {
+    // The structured result, not a word in an error message: the gate keys on
+    // the rule's impact, so assert the rule id, the impact and the node.
+    const results = await new AxeBuilder({ page }).analyze();
+    const hit = results.violations.find((v) => v.id === 'color-contrast');
+    expect(hit, 'axe must report the color-contrast rule').toBeDefined();
+    expect(hit?.impact).toBe('serious');
+    expect(hit?.nodes.map((n) => n.target.join(' '))).toContain('#low');
+  });
+
+  await step('THEN the accessibility gate fails', async () => {
+    let failure: unknown;
     try {
       await scanView('contrast fixture');
     } catch (err) {
-      failure = String(err);
+      failure = err;
     }
-    expect(failure, 'scanView must reject a page with a serious axe finding (FR-84)').toContain('axe serious/critical findings');
-    expect(failure).toContain('color-contrast');
-    expect(failure).toContain('serious');
+    expect(failure, 'scanView must reject a page with a serious axe finding (FR-84)').toBeInstanceOf(Error);
   });
 });
 

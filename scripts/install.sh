@@ -107,6 +107,11 @@ if [ -z "$version" ]; then
 	version=${latest##*/}
 	version=${version#v}
 fi
+# Only [0-9A-Za-z.-] can be a release version; this rejects a newline (grep
+# matches per line) or a slash before the version reaches a URL or a path.
+case $version in
+'' | *[!0-9A-Za-z.-]*) die "not a release version: $version" ;;
+esac
 if ! printf '%s\n' "$version" |
 	grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
 	die "not a release version: $version"

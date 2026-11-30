@@ -25,9 +25,14 @@
 #       not every commit); with --strict it exits 1.
 #   scripts/release-check.sh pins-changed BASE
 #       Prints "changed" when a pin line (64 hex digits and an asset name) of
-#       bin/checksums.txt differs between commit BASE and HEAD, else
-#       "unchanged"; header comments do not count. CI runs the strict pins
-#       check on a pull request only when this prints "changed" (the pin PR).
+#       bin/checksums.txt differs between commit BASE and HEAD, or the file is
+#       not a regular 100644 blob at either, else "unchanged"; header comments
+#       do not count. An unknown BASE exits 1.
+#   scripts/release-check.sh pins-ci DIR
+#       The CI pin step: pins DIR --strict when STRICT_PINS=true or when
+#       EVENT_NAME=pull_request and pins-changed BASE_SHA does not print
+#       "unchanged"; otherwise report only. An unknown or empty BASE_SHA on a
+#       pull request fails.
 #
 # The version is SPECWAVE_VERSION, or scripts/release-version.sh when unset.
 # Exit 0 on success, 1 on any failed check, with one line per problem.
@@ -57,7 +62,7 @@ die() {
 }
 
 usage() {
-	die "usage: scripts/release-check.sh binary PATH OS ARCH | dist DIR [--pinned] | pins DIR [--strict] | pins-changed BASE"
+	die "usage: scripts/release-check.sh binary PATH OS ARCH | dist DIR [--pinned] | pins DIR [--strict] | pins-changed BASE | pins-ci DIR"
 }
 
 sha256() {
@@ -126,7 +131,7 @@ check_binary() {
 	got=$(sha256 "$bin")
 	if [ "${SPECWAVE_REQUIRE_PINNED:-}" = 1 ]; then
 		pinned=$(lookup "$pins_file" "$asset")
-		[ -n "$pinned" ] || die "no pinned checksum for $asset in bin/checksums.txt; pin before tagging (docs/RELEASING.md)"
+		[ -n "$pinned" ] || die "no pinned checksum for $asset in bin/checksums.txt (built sha256 $got); pin before tagging (docs/RELEASING.md)"
 		[ "$got" = "$pinned" ] ||
 			die "rebuilt $asset is $got but bin/checksums.txt pins $pinned; the tag does not reproduce the pinned build (NFR-12, ADR-039)"
 		say notice "$asset $size bytes, sha256 $got equals the pin"
@@ -135,17 +140,46 @@ check_binary() {
 	fi
 }
 
-# pins_changed BASE: do the pin lines of bin/checksums.txt differ between BASE
-# and HEAD? Prints changed or unchanged.
+# pins_changed BASE: do the pins of bin/checksums.txt differ between BASE and
+# HEAD? Prints changed or unchanged. A pin line is read the way lookup() and
+# the launchers read it (leading blanks allowed). A file that is not a regular
+# 100644 blob at BASE or HEAD (a symlink swap, an executable bit) counts as
+# changed. An unknown BASE is an error, never "unchanged".
 pins_changed() {
 	base=$1
 	git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null || die "unknown base commit $base"
+	for rev in "$base" HEAD; do
+		mode=$(git -C "$root" ls-tree "$rev" -- bin/checksums.txt | awk '{ print $1; exit }')
+		if [ -n "$mode" ] && [ "$mode" != 100644 ]; then
+			echo changed
+			return 0
+		fi
+	done
 	if git -C "$root" diff -U0 "$base" HEAD -- bin/checksums.txt |
-		grep -Eq '^[+-][0-9a-fA-F]{64}[[:space:]]'; then
+		grep -Eq '^[+-][[:space:]]*[0-9a-fA-F]{64}[[:space:]]'; then
 		echo changed
 	else
 		echo unchanged
 	fi
+}
+
+# pins_ci DIR: the pin comparison of the CI snapshot job. Strict on a release
+# tag (STRICT_PINS=true) and on a pull request unless its pin lines are
+# provably unchanged (PR base BASE_SHA, EVENT_NAME=pull_request); any other
+# event only reports. Failing to tell (an unknown or empty BASE_SHA) fails the
+# step instead of silently reporting.
+pins_ci() {
+	strict=0
+	if [ "${STRICT_PINS:-}" = true ]; then
+		strict=1
+	elif [ "${EVENT_NAME:-}" = pull_request ]; then
+		changed=$(pins_changed "${BASE_SHA:-}") || exit 1
+		if [ "$changed" != unchanged ]; then
+			say notice "this pull request changes bin/checksums.txt: every pin must equal this build"
+			strict=1
+		fi
+	fi
+	check_pins "$1" "$strict"
 }
 
 # pins DIR STRICT: compare DIR/checksums.txt with bin/checksums.txt.
@@ -167,7 +201,7 @@ check_pins() {
 		[ -n "$built" ] || die "no line for $asset in $sums"
 		pinned=$(lookup "$pins_file" "$asset")
 		if [ -z "$pinned" ]; then
-			[ "$strict" = 1 ] && say error "no pinned checksum for $asset in bin/checksums.txt" >&2
+			[ "$strict" = 1 ] && say error "no pinned checksum for $asset in bin/checksums.txt (built sha256 $built)" >&2
 			bad=1
 			continue
 		fi
@@ -299,6 +333,11 @@ pins)
 pins-changed)
 	[ "$#" -eq 1 ] || usage
 	pins_changed "$1"
+	;;
+pins-ci)
+	[ "$#" -eq 1 ] || usage
+	load_version
+	pins_ci "$1"
 	;;
 *) usage ;;
 esac

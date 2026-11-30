@@ -98,6 +98,9 @@ runtime or build-time deps, nor anything in `web/dist` or the binary (so no Vite
 Second exception (user decision 2026-11-30, ADR-040): a GPL tool may run in CI only when preinstalled
 on the runner image (today ShellCheck on `ubuntu-latest`); never vendored, downloaded, linked, or
 distributed. AGPL not covered.
+Third exception (user decision 2026-11-30, ADR-021): non-permissive licences such as MPL-2.0 are allowed
+for release and CI tools never distributed whose code never enters the binary, `web/dist`, or a release
+asset (today Syft, which writes the SBOMs; outputs such as SBOM files are data).
 `make lint` enforces it for Go modules (`scripts/licensecheck`; reviewed `module@version` exceptions in
 `scripts/licensecheck/allowlist.txt`, which can never waive a forbidden licence).
 Never combine the Specwave and OpenSpec logos or imply Specwave is official OpenSpec.

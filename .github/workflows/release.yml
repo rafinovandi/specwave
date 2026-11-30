@@ -115,6 +115,7 @@ jobs:
     env:
       SPECWAVE_VERSION: ${{ needs.version.outputs.version }}
       SPECWAVE_REQUIRE_PINNED: '1'
+      SYFT_CHECK_FOR_APP_UPDATE: 'false' # no network call from Syft (NFR-10 spirit)
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,10 +141,14 @@ jobs:
         with:
           cosign-release: v3.1.6
 
+      # Anchore's prebuilt v1.57.2 release, downloaded by exact URL, used only
+      # after cosign verifies the checksums file against Anchore's release
+      # workflow identity and the archive matches it (scripts/install-syft.sh).
+      # A CI-only tool: nothing from it ships in a release.
       - name: Install Syft
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          syft-version: v1.57.2
+        run: |
+          scripts/install-syft.sh "$RUNNER_TEMP/syft-bin"
+          echo "$RUNNER_TEMP/syft-bin" >> "$GITHUB_PATH"
 
       - name: Install GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
