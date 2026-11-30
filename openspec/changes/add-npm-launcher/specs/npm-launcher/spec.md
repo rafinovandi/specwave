@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets users start Specwave with `npx specwave` on any supported platform, while guaranteeing that only a binary matching the pinned release checksum is ever executed.
+Lets users start Specwave with `npx @santekno/specwave` on any supported platform, while guaranteeing that only a binary matching the pinned release checksum is ever executed.
 
 ## ADDED Requirements
 
@@ -29,13 +29,13 @@ The launcher SHALL store a verified binary under `~/.cache/specwave/<version>/` 
 
 #### Scenario: Second run offline
 - **WHEN** a verified binary is cached and the network is unavailable
-- **THEN** `npx specwave` starts the binary without any download
+- **THEN** `npx @santekno/specwave` starts the binary without any download
 
 ### Requirement: Pass arguments and exit code through
 The launcher SHALL pass all command-line arguments, stdio, and signals to the binary unchanged and SHALL exit with the binary's exit code (FR-02).
 
 #### Scenario: Demo flag
-- **WHEN** the user runs `npx specwave --demo`
+- **WHEN** the user runs `npx @santekno/specwave --demo`
 - **THEN** the binary receives `--demo` and the launcher exits with the binary's exit code
 
 ### Requirement: No runtime dependencies
@@ -49,5 +49,5 @@ The npm package SHALL declare no runtime dependencies and SHALL run on Node 18 o
 The launcher MUST download only over HTTPS from the project's GitHub Releases URL for the pinned version, and MUST NOT run any install script (FR-02, NFR-10).
 
 #### Scenario: No postinstall
-- **WHEN** the package is installed with `npm install specwave`
+- **WHEN** the package is installed with `npm install @santekno/specwave`
 - **THEN** no install, preinstall, or postinstall script runs

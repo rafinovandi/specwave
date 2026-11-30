@@ -1,13 +1,15 @@
 # Release on a version tag only (ARCHITECTURE §14, docs/RELEASING.md).
 #
 #   version -> gates (ci.yml) -> web -> release: GoReleaser into a draft,
-#   verify, attest, publish (last step)
+#   verify, attest, publish (last step) -> npm (only when the repository
+#   variable NPM_PUBLISH is 'true', in the "npm" environment)
 #
 # A tag is pushed only with the user's explicit approval. The release job runs
 # in the "release" environment; protect it with required reviewers so a
 # second approval is needed before anything is signed or uploaded. Before the
 # tag, bin/checksums.txt must pin this version's binaries (build -> pin -> tag);
-# the rebuild here must reproduce them byte for byte (ADR-039).
+# the rebuild here must reproduce them byte for byte (ADR-039); so must
+# npm/checksums.json (scripts/pin-npm-checksums.sh).
 name: release
 
 on:
@@ -172,6 +174,11 @@ jobs:
           scripts/release-check.sh dist dist/release/assets --pinned
           ls -l dist/release/assets
 
+      # The npm launcher pins the same binaries (ADR-039): npm/checksums.json
+      # must equal this release's checksums.txt, all five lines.
+      - name: npm pins equal the release
+        run: scripts/pin-npm-checksums.sh --check --strict dist/release/assets/checksums.txt
+
       - name: Verify the checksums signature
         env:
           IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
@@ -193,3 +200,57 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+  # Publishes the npm launcher, after the release is public. It runs only when
+  # the repository variable NPM_PUBLISH is 'true' (set it after the R6 naming
+  # checkpoint, docs/RELEASING.md) and, in the "npm" environment, only after
+  # its required reviewers approve. No signing identity and no build code run
+  # here: the package is the files in npm/, with pins that must equal the
+  # published checksums.txt. The token is the secret NPM_TOKEN of the "npm"
+  # environment; --provenance records this workflow in the npm registry.
+  npm:
+    name: publish npm package
+    needs: [version, release]
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read # gh release download of the public release
+      id-token: write # npm provenance
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+
+      - name: Pins equal the published checksums.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/release"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern checksums.txt --dir "$RUNNER_TEMP/release"
+          scripts/pin-npm-checksums.sh --check --strict "$RUNNER_TEMP/release/checksums.txt"
+
+      - name: Test the launcher
+        run: node --test npm/spec/*.test.js
+
+      # A prerelease version goes to the "next" tag, never to "latest".
+      - name: Publish with provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -eu
+          tag=latest
+          case $VERSION in *-*) tag=next ;; esac
+          npm publish ./npm --provenance --access public --tag "$tag" --ignore-scripts

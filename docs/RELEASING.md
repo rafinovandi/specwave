@@ -32,8 +32,11 @@ The plugin launchers run a downloaded or cached binary only when its SHA-256 equ
    rc=$(mktemp -d)
    gh run download <run-id> --name release-candidate --dir "$rc"
    scripts/pin-checksums.sh "$rc/checksums.txt"   # writes bin/checksums.txt
-   git diff bin/checksums.txt
+   scripts/pin-npm-checksums.sh                   # writes npm/checksums.json from bin/checksums.txt
+   git diff bin/checksums.txt npm/checksums.json
    ```
+
+   The npm launcher pins the same binaries as the plugin launchers (ADR-046). `make lint` and CI fail when `npm/checksums.json` differs from `bin/checksums.txt`, and the release run requires it to equal the release's `checksums.txt`, so commit both files together.
 
    Push the commit. Because the pull request now changes the pin lines of `bin/checksums.txt` (a header-only edit does not count), CI rebuilds and **fails unless every pin equals the rebuilt binary** (`release-check: notice: bin/checksums.txt pins all five specwave <version> binaries and they equal this build`). Change nothing else after pinning; any source change needs a new pin.
 4. **Check the release gate.** Every P0 requirement is covered by an archived change, the install matrix is green on all six legs, and for a non-prerelease version the demo replay check passes (it fails until `add-demo-session` lands). Review the checklist below.
@@ -51,8 +54,9 @@ The plugin launchers run a downloaded or cached binary only when its SHA-256 equ
    2. runs every CI gate (`ci.yml` as a called workflow) with strict pins and, for a version without a prerelease suffix, the demo check required;
    3. builds the web bundle in a job without release permissions;
    4. in the `release` environment, runs GoReleaser into a **draft** release; a post-build hook fails the run on a binary of 25 MB or more, a cgo build, a VCS stamp, or a SHA-256 that differs from `bin/checksums.txt`;
-   5. re-checks every asset against `checksums.txt` and the pins, verifies the cosign bundle against the workflow identity, attests provenance for every file in `checksums.txt`;
-   6. publishes the draft, as the last step.
+   5. re-checks every asset against `checksums.txt` and the pins, requires `npm/checksums.json` to equal that `checksums.txt` (`scripts/pin-npm-checksums.sh --check --strict`), verifies the cosign bundle against the workflow identity, attests provenance for every file in `checksums.txt`;
+   6. publishes the draft;
+   7. only when the repository variable `NPM_PUBLISH` is `true`, and after the reviewers of the `npm` environment approve: the `npm` job re-checks the pins against the published `checksums.txt`, runs `node --test npm/spec/*.test.js`, and runs `npm publish ./npm --provenance --access public` (a prerelease version goes to the `next` tag). Without the variable the job is skipped and nothing reaches npm.
 
    A failure anywhere leaves at most a draft, which is not public. Delete the draft and the tag only with the user's approval, fix, and start again from step 1 or 3.
 8. **After the release.** Users who installed the plugin from `main` between steps 5 and 7 saw the launcher's fail-open line (`cannot download …`) until the release became public; it works from then on. Later commits change the binaries but not the pins: the pins keep describing the released version until the next release, and CI reports that as a warning, not a failure.
@@ -63,6 +67,8 @@ To reproduce a candidate locally, use the Go in `.go-version` (for example `GOTO
 
 - [ ] **R6 naming checkpoint (blocks the first npm publish).** Do not run the first `npm publish` until the maintainer re-confirms the TRD R6 naming decision (TRD header note, RESEARCH.md §8, ADR-015, TRD §13 R6): the package is `@santekno/specwave`, never the unscoped `specwave`; the name constant (`internal/brand.Name`, and the copies `scripts/releasecheck` and the plugin tests check) matches it; the README and the site carry the "Not SpecWeave" notice.
 - [ ] The plugin, the binary, and the npm package carry the same SemVer version (`scripts/release-version.sh --tag v<version>` prints it).
+- [ ] `npm/checksums.json` pins the same five binaries as `bin/checksums.txt` (`scripts/pin-npm-checksums.sh --check --strict`), and `make release-snapshot npm-dry-run` (or CI's `release snapshot` job) packed the package and ran `npm publish --dry-run`.
+- [ ] The `npm install test` CI legs are green on all five platforms (the packed package, run with `npx`, downloads, verifies, caches, runs offline the second time, and refuses a tampered binary).
 - [ ] `bin/checksums.txt` pins all five binaries of this version, and the pin pull request's CI was green.
 - [ ] Release checksums are signed and an SBOM is attached to the release (TRD §14).
 - [ ] The demo session replays on every platform and a clean-machine install meets G1 (TRD §11 release gate).
@@ -88,6 +94,14 @@ The `release` job of `release.yml` runs in the `release` environment. Without pr
    gh api repos/santekno/specwave/environments/release/deployment-branch-policies --jq '.branch_policies[] | {name, type}'
    # expect {"name":"v*","type":"tag"}
    ```
+
+### 1b. Prepare npm publishing (after the R6 naming checkpoint)
+
+Nothing reaches npm until all of this is done, each step with the user's approval, and the first `npm publish` waits for the R6 naming checkpoint below.
+
+1. *Settings → Environments → New environment*, name `npm`, with **Required reviewers** and the tag rule `v*`, as for `release`.
+2. Create an npm automation token that can publish `@santekno/specwave` and store it as the secret `NPM_TOKEN` of the `npm` environment (not as a repository secret).
+3. Set the repository variable `NPM_PUBLISH` to `true` (*Settings → Secrets and variables → Actions → Variables*). While it is unset, the `npm` job of `release.yml` is skipped.
 
 ### 2. Rehearse with a prerelease tag
 
