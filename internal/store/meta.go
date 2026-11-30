@@ -16,8 +16,14 @@ import (
 // MetaVersion is the version of the meta.json format.
 const MetaVersion = 0
 
-// maxMetaBytes caps a meta.json read; the file is a few hundred bytes.
+// maxMetaBytes caps a meta.json read. The file is a few hundred bytes plus
+// at most MaxMetaChanges change ids of up to event.MaxIdentLen bytes each
+// (about 33 KiB at worst).
 const maxMetaBytes = 64 << 10
+
+// MaxMetaChanges caps Meta.ChangeIDs, matching the projector's MaxChanges:
+// change ids past it are not listed.
+const MaxMetaChanges = 256
 
 const (
 	logName     = "events.jsonl"
@@ -38,6 +44,19 @@ type Meta struct {
 	LastTS         time.Time `json:"last_ts"`
 	Events         int       `json:"events"`
 	LastID         string    `json:"last_id,omitempty"`
+	// ChangeIDs are the distinct non-empty change_id values of the log, in
+	// first-seen order, at most MaxMetaChanges; ids that fail
+	// event.ValidIdent are left out. /v1/sessions lists them.
+	ChangeIDs []string `json:"change_ids,omitempty"`
+}
+
+// clone returns m with its own ChangeIDs, so a copy handed out never shares
+// the backing array observe appends to.
+func (m Meta) clone() Meta {
+	if m.ChangeIDs != nil {
+		m.ChangeIDs = append([]string(nil), m.ChangeIDs...)
+	}
+	return m
 }
 
 // observe folds one appended or recovered event into m.
@@ -54,6 +73,22 @@ func (m *Meta) observe(e event.Event) {
 	if e.HarnessVersion != "" {
 		m.HarnessVersion = e.HarnessVersion
 	}
+	m.observeChange(e.ChangeID)
+}
+
+// observeChange adds id to ChangeIDs when it is new. Most events repeat the
+// previous change id, so the last entry is checked first.
+func (m *Meta) observeChange(id string) {
+	n := len(m.ChangeIDs)
+	if id == "" || (n > 0 && m.ChangeIDs[n-1] == id) || n >= MaxMetaChanges || !event.ValidIdent(id) {
+		return
+	}
+	for _, c := range m.ChangeIDs {
+		if c == id {
+			return
+		}
+	}
+	m.ChangeIDs = append(m.ChangeIDs, id)
 }
 
 func newMeta(sessionID string) Meta {

@@ -61,6 +61,12 @@ type ingestT struct {
 	st  *store.Store
 	h   http.Handler
 	dir string
+	// closed is set by the first close (or by a test that closed in
+	// itself). It lives on the ingestT, not in a package-level set, so a
+	// finished test's Ingest (its pipeline's 4096-slot queue, about 1 MB)
+	// becomes garbage: a package-level set kept every one alive and the
+	// load tests' NFR-02 memory reading counted them (CI follow-up).
+	closed atomic.Bool
 }
 
 // newIngestT builds an Ingest over a scratch store and the real handler.
@@ -84,10 +90,8 @@ func newIngestT(t *testing.T, mod func(*IngestOptions)) *ingestT {
 	return it
 }
 
-var closedIngests sync.Map
-
 func (it *ingestT) close(t *testing.T) {
-	if _, done := closedIngests.LoadOrStore(it, true); done {
+	if it.closed.Swap(true) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -4,9 +4,12 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -201,19 +204,104 @@ func BenchmarkRecover100k_NFR02_NFR06(b *testing.B) {
 	}
 }
 
-// recoveryTolerant bounds the fastest of three recovery starts when timing
-// is not strict: twice the NFR-02/NFR-06 one second.
-const recoveryTolerant = 2 * time.Second
+// recoveryRefFactor bounds the fastest of three recovery starts when timing
+// is not strict: below this many times the fastest of three referenceDecode
+// runs over the same log, measured interleaved with the starts on the same
+// runner. A fixed bound did not hold on shared runners: 938 ms to 1.23 s per
+// start on CI (PR #20) and 2.12 s at best on the go.mod-minimum (Go 1.23)
+// job of PR #26, where a local start takes about 0.1 to 0.6 s; the
+// reference slows down with the runner. Measured locally (Go 1.27.4,
+// GOMAXPROCS 1, 2, 4, 8, 12), recovery over reference was 0.68 to 1.09 (best
+// over best), so a recovery three times slower than normal fails on every
+// one of those (2.04 and above), and a normal one has about twice the
+// margin.
+const recoveryRefFactor = 2
+
+// referenceDecode returns how long the least work of a recovery takes on
+// this runner: event.Decode of every line of the log at path, on as many
+// goroutines as the store decodes with (decoders), each over its own byte
+// range of the file, with nothing else (no batching, index, meta or fold).
+// It fails the test unless it decoded exactly want lines.
+func referenceDecode(tb testing.TB, path string, want int) time.Duration {
+	tb.Helper()
+	start := time.Now()
+	fi, err := os.Stat(path)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	size, w := fi.Size(), int64(decoders())
+	var (
+		wg    sync.WaitGroup
+		lines atomic.Int64
+		errMu sync.Mutex
+		first error
+	)
+	fail := func(err error) {
+		errMu.Lock()
+		defer errMu.Unlock()
+		if first == nil {
+			first = err
+		}
+	}
+	for i := int64(0); i < w; i++ {
+		// A line belongs to the range holding its first byte: start one byte
+		// early and skip through the first newline, so a line that begins
+		// exactly at lo is kept.
+		lo, hi := size*i/w, size*(i+1)/w
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			f, err := os.Open(path)
+			if err != nil {
+				fail(err)
+				return
+			}
+			defer f.Close()
+			pos := max(lo-1, 0)
+			r := bufio.NewReaderSize(io.NewSectionReader(f, pos, size-pos), 256<<10)
+			if lo > 0 {
+				skip, err := r.ReadSlice('\n')
+				pos += int64(len(skip))
+				if err != nil {
+					return // no line starts in this range
+				}
+			}
+			for pos < hi {
+				line, err := r.ReadBytes('\n')
+				pos += int64(len(line))
+				if n := len(line); n > 0 && line[n-1] == '\n' {
+					if _, derr := event.Decode(line[:n-1]); derr != nil {
+						fail(derr)
+						return
+					}
+					lines.Add(1)
+				}
+				if err != nil {
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	d := time.Since(start)
+	if first != nil {
+		tb.Fatalf("reference decode: %v", first)
+	}
+	if n := lines.Load(); n != int64(want) {
+		tb.Fatalf("reference decode read %d lines, want %d", n, want)
+	}
+	return d
+}
 
 // TestRecover100kUnderOneSecond_NFR02_NFR06 is the "Large log" scenario as a
 // test: a 100,000-event log is streamed completely and in order, with a
 // usable index, and recovery takes under one second on each of three timed
 // starts through the server start path. Under -race the time bound is not
 // asserted and only the correctness start runs. On CI (strictTiming false)
-// the fastest of the three starts must stay under recoveryTolerant: shared
-// runners measured 938 ms to 1.23 s per start where a local run takes about
-// 0.2 s, so the strict bound flaked there (PR #20, Go 1.23 job), while a
-// recovery three times slower than CI's still fails.
+// the fastest of the three starts must stay under recoveryRefFactor times
+// the fastest referenceDecode of the same log on the same runner, which
+// holds on a slow or busy runner and still fails a recovery three times
+// slower than normal (see recoveryRefFactor).
 func TestRecover100kUnderOneSecond_NFR02_NFR06(t *testing.T) {
 	if testing.Short() {
 		t.Skip("100k-event recovery skipped in -short mode")
@@ -268,8 +356,10 @@ func TestRecover100kUnderOneSecond_NFR02_NFR06(t *testing.T) {
 				return
 			}
 
-			var times []time.Duration
+			logPath := filepath.Join(dir, sessionsDir, scaleSession, logName)
+			var times, refs []time.Duration
 			for run := 0; run < 3; run++ {
+				refs = append(refs, referenceDecode(t, logPath, scaleEventCount))
 				fold := newFoldStub()
 				st, _, rec, d := recoverOnce(t, dir, scaleSession, fold.apply)
 				times = append(times, d)
@@ -280,11 +370,13 @@ func TestRecover100kUnderOneSecond_NFR02_NFR06(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			t.Logf("NFR-02/NFR-06: %d events, %.1f MiB, recovery per start %v (strict=%v)",
-				scaleEventCount, float64(size)/(1<<20), times, strictTiming())
+			best, ref := min(times[0], times[1], times[2]), min(refs[0], refs[1], refs[2])
+			t.Logf("NFR-02/NFR-06: %d events, %.1f MiB, recovery per start %v, reference decode %v on %d goroutines, best ratio %.2f (strict=%v)",
+				scaleEventCount, float64(size)/(1<<20), times, refs, decoders(), float64(best)/float64(ref), strictTiming())
 			if !strictTiming() {
-				if best := min(times[0], times[1], times[2]); best >= recoveryTolerant {
-					t.Errorf("NFR-02/NFR-06 (tolerant): fastest recovery of %d events took %v, want < %v", scaleEventCount, best, recoveryTolerant)
+				if bound := recoveryRefFactor * ref; best >= bound {
+					t.Errorf("NFR-02/NFR-06 (tolerant): fastest recovery of %d events took %v, want < %v (%d × the fastest reference decode, %v)",
+						scaleEventCount, best, bound, recoveryRefFactor, ref)
 				}
 				return
 			}

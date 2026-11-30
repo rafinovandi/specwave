@@ -19,6 +19,7 @@ import (
 	"github.com/santekno/specwave/internal/api"
 	"github.com/santekno/specwave/internal/brand"
 	"github.com/santekno/specwave/internal/config"
+	"github.com/santekno/specwave/internal/hub"
 )
 
 const (
@@ -279,13 +280,22 @@ func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveO
 	for _, w := range warnings {
 		cfgLog.Warn(w.String(), "key", w.Key, "source", string(w.Origin.Source))
 	}
+	// The SSE hub (add-state-stream-api): the pipeline publishes each
+	// appended, projected event into it, and GET /v1/stream reads it.
+	events := hub.New(hub.Options{})
 	// Store, hash key, pipeline (add-hook-ingest), and the context meter
 	// (add-context-meter). Opened after the listener, so only the start that
 	// owns the port writes the log and tails transcripts.
-	ingest := startIngest(e.dir, paths, cfg, meterFormats(), logger)
+	ingest, st := startIngest(e.dir, paths, cfg, meterFormats(), logger, events)
 	srv := newHTTPServer(api.NewHandler(api.Options{
 		Version: version, PID: pid, Port: info.Port, Token: token, Logger: logger, Config: cfg, Ingest: ingest,
+		Hub: events, Store: st, Live: ingest.Pipeline(),
 	}), logger)
+	// Shutdown waits for handlers to return; closing the hub ends every
+	// open /v1/stream so a viewing tab cannot hold the stop for the full
+	// shutdown timeout. The pipeline, closed after Shutdown, may still
+	// publish; a closed hub drops those events (they are in the log).
+	srv.RegisterOnShutdown(events.Close)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 

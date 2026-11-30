@@ -141,7 +141,14 @@ func TestNewHandlerRoutes(t *testing.T) {
 	if !ok {
 		t.Fatal("NewHandler does not return the guarded server")
 	}
-	want := []route{{pattern: "GET /healthz", access: Public}, {pattern: "POST /v1/hooks/{harness}", access: Public}, {pattern: "/", access: Public}}
+	want := []route{
+		{pattern: "GET /healthz", access: Public},
+		{pattern: "POST /v1/hooks/{harness}", access: Public},
+		{pattern: "/", access: Public},
+		{pattern: "GET /v1/state", access: TokenRequired},
+		{pattern: "GET /v1/stream", access: TokenOrQuery},
+		{pattern: "GET /v1/sessions", access: TokenRequired},
+	}
 	if len(s.routes) != len(want) {
 		t.Fatalf("routes = %+v, want %+v", s.routes, want)
 	}

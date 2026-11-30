@@ -376,38 +376,17 @@ func (s *Store) ReadAfter(sessionID, afterID string) ([]event.Event, error) {
 // an unsupported version, or not this session's are skipped. An error from
 // fn stops the read and is returned.
 func (s *Store) ReadAfterFunc(sessionID, afterID string, fn func(event.Event) error) error {
-	if !validSessionName(sessionID) {
-		return ErrInvalidSessionID
-	}
-	s.mu.Lock()
-	sess, ok := s.open[sessionKey(sessionID)]
-	s.mu.Unlock()
-	if ok && sess.id == sessionID && !sess.Degraded() {
+	if sess, err := s.liveSession(sessionID); err != nil || sess != nil {
+		if err != nil {
+			return err
+		}
 		return sess.ReadAfterFunc(afterID, fn)
 	}
-	dir, err := s.findDir(sessionID)
-	if errors.Is(err, fs.ErrNotExist) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if err := checkPath(dir, true); err != nil {
-		return err
-	}
-	f, err := openChecked(filepath.Join(dir, logName), os.O_RDONLY|oNonBlock, 0, false)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	f, size, err := s.openClosedLog(sessionID)
+	if err != nil || f == nil {
 		return err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return fmt.Errorf("store: stat %s: %w", sessionID, err)
-	}
-	size := fi.Size() // a closed log does not grow; read a fixed extent
 	var off int64
 	if afterID != "" && event.ValidID(afterID) {
 		off, err = findAfter(io.NewSectionReader(f, 0, size), sessionID, afterID)
@@ -419,6 +398,85 @@ func (s *Store) ReadAfterFunc(sessionID, afterID string, fn func(event.Event) er
 		return fn(e)
 	})
 	return err
+}
+
+// Has reports whether id is the id of an event in sessionID's log, so a
+// reader can tell a resume point from an id ReadAfterFunc would treat as
+// unknown (it then streams the whole log; /v1/stream asks the client to
+// resynchronise instead, FR-83). An open, healthy session answers from its
+// index; otherwise the log is scanned like ReadAfterFunc's first pass. It
+// returns ErrNotFound when the session has no directory and false for an
+// empty or non-canonical id.
+func (s *Store) Has(sessionID, id string) (bool, error) {
+	sess, err := s.liveSession(sessionID)
+	if err != nil {
+		return false, err
+	}
+	if sess != nil {
+		if !event.ValidID(id) {
+			return false, nil
+		}
+		return sess.has(id)
+	}
+	f, size, err := s.openClosedLog(sessionID)
+	if err != nil || f == nil {
+		return false, err
+	}
+	defer f.Close()
+	if !event.ValidID(id) {
+		return false, nil
+	}
+	off, err := findAfter(io.NewSectionReader(f, 0, size), sessionID, id)
+	if err != nil {
+		return false, fmt.Errorf("store: read %s: %w", sessionID, err)
+	}
+	return off > 0, nil
+}
+
+// liveSession returns sessionID's open session when it is healthy, nil when
+// the session is closed or degraded (its log is then read from disk), or
+// ErrInvalidSessionID.
+func (s *Store) liveSession(sessionID string) (*Session, error) {
+	if !validSessionName(sessionID) {
+		return nil, ErrInvalidSessionID
+	}
+	s.mu.Lock()
+	sess, ok := s.open[sessionKey(sessionID)]
+	s.mu.Unlock()
+	if ok && sess.id == sessionID && !sess.Degraded() {
+		return sess, nil
+	}
+	return nil, nil
+}
+
+// openClosedLog opens the log of a session that is not open for writing and
+// returns it with its size: a closed log does not grow, so readers use a
+// fixed extent. A session without a directory gives ErrNotFound; one with a
+// directory but no log gives a nil file and no error.
+func (s *Store) openClosedLog(sessionID string) (*os.File, int64, error) {
+	dir, err := s.findDir(sessionID)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, 0, ErrNotFound
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := checkPath(dir, true); err != nil {
+		return nil, 0, err
+	}
+	f, err := openChecked(filepath.Join(dir, logName), os.O_RDONLY|oNonBlock, 0, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, 0, fmt.Errorf("store: stat %s: %w", sessionID, err)
+	}
+	return f, fi.Size(), nil
 }
 
 // errFound stops findAfter's scan.

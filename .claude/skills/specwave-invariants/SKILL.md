@@ -45,9 +45,9 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 
 - **Harness isolation.** Harness field names (`tool_use_id`, `hook_event_name`, `agent_transcript_path`, …)
   appear only under `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`,
-  `store`, `redact` import `event` only; `api` composes. Both halves are enforced by `internal/archtest`, run by
+  `store`, `redact`, `hub` import `event` only; `api` composes. Both halves are enforced by `internal/archtest`, run by
   `make test`: only `internal/api` may import `internal/adapter/...`, and each tree in
-  `archtest.EventOnly` (`internal/store`, `internal/project`, `internal/enrich`, `internal/redact`) may
+  `archtest.EventOnly` (`internal/store`, `internal/project`, `internal/enrich`, `internal/redact`, `internal/hub`) may
   import, from this module, only `internal/event` and its own subtree (test imports count).
   `internal/archtest` also fails when a non-test Go file outside `internal/adapter/` names a Claude
   Code hook field (`archtest.ClaudeCodeFields`) in a string literal or struct tag; downstream code
