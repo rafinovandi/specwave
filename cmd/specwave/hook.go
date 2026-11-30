@@ -151,6 +151,8 @@ func forwardHook(ctx context.Context, e env, cfg hookConfig) {
 		Path:      api.HookPath(cfg.harness),
 		Payload:   payload,
 		UserAgent: brand.Name + "-hook/" + version,
+		// FR-14: the harness version command hooks inherit (ADR-033).
+		HarnessVersion: harnessVersion(fw, e.environ),
 	})
 	if err != nil {
 		hookDebugf(cfg, "POST to port %d: %v", port, err)
@@ -258,6 +260,15 @@ func hookPort(p runtimePaths) (int, error) {
 		return 0, fmt.Errorf("%s records port %d", p.serverJSON, rec.Port)
 	}
 	return rec.Port, nil
+}
+
+// harnessVersion returns the version the harness put in the environment,
+// or "" when the harness has no such variable.
+func harnessVersion(fw api.HookForwarder, environ []string) string {
+	if fw.Version == nil {
+		return ""
+	}
+	return fw.Version(environ)
 }
 
 func hookDebugf(cfg hookConfig, format string, args ...any) {

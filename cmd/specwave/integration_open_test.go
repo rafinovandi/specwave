@@ -68,10 +68,9 @@ func TestBinaryDetachOpen(t *testing.T) {
 	if r.stderr != "" {
 		t.Errorf("stderr %q", r.stderr)
 	}
-	opened, _ := os.ReadFile(openedLog)
-	if string(opened) != link+"\n" {
-		t.Errorf("opener got %q, want %q", opened, link)
-	}
+	// The opener runs detached from serve (openerWait), so its log may lag
+	// serve's exit: poll it rather than read it once.
+	waitOpened(t, openedLog, link+"\n")
 
 	// Authenticated and rejected requests against the live server.
 	for _, rq := range []struct {
@@ -107,10 +106,7 @@ func TestBinaryDetachOpen(t *testing.T) {
 	if got, _ := readServerInfo(p.serverJSON); got.PID != s.PID {
 		t.Errorf("attach replaced the server: %+v", got)
 	}
-	opened, _ = os.ReadFile(openedLog)
-	if string(opened) != link+"\n"+link+"\n" {
-		t.Errorf("opener log after attach %q", opened)
-	}
+	waitOpened(t, openedLog, link+"\n"+link+"\n")
 
 	r3 := runBin(t, dir, "stop")
 	if r3.code != 0 {
@@ -129,6 +125,24 @@ func TestBinaryDetachOpen(t *testing.T) {
 	}
 	if !bytes.Contains(log, []byte("request rejected")) || !bytes.Contains(log, []byte("reason=host")) {
 		t.Errorf("server.log lacks the guard rejections:\n%s", log)
+	}
+}
+
+// waitOpened polls the fake opener's log until it holds want, for up to
+// 5 s, and fails with what it last read.
+func waitOpened(t *testing.T, path, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got, _ := os.ReadFile(path)
+		if string(got) == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("opener log %q, want %q", got, want)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

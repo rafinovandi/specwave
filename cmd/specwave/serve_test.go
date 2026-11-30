@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -188,11 +190,17 @@ func TestServeWritesRuntimeFile(t *testing.T) {
 			t.Errorf("token file mode = %o, want %o", m, fileMode)
 		}
 	}
-	// No temp files left behind by the atomic writes.
+	// No temp files left behind by the atomic writes. hash_key is the
+	// content-hash key (add-hook-ingest), mode 0600.
 	entries, _ := os.ReadDir(p.run)
 	for _, ent := range entries {
-		if ent.Name() != "server.json" && ent.Name() != "token" {
+		if ent.Name() != "server.json" && ent.Name() != "token" && ent.Name() != "hash_key" {
 			t.Errorf("unexpected file %s in run/", ent.Name())
+		}
+	}
+	if runtime.GOOS != "windows" {
+		if m := fileMode0(t, p.hashKey); m != fileMode {
+			t.Errorf("hash_key mode = %o, want %o", m, fileMode)
 		}
 	}
 
@@ -509,5 +517,18 @@ func TestServeOtherLoopbackStillProbed(t *testing.T) {
 	code, out, _ := runCmd(t, dir, "serve", "--host", "::1", "--port", "0")
 	if code != exitOK || !strings.Contains(out, "already running") {
 		t.Errorf("attach: exit %d stdout %q", code, out)
+	}
+}
+
+// Stage 5: a slow or stalled request body cannot hold a connection open
+// for ever; the approval hold is on the write side and has no write
+// timeout.
+func TestHTTPServerTimeouts(t *testing.T) {
+	srv := newHTTPServer(http.NotFoundHandler(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if srv.ReadHeaderTimeout != 5*time.Second || srv.ReadTimeout != 10*time.Second || srv.IdleTimeout != 60*time.Second {
+		t.Errorf("timeouts: header %s, read %s, idle %s", srv.ReadHeaderTimeout, srv.ReadTimeout, srv.IdleTimeout)
+	}
+	if srv.WriteTimeout != 0 {
+		t.Errorf("WriteTimeout %s would cut the approval hold", srv.WriteTimeout)
 	}
 }

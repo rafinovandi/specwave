@@ -60,10 +60,16 @@ func TestModesSetExactly(t *testing.T) {
 	}
 	st, _ := openStore(t, Options{Dir: dir})
 	mustOpenSession(t, st, "s1")
-	for _, p := range []string{dir, filepath.Join(dir, sessionsDir), sdir} {
+	for _, p := range []string{filepath.Join(dir, sessionsDir), sdir} {
 		if got := mode(t, p); got != 0o700 {
 			t.Errorf("%s: mode %04o, want 0700", p, got)
 		}
+	}
+	// store.dir existed before Open: it may be a directory the user keeps
+	// other things in (or, from a project file, one outside the store's
+	// control), so its mode is left alone (stage 5, SEC-05).
+	if got := mode(t, dir); got != 0o755 {
+		t.Errorf("existing store dir: mode %04o, want 0755 (not tightened)", got)
 	}
 	if got := mode(t, filepath.Join(sdir, logName)); got != 0o600 {
 		t.Errorf("log mode %04o, want 0600", got)

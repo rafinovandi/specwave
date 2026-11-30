@@ -184,7 +184,7 @@ func (s *Store) OpenSessionFunc(sessionID string, fn func(event.Event) error) (*
 
 	rec, err := sess.open(fn)
 	sess.mu.Unlock()
-	if errors.Is(err, ErrCaseConflict) || errors.Is(err, errStopped) {
+	if errors.Is(err, ErrCaseConflict) || errors.Is(err, ErrNotSessionDir) || errors.Is(err, errStopped) {
 		s.forget(sess)
 		sess.stopFlusher()
 		return nil, Recovery{}, err
@@ -221,7 +221,10 @@ func (sess *Session) open(fn func(event.Event) error) (Recovery, error) {
 	if _, err := s.findDir(sess.id); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Recovery{}, err
 	}
-	if err := ensureDir(sess.dir, false); err != nil {
+	if err := checkAdoptable(sess.dir); err != nil {
+		return Recovery{}, err
+	}
+	if err := ensureDir(sess.dir, false, true); err != nil {
 		return Recovery{}, err
 	}
 	path := filepath.Join(sess.dir, logName)
@@ -674,4 +677,37 @@ func (sess *Session) Close() error {
 
 	sess.st.forget(sess)
 	return err
+}
+
+// checkAdoptable reports ErrNotSessionDir when dir exists, is not empty,
+// and holds neither events.jsonl nor meta.json: such a directory belongs to
+// something else, and opening a session there would write into it, chmod
+// it, and later let retention delete it. A missing or empty directory, or
+// one with either file, is fine; an unsafe entry is left to ensureDir.
+func checkAdoptable(dir string) error {
+	if err := checkPath(dir, true); err != nil {
+		return nil // missing (created next) or unsafe (refused by ensureDir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("store: read %s: %w", dir, err)
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	if holdsSessionFile(dir) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s holds neither %s nor %s", ErrNotSessionDir, dir, logName, metaName)
+}
+
+// holdsSessionFile reports whether dir has an events.jsonl or a meta.json
+// entry (of any type: an unsafe one is refused later, when it is opened).
+func holdsSessionFile(dir string) bool {
+	for _, n := range []string{logName, metaName} {
+		if _, err := os.Lstat(filepath.Join(dir, n)); err == nil {
+			return true
+		}
+	}
+	return false
 }

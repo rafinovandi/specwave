@@ -2,17 +2,21 @@
 
 ## Why
 
-Hooks are Specwave's only input from the agent. The endpoint that receives them must never be the reason a session stalls (ARCHITECTURE §1 principle 1, NFR-05) and must acknowledge fast enough that users do not feel it (NFR-01). This change wires adapter → enrich → store → project into a running pipeline behind that endpoint.
+Hooks are Specwave's only input from the agent. The endpoint that receives them must never be the reason a session stalls (ARCHITECTURE §1 principle 1, NFR-05) and must acknowledge fast enough that users do not feel it (NFR-01). This change wires adapter → enrich → redact → store → project into a running pipeline behind that endpoint, and finishes the follow-ups earlier changes left for it (store wiring, hash key, harness version).
 
 ## What Changes
 
-- Add `POST /v1/hooks/{harness}`: loopback only, no token, body ≤ 1 MiB (SEC-04).
-- Always answer 2xx with an empty body or a JSON object; malformed input gets `{}` and a `note` event (ARCHITECTURE §8).
-- Decode with the registered adapter, push events onto a bounded channel (4,096), respond immediately.
-- Run one pipeline goroutine per session: enrich → append → project → publish.
-- On a full channel, drop the event, count the drop, record a `note` with the counter, still answer 200.
-- Provide a response-composer seam so later changes (approvals, steering) can contribute a hook response without touching the handler.
-- Unknown harness names answer `{}` and record a `note`.
+- Add `POST /v1/hooks/{harness}`: no token, loopback peer only, body ≤ 1 MiB (SEC-04), registered behind the existing Host → Origin guard.
+- Always answer 200 with an empty body or a JSON object; malformed input gets `{}` and a `note` event (ARCHITECTURE §8). The only non-2xx answers are `403` for a foreign `Host`/`Origin` (guard) and for a non-loopback peer; real hook traffic never has either.
+- Decode with the registered adapter, submit events to a bounded global queue (4,096), respond immediately; `PermissionRequest` with no decision gets an empty body.
+- New package `internal/pipeline`: a dispatcher fans the queue out to one goroutine per session running enrich → redact → append → project → publish, with recover around every stage, increasing ids in log order, oversize events shrunk to fit the store's 2 MiB line, cold start on any first event, and recovery of the session's log into the projection when the session opens.
+- On a full queue, drop the event, count the drop, record one `queue_full` note per session per second with the counts, still answer 200.
+- Responder seam for later changes (approvals, steering, pause), with an output guard: only a hook-contract shape for the event is sent (`claudecode.ResponseAllowed`, the forwarder's own check); anything else is discarded, `{}` sent, and a `response_rejected` note recorded.
+- Publish seam (`pipeline.Publisher`, event plus its canonical JSON line) for the SSE hub of `add-state-stream-api`; snapshot seam (`Pipeline.State`) taken on the session goroutine.
+- `serve` opens the event store at `store.dir` with `store.keep` (store task 2.7), recovers the latest session at start, creates and keeps the HMAC content-hash key in `.specwave/run/hash_key` (`0600`, 32 random bytes, kept across restarts and `stop`, never logged) and passes it to the adapter, and passes `store.capture_content` to the adapter.
+- FR-14: the `specwave hook` forwarder sends the `AI_AGENT` version as `X-Specwave-Harness-Version`; the handler sets `adapter.Meta.HarnessVersion`.
+- Redaction: `redact.Redactor.Event` (`add-secret-redaction`, merged 2026-11-30, #18) runs on every event through `pipeline.RedactFunc`, built once per store with the store's hash key in `internal/api` (`redactorFor`), so `store.capture_content: true` stores content only after masking. Without any redaction stage (a guard, never the built-in case) capture is forced off.
+- Test fixes: `TestBinaryDetachOpen` polls the opener log; `TestStage3ForwarderLatency` asserts its 50 ms bound only in strict mode (no `-race`, `CI` unset), like `internal/store`.
 
 ## Capabilities
 
@@ -23,11 +27,13 @@ Hooks are Specwave's only input from the agent. The endpoint that receives them 
 
 ## Impact
 
-- **Owner sub-agent:** `specwave-go-backend`; load test and fail-open checks with `specwave-qa-engineer`; fixture contract check by `specwave-harness-adapter`
-- **Depends on:** `add-claude-code-adapter`, `add-event-store`, `add-state-projector` (none archived yet)
-- **Covers:** FR-06, FR-11, FR-12, FR-13, SEC-04, SEC-07, SEC-12, FR-6D, NFR-01, NFR-05
-- **Paths:** `internal/api/` (hook handler, responder seam), `internal/hub/` (publish seam), `cmd/specwave/` (wiring)
-- **SEC:** yes (hook endpoint). Reviewed by `specwave-security-reviewer` before archive.
-- **Docs:** ARCHITECTURE §6 Concurrency model (global channel + dispatcher to per-session goroutines), ARCHITECTURE §8 `POST /v1/hooks/{harness}` (responder guard that discards forbidden bodies), ARCHITECTURE §15 (ingest queue full), `.claude/skills/specwave-hook-contract` Allowed responses (verify), `.claude/skills/specwave-event-model` Pipeline (verify).
-- **Non-TRD additions:** the responder output guard (a responder body containing `updatedInput` or `continue: false` is discarded and `{}` returned) enforces FR-6D/SEC-12 at the seam; recorded in ARCHITECTURE §8.
-- **Out of scope:** SSE and state endpoints (`add-state-stream-api`), token auth (`add-api-auth-guard`; hooks carry no token), permission holds (`add-approval-broker`), note and pause responses (`add-steering-queue`, `add-soft-pause`), redaction (`add-secret-redaction`), command-hook forwarder (`add-hook-forwarder`).
+- **Owner sub-agent:** `specwave-go-backend`; load test and fail-open checks with `specwave-qa-engineer`; fixture contract check by `specwave-harness-adapter` (the forwarder header and `claudecode.VersionFromEnviron` touch their files: `internal/forward`, `internal/adapter/claudecode/fields.go`).
+- **Depends on:** `add-claude-code-adapter` (archived 2026-11-29), `add-event-store` (archived 2026-11-29), `add-state-projector` (archived 2026-11-29), `add-crewevent-schema` and `add-config-loading` and `add-api-auth-guard` (archived 2026-11-28), `add-hook-forwarder` (merged #10, not archived). `add-secret-redaction` (ROADMAP row 28) merged first by user decision 2026-11-28 (main `7e4936b`, #18, after `add-release-pipeline` `98937a4`, #17); this change is rebased onto it and wires it in (task 3.8).
+- **Covers:** FR-06, FR-11, FR-12, FR-13, FR-14 (version plumbing), SEC-04, SEC-05 (hash key file), SEC-06 (capture only with masking), SEC-07, SEC-12, FR-6D, NFR-01, NFR-05, NFR-06; TRD §7.3 `store.dir`, `store.keep`, `store.capture_content`.
+- **Paths:** `internal/api/` (hook handler, responder seam and guard, ingest composition), `internal/pipeline/` (new: queue, dispatcher, session goroutines, publish and enricher seams, fit), `internal/forward/` (version header), `internal/adapter/claudecode/fields.go` (`VersionFromEnviron`), `cmd/specwave/` (store, hash key, wiring, forwarder header, two test fixes). `internal/hub/` stays a stub: the hub is `add-state-stream-api`'s; it implements `pipeline.Publisher`.
+- **SEC:** yes (hook endpoint, hash key, redaction ordering). Reviewed by `specwave-security-reviewer` before archive.
+- **Docs:** ARCHITECTURE §4 (new `internal/pipeline` line), §6 Concurrency model (dispatcher, per-session inbox, id order, redact seam, cold start, recovery at start), §8 `POST /v1/hooks/{harness}` (responses, responder output guard, non-loopback 403, version header), §9 (`run/hash_key`; `serve` passes `store.dir`/`store.keep`), §13 (ADR-033 wiring done), §15 (ingest queue full, unusable hash key), §16 new ADR-041 and ADR-042 and the ADR-033 status; TRD FR-14 acceptance ("until then" clause), TRD §7.3 `store.dir`/`store.keep` rows ("from `add-hook-ingest`"); docs/CONFIG.md `store.dir`/`store.keep` rows; CLAUDE.md "Current state"; `.claude/skills/specwave-hook-contract` (version header no longer pending), `.claude/skills/specwave-event-model` (pipeline: dispatcher, id reorder, new note types `queue_full`, `pipeline_error`, `hook_oversize`, `unknown_harness`, `response_rejected`); ROADMAP row 33 (task 4.3 now possible). RESEARCH.md: no change (no new hook field).
+- **Non-TRD additions:** the responder output guard (FR-6D/SEC-12 at the seam), the `X-Specwave-Harness-Version` header name (ADR-033 left it open), the `hash_key` file name, five note types, and the id re-assignment rule. Recorded in ADR-041 and ADR-042.
+- **FR-11 decision (user, 2026-11-30): option (a).** Amend TRD FR-11 to "a crash after the event is appended loses nothing; acknowledged events still in the queue are lost on a process crash", and mark ADR-041 Accepted. Done in the docs group: TRD FR-11 amended, ADR-041 Accepted 2026-11-30, the "pending a user decision" wording removed from ARCHITECTURE §6.
+- **Contradiction found (resolved by the decision above, FR-11 amended):** TRD FR-11 says "append it to a durable log before acknowledging; a crash after the 200 response loses no event". ARCHITECTURE §6 (handlers enqueue, then respond), this change's design, and the redaction wiring rule of `add-secret-redaction` (mask after the response is written, before append) all answer before the append. As built, an event acknowledged but still in the queue when the process is killed is lost; the window is the queue latency (measured milliseconds; up to the backlog under load). Options: (a) amend FR-11 to "a crash after the event is appended loses nothing; acknowledged events in the queue are lost on a process crash" (ADR-041 as written); (b) hold the response until the append, which puts redaction (about 10 ms for a 1 MiB event) on the hook path and breaks the redaction rule. ADR-041 was Proposed until the user decided (option (a), 2026-11-30).
+- **Out of scope:** SSE and state endpoints and the hub (`add-state-stream-api`, which implements `pipeline.Publisher` and uses `Pipeline.State`), permission holds (`add-approval-broker`), note and pause responses (`add-steering-queue`, `add-soft-pause`), the redaction rules themselves (`add-secret-redaction`), enrichers (`add-parent-correlation`, `add-stage-detection`, `add-context-meter`, `add-openspec-reconciler`, which plug into `pipeline.Enricher` or `Pipeline.Submit`).

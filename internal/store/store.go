@@ -40,6 +40,12 @@ var (
 	ErrEventTooLarge    = errors.New("store: event longer than MaxLineBytes")
 	ErrInvalidEvent     = errors.New("store: event not for this session or without a canonical id")
 	ErrNotFound         = errors.New("store: session not found")
+	// ErrNotSessionDir: a session's directory exists, is not empty, and
+	// holds neither events.jsonl nor meta.json, so it is not this store's
+	// (store.dir may name a directory with other contents). It is never
+	// adopted, written, chmodded, or pruned; the caller runs that session
+	// in memory.
+	ErrNotSessionDir = errors.New("store: directory exists and is not a session of this store")
 )
 
 // Options configures Open.
@@ -133,9 +139,9 @@ func Open(opts Options) (*Store, error) {
 	}
 	if opts.Dir == "" {
 		s.unusable = errors.New("store: empty store directory")
-	} else if err := ensureDir(opts.Dir, true); err != nil {
+	} else if err := ensureDir(opts.Dir, true, false); err != nil {
 		s.unusable = err
-	} else if err := ensureDir(s.sessions, false); err != nil {
+	} else if err := ensureDir(s.sessions, false, true); err != nil {
 		s.unusable = err
 	}
 	if s.unusable != nil {
@@ -257,8 +263,15 @@ func (s *Store) pruneOne(name string, cutoff time.Time) (bool, error) {
 		s.log.Warn("store: prune skipped an entry", "err", err)
 		return false, nil
 	}
+	m, metaErr := readMeta(dir)
+	if !isSessionDir(dir, name, m, metaErr) {
+		// Not recognisably a session of this store (store.dir may name a
+		// directory that holds other things): never removed.
+		s.log.Warn("store: prune skipped a directory that holds no session log", "name", name)
+		return false, nil
+	}
 	last := fi.ModTime()
-	if m, err := readMeta(dir); err == nil && !m.LastTS.IsZero() {
+	if metaErr == nil && !m.LastTS.IsZero() {
 		last = m.LastTS
 	}
 	if !last.Before(cutoff) {
@@ -271,10 +284,23 @@ func (s *Store) pruneOne(name string, cutoff time.Time) (bool, error) {
 	return true, nil
 }
 
+// isSessionDir reports whether dir is recognisably a session directory of
+// this store: it holds events.jsonl as a regular file owned by this user
+// with one hard link, or a meta.json (already read into m, metaErr nil)
+// whose session_id is name.
+func isSessionDir(dir, name string, m Meta, metaErr error) bool {
+	if err := checkPath(filepath.Join(dir, logName), false); err == nil {
+		return true
+	}
+	return metaErr == nil && m.SessionID == name
+}
+
 // List returns the recorded sessions, newest first by first event time,
 // then by id. Open sessions report their in-memory metadata; others read
 // meta.json. A session whose meta.json is missing or unreadable is listed
-// with only its SessionID set.
+// with only its SessionID set. A directory holding neither events.jsonl nor
+// meta.json (an empty one, or one that is not this store's; see
+// ErrNotSessionDir) is not listed, so nothing warms or opens it.
 func (s *Store) List() ([]Meta, error) {
 	if s.unusable != nil {
 		return nil, s.unusable
@@ -296,6 +322,9 @@ func (s *Store) List() ([]Meta, error) {
 		dir := filepath.Join(s.sessions, name)
 		if err := checkPath(dir, true); err != nil {
 			continue
+		}
+		if !holdsSessionFile(dir) {
+			continue // not this store's (ErrNotSessionDir), or an empty directory
 		}
 		m, err := readMeta(dir)
 		if err != nil || m.SessionID != name {

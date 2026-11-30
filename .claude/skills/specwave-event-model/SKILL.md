@@ -40,7 +40,9 @@ chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `
 `K_hash` + `K_len` in the adapter; `prompt_hash`/`prompt_len` are always present. `note` payloads
 always have `type`: `user_prompt`, `task_notification`, `skill`, `turn_end`, `notification`
 (Claude Code events with no v0 kind, ADR-032), `version_warning`, `unknown_event`,
-`invalid_identifier`, `decode_error`, `invalid_event`. `raw_ref` from the Claude Code adapter is
+`invalid_identifier`, `decode_error`, `invalid_event`, and from ingest `queue_full`
+(`dropped`, `dropped_total`), `pipeline_error` (`stage`, `count`; one per stage per event or per open), `hook_oversize` (`limit`), `unknown_harness`
+(`raw_len`), `response_rejected` (`event`, `responder`). `raw_ref` from the Claude Code adapter is
 `hook:<event>#<16 hex of the body's HMAC>` (no `#…` without a key); the raw body is kept only in notes.
 
 Compatibility (NFR-07, ARCH §5, ADR-020):
@@ -64,14 +66,22 @@ new-writer, non-compact, `v1`). OTel GenAI mapping lives in `internal/event/otel
 
 ## Pipeline
 
-Handler: decode → normalize → push to bounded channel (4096) → respond. One pipeline goroutine per
-session: enrich → redact → append → project → publish (store before projector; `redact.Redactor.Event`
-masks secrets so the log and hub hold only `[redacted]`, ADR-038). `Append` writes the line to
+Handler (`internal/api`): decode → normalize → non-blocking submit to the bounded queue (4096,
+`internal/pipeline`) → respond; the response is written before the append, so an acknowledged event
+still queued at a process kill is lost (ADR-041, TRD FR-11 as amended 2026-11-30). One dispatcher
+routes by `session_id` to one goroutine per session (inbox 1,024, at most 256 live, least recently
+used closed and reopened with recovery): enrich → redact → id order → fit → append → project →
+publish (store before projector), each stage under `recover`. Redaction is `redact.Redactor.Event`,
+built once per store with the store's hash key (`pipeline.RedactFunc`), so the log and hub hold only
+`[redacted]` (ADR-038). An id not greater than the last appended gets a fresh `event.NewID`, so ids
+increase in log order; an event over the store's line limit is shrunk by `Fit`. The first event of
+any kind starts a session (cold start), and the session's log is recovered into the projection
+before its first new event; `serve` warms the latest session. `Append` writes the line to
 the OS at once (a process crash loses nothing acknowledged); fsync is batched per session: durable
 within 100 ms (adaptive timer armed at `FlushInterval − (overhead estimate + 10 ms)`) or at 256
 pending events, never blocking `Append` (ADR-035). Hub client
 buffer 256; slow client dropped and resyncs from `/v1/state`. Full channel: still 200, count drop
-in a `note`. I/O enrichers (transcript tailer, OpenSpec poller) run in own goroutines and emit
+in a `queue_full` `note` (one per session per second). I/O enrichers (transcript tailer, OpenSpec poller) run in own goroutines and emit
 ordinary events back into the pipeline.
 
 ## Projection
@@ -141,7 +151,9 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 `internal/store` (ARCH §9, ADR-035…037). `<store.dir>/sessions/<session_id>/events.jsonl`
 (append-only, `O_APPEND`, one canonical object per line in one `write`) + `meta.json` (harness,
 versions, first/last ts, count, last id: an unsynced cache rebuilt from the log; `List` reads it).
-`store.dir` defaults to `./.specwave`; `run/` always stays in the project's `./.specwave/run/`.
+`store.dir` defaults to `./.specwave`; `run/` always stays in the project's `./.specwave/run/`. A
+`store.dir` from the project file must resolve inside the project (symlinks resolved), else a warning
+and `./.specwave`; user file, env, and flag values are used as given (ARCH §9, §11).
 Session ids pass `ValidIdent`; a case-only variant of an open or existing session dir gives
 `ErrCaseConflict`. `Append` errors: `ErrInvalidEvent` (wrong session or id), `ErrEventTooLarge`
 (> `MaxLineBytes` = 2 MiB), `ErrDegraded`.
@@ -161,7 +173,7 @@ at once; the server keeps going in memory, banner on, export off, until restart.
 `serve --open` (`0600`, removed on stop). `store.capture_content: false` keeps only
 hashes and lengths of prompts, tool I/O, and message bodies, applied in the adapter (ARCH §9). Every
 `K_hash` is HMAC-SHA-256 under a per-store random key (`Options.HashKey`, created by
-`add-hook-ingest` in `.specwave/run`, `0600`); no key or a key shorter than 32 bytes means no hash, never plain SHA-256. Capture on
+`serve` in `.specwave/run/hash_key`, `0600`, kept across restarts); no key or a key shorter than 32 bytes means no hash, never plain SHA-256. Capture on
 caps each content value at 64 KiB encoded (`K_truncated` + `K_hash` + `K_len`), so lines stay under
 the store's 2 MiB cap. `decode_error`: `raw_hash`/`raw_len` over the raw bytes; `raw_text` only with
 capture on. Redaction adds payload `redacted` (masked span count, only when ≥ 1) and, on failure,

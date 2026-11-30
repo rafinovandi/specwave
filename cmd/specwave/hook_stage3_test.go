@@ -9,9 +9,9 @@ package main
 // empty or exactly one JSON object, and stderr is empty unless
 // SPECWAVE_DEBUG=1 (FR-06, NFR-05).
 //
-// Not covered here: the full-ingest-queue check needs the real hook route
-// (POST /v1/hooks/claude-code with its 4096-slot channel), owned by change
-// add-hook-ingest.
+// The full-ingest-queue check against the real hook route is
+// TestHookQueueFull in internal/api and TestIngestFailOpenFakeHarness here
+// (add-hook-ingest).
 
 import (
 	"bufio"

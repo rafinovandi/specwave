@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/santekno/specwave/internal/brand"
 )
 
 // MaxBytes is the largest payload forwarded and the largest response body
@@ -30,6 +32,15 @@ const MaxBytes = 1 << 20
 // Host is the only address the forwarder connects to (SEC-01, SEC-04). A host
 // found in the runtime file is never used.
 const Host = "127.0.0.1"
+
+// HarnessVersionHeader carries the harness version the forwarder learned
+// from its environment (FR-14, ADR-033): X-Specwave-Harness-Version. The hook
+// handler passes it to the adapter as adapter.Meta.HarnessVersion. HTTP
+// hooks never send it.
+var HarnessVersionHeader = http.CanonicalHeaderKey("x-" + brand.Name + "-harness-version")
+
+// maxHarnessVersion bounds the header value.
+const maxHarnessVersion = 64
 
 // ErrTooLarge reports a payload or response body over MaxBytes.
 var ErrTooLarge = errors.New("larger than 1 MiB")
@@ -54,6 +65,10 @@ type Request struct {
 	Payload []byte // sent unchanged
 	// UserAgent is sent as the User-Agent header when not empty.
 	UserAgent string
+	// HarnessVersion is sent as HarnessVersionHeader when it is a short
+	// version string (digits and dots, at most 64 bytes); anything else is
+	// not sent.
+	HarnessVersion string
 }
 
 // Post sends req to http://127.0.0.1:<port><path> and returns the response
@@ -75,6 +90,9 @@ func Post(ctx context.Context, req Request) ([]byte, error) {
 	if req.UserAgent != "" {
 		hr.Header.Set("User-Agent", req.UserAgent)
 	}
+	if versionLike(req.HarnessVersion) {
+		hr.Header.Set(HarnessVersionHeader, req.HarnessVersion)
+	}
 	res, err := client.Do(hr)
 	if err != nil {
 		return nil, err
@@ -88,6 +106,20 @@ func Post(ctx context.Context, req Request) ([]byte, error) {
 		return nil, fmt.Errorf("response body: %w", err)
 	}
 	return body, nil
+}
+
+// versionLike reports whether v is 1 to maxHarnessVersion digits and dots,
+// so it can never break the request's header block.
+func versionLike(v string) bool {
+	if v == "" || len(v) > maxHarnessVersion {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		if c := v[i]; c != '.' && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // client never uses a proxy, never follows a redirect (which could carry the

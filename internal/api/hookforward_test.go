@@ -10,7 +10,7 @@ func TestHookPath(t *testing.T) {
 
 func TestHookForwarderFor(t *testing.T) {
 	fw, ok := HookForwarderFor(DefaultHarness)
-	if !ok || fw.Event == nil || fw.Held == nil || fw.Allowed == nil {
+	if !ok || fw.Event == nil || fw.Held == nil || fw.Allowed == nil || fw.Version == nil {
 		t.Fatalf("HookForwarderFor(%q) = %+v, %v", DefaultHarness, fw, ok)
 	}
 	if ev := fw.Event([]byte(`{"hook_event_name":"PermissionRequest"}`)); ev != "PermissionRequest" || !fw.Held(ev) {

@@ -88,7 +88,9 @@ func TestRejectLimiterNoDropsNoSummary(t *testing.T) {
 	var calls int
 	l := newRejectLimiter(2, time.Hour, func(int, time.Duration) { calls++ })
 	now := time.Now()
-	if !l.allow(now) || !l.allow(now) {
+	// Two separate calls: allow consumes a slot each time.
+	first, second := l.allow(now), l.allow(now)
+	if !first || !second {
 		t.Fatal("first two not allowed")
 	}
 	l.flush()

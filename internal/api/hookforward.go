@@ -22,7 +22,12 @@ type HookForwarder struct {
 	Held func(event string) bool
 	// Allowed reports whether a response body to event, already known to be
 	// one JSON object, is a contract shape that may be printed on stdout.
+	// The hook handler applies the same check to responder output.
 	Allowed func(event string, body []byte) bool
+	// Version returns the harness version found in a command hook's
+	// environment (KEY=value pairs), or "" (FR-14, ADR-033). The forwarder
+	// sends it as forward.HarnessVersionHeader.
+	Version func(environ []string) string
 }
 
 // HookForwarderFor returns the forwarder parts for harness, or false for a
@@ -34,6 +39,7 @@ func HookForwarderFor(harness string) (HookForwarder, bool) {
 			Event:   claudecode.HookEventName,
 			Held:    claudecode.Held,
 			Allowed: claudecode.ResponseAllowed,
+			Version: claudecode.VersionFromEnviron,
 		}, true
 	}
 	return HookForwarder{}, false
