@@ -56,7 +56,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 13 | `add-parent-correlation` | `crew-correlation` | FR-31, FR-32, FR-40, FR-41, ARCH §7.2 | go-backend | 09, 10 |
+| 13 | `add-parent-correlation` | `crew-correlation` | FR-31, FR-32, FR-40, FR-41, ARCH §7.2, ADR-043 (results written into the log; correlator first in the session pipeline) | go-backend | 09, 10 |
 | 14 | `add-context-meter` | `context-metering` | FR-50, FR-52, ARCH §7.3 | go-backend | 10 |
 | 15 | `add-ui-live-state` | `dashboard-live-state` | FR-83, reducer parity, ARCH §12 — **SEC** | frontend | 05, 12 |
 | 16 | `add-crew-canvas` | `crew-canvas` | FR-30, FR-33, FR-35, FR-51, FR-85 | frontend | 13, 14, 15 |

@@ -11,6 +11,11 @@
 // (NFR-07). A payload that is missing, not a JSON object, or has a field of
 // the wrong type is read as if that field were absent.
 //
+// After each event's rule, its agent is placed in its run group (Group,
+// FR-32): the sub-agents with one parent, type and change, which the
+// dashboard draws as one card. Groups follow the logged links; the projector
+// infers nothing.
+//
 // State is bounded whatever the log holds: strings are cut (MaxMessageText,
 // MaxIdentText), and agents, changes and requests are capped (MaxAgents,
 // MaxChanges, MaxPendingRequests, ResolvedRequestCapacity), with refusals

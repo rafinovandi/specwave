@@ -86,9 +86,9 @@ ordinary events back into the pipeline.
 
 ## Projection
 
-ARCH §6 lists every type and JSON name. `State{session, changes, agents, messages, requests,
-cursor, dropped{agents,changes,requests}}`; also `Session`, `Change`, `Agent` (incl.
-`activity_call_id`), `Note`, `Message` (`truncated`), `Request` (`pending | resolved`), and an
+ARCH §6 lists every type and JSON name. `State{session, changes, agents, groups, messages,
+requests, cursor, dropped{agents,changes,requests}}`; also `Session`, `Change`, `Agent` (incl.
+`activity_call_id`, `group`), `Group`, `Note`, `Message` (`truncated`), `Request` (`pending | resolved`), and an
 unexported request index (never encoded, rebuilt by `Apply` after decode). API: `New()`,
 `Apply(State, event.Event) State`, `Fold([]event.Event) State`, deep `Clone()`. `Apply` may mutate
 its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
@@ -123,6 +123,12 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   event with the same `call_id` (or none on either side).
 - Messages (FR-44): ring 1,000, oldest first; text cut at 2,000 Unicode code points, `truncated:
   true` only when cut.
+- Run groups (FR-32): after the kind rule, a sub-agent (not `main`) with `parent_id` and `type`
+  sits in `groups[id]` `{id, parent_id, type, change_id, agents, runs, latest}` keyed by its
+  current (`parent_id`, `type`, `change_id`); `agent.group` names it. A key change moves it
+  (empty group deleted; a group whose first member left takes `agents[0]`'s id). `runs` = sum of
+  members' `runs`, `latest` = latest `started_at` (tie → later member). Sequential runs of a
+  role are new agent ids with `runs: 1` each; their group has `runs: 3`.
 - Payload: exact key, last duplicate wins, absent or non-string → `""`.
 - JSON: every field always present (`""` `0` `false` `[]` `{}`); times UTC `…T03:14:15.100Z`
   (toISOString) or `null` (zero, or UTC year < 0 or > 9999).
@@ -130,9 +136,10 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (17 sessions;
-  six generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
-  `cap-*`). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (26 sessions;
+  14 generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
+  `cap-*` in `internal/project`; `fanout-*`, `correlate-*` in `internal/api`, with
+  `-update-correlation`). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
   the port must match; it is the source of truth for `store.ts`.
 - Go test and TS test both fold the same events and compare to the same expected JSON, as parsed
   JSON, never bytes. TS hazards: make strings well formed (lone surrogates → U+FFFD) before

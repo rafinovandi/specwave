@@ -218,7 +218,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
 | FR-30 | Show one card for the orchestrator and one per sub-agent, with type, model when known, status, and current activity. | P0 | — |
-| FR-31 | Infer each sub-agent's parent by correlating the spawning tool call with the next `SubagentStart`. Mark the link `inferred` when it was not matched by an explicit id. | P0 | A recorded six-way parallel fan-out reconstructs the correct tree. |
+| FR-31 | Infer each sub-agent's parent by correlating the spawning tool call with the next `SubagentStart`. Mark the link `inferred` when it was not matched by an explicit id. | P0 | A recorded six-way parallel fan-out reconstructs the correct tree (v0.1: accepted on re-addressed recorded fixtures, user decision 30 Nov 2026; live recording is a follow-up, R2). |
 | FR-32 | Group repeated runs of the same role under one card with a run count. | P1 | — |
 | FR-33 | Associate each agent with a change when one can be determined; otherwise show it under "Unassigned". | P0 | — |
 | FR-34 | Agent status transitions: `queued → running → done / failed`, plus `blocked` while an approval is pending. | P0 | `blocked` exactly while the agent has a pending request, until the agent ends (`done` or `failed`), with no timeout in the projection; checked on every golden session in `testdata/sessions` (ARCHITECTURE §6). |
@@ -468,7 +468,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | # | Item | Plan |
 |---|---|---|
 | R1 | The hooks reference documents environment interpolation for HTTP hook `headers` only, not for `url` (checked 28 Nov 2026). A dynamic port cannot be assumed. | **Fallback exists (`add-hook-forwarder`, 28 Nov 2026).** HTTP hooks keep fixed port 4777 in v0.1 (ADR-007). Anyone who must use another port, or whose admin restricts HTTP hook targets with `allowedHttpHookUrls`, points the plugin at `hooks/hooks.command.json`, where every event runs the `specwave hook` forwarder (§7.1), which reads the port from `.specwave/run/server.json`. Measured cost: forwarder round trip p99 19–28 ms with process spawn (ARCHITECTURE §10). |
-| R2 | Parent inference may be wrong under heavy parallel fan-out. | Mark links `inferred`; adopt OTel `parent_agent_id` in v0.2; adopt a native hook field if one ships. |
+| R2 | Parent inference may be wrong under heavy parallel fan-out. | **Measured (`add-parent-correlation`, 30 Nov 2026).** Links start `inferred` by type order and become `explicit` from the spawn call's `child_id` (ARCHITECTURE §7.2). On re-addressed recorded fixtures (7 sessions, 46 agents) every final parent is right; at `agent.spawn` 44/46 parents and 23/46 briefs (paired with their own call) are right, and a corrected link stays unseen until the report (follow-up for `add-crew-canvas`). A live six-way recording is a follow-up. Remaining plan: adopt OTel `parent_agent_id` in v0.2; adopt a native hook field if one ships. |
 | R3 | Exact OpenSpec 2.x skill names are unverified. | Read names from the installed skills directory at start instead of hard-coding. |
 | R4 | Hook latency may be felt in long sessions. | Enforce NFR-01; make every hook except `PermissionRequest` return immediately. |
 | R5 | Upstream or the harness vendor ships an overlapping feature. | Keep the differentiators in §1: OpenSpec awareness, approvals, replay. |

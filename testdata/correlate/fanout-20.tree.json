@@ -1,0 +1,87 @@
+{
+  "agents": {
+    "ac200000000000001": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000002": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000003": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000004": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000005": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000006": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000007": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000008": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000009": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac20000000000000a": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac20000000000000b": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac20000000000000c": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac20000000000000d": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac20000000000000e": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac20000000000000f": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000010": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000011": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000012": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000013": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac200000000000014": {
+      "parent": "main",
+      "source": "explicit"
+    }
+  },
+  "spawn_links_correct": 20,
+  "spawn_links": 20,
+  "spawn_briefs_correct": 6
+}

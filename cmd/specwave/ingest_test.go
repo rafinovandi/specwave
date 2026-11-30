@@ -344,8 +344,10 @@ func TestForwarderAndHTTPGiveSameState(t *testing.T) {
 			t.Fatalf("stop: %d", r.code)
 		}
 		evs := readLog(t, filepath.Join(dir, brand.DirName), fixtureSession)
-		if len(evs) != len(seq) {
-			t.Fatalf("forwarder=%v: %d events, want %d", viaForwarder, len(evs), len(seq))
+		// The parent correlator adds a msg.brief and a msg.report for the
+		// Agent call (add-parent-correlation).
+		if len(evs) != len(seq)+2 {
+			t.Fatalf("forwarder=%v: %d events, want %d", viaForwarder, len(evs), len(seq)+2)
 		}
 		gen := event.NewGenerator(func() time.Time { return time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC) }, bytes.NewReader(make([]byte, 1<<12)))
 		for i := range evs {

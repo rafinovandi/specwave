@@ -1,0 +1,15 @@
+{
+  "agents": {
+    "au00000000000001": {
+      "parent": "main",
+      "source": "unknown"
+    },
+    "au00000000000002": {
+      "parent": "main",
+      "source": "explicit"
+    }
+  },
+  "spawn_links_correct": 2,
+  "spawn_links": 2,
+  "spawn_briefs_correct": 1
+}

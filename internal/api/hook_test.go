@@ -198,8 +198,10 @@ func TestHookObservationalAndOrdered(t *testing.T) {
 		assertHookBody(t, it.post("/v1/hooks/claude-code", fixture(t, name), nil), "{}")
 	}
 	evs := it.logs(t)["00000000-0000-4000-8000-000000000001"]
-	wantKinds := []event.Kind{event.KindSessionStart, event.KindNote, event.KindToolPre, event.KindAgentSpawn,
-		event.KindToolPre, event.KindToolPost, event.KindAgentStop, event.KindToolPost, event.KindSessionEnd}
+	// The parent correlator (add-parent-correlation) adds the brief after the
+	// spawn and the report after the Agent call's result.
+	wantKinds := []event.Kind{event.KindSessionStart, event.KindNote, event.KindToolPre, event.KindAgentSpawn, event.KindMsgBrief,
+		event.KindToolPre, event.KindToolPost, event.KindAgentStop, event.KindToolPost, event.KindMsgReport, event.KindSessionEnd}
 	if len(evs) != len(wantKinds) {
 		t.Fatalf("log has %d events, want %d", len(evs), len(wantKinds))
 	}
@@ -209,6 +211,9 @@ func TestHookObservationalAndOrdered(t *testing.T) {
 		}
 		if i > 0 && e.ID <= evs[i-1].ID {
 			t.Errorf("ids not increasing at %d", i)
+		}
+		if strings.HasPrefix(string(e.Kind), "msg.") {
+			continue // derived: raw_ref names the causing event (TestHookCorrelation)
 		}
 		if !strings.Contains(e.RawRef, "#") {
 			t.Errorf("raw_ref %q has no HMAC: the hash key did not reach the adapter", e.RawRef)

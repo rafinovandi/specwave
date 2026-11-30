@@ -2333,6 +2333,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "a1",
       "started_at": "2026-11-29T17:00:02.590Z",
       "ended_at": null
     },
@@ -2353,6 +2354,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "a2",
       "started_at": "2026-11-29T17:00:02.610Z",
       "ended_at": null
     },
@@ -2373,8 +2375,33 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-29T17:00:00.000Z",
       "ended_at": null
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "c-0001",
+      "agents": [
+        "a1"
+      ],
+      "runs": 1,
+      "latest": "a1"
+    },
+    "a2": {
+      "id": "a2",
+      "parent_id": "main",
+      "type": "frontend-engineer",
+      "change_id": "",
+      "agents": [
+        "a2"
+      ],
+      "runs": 1,
+      "latest": "a2"
     }
   },
   "messages": [

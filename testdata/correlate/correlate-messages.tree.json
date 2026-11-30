@@ -1,0 +1,35 @@
+{
+  "agents": {
+    "am0000000000000a": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "am0000000000000b": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "am00000000000b01": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "am00000000000b02": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "am00000000000r01": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "am00000000000r02": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "am00000000000r03": {
+      "parent": "main",
+      "source": "explicit"
+    }
+  },
+  "spawn_links_correct": 7,
+  "spawn_links": 7,
+  "spawn_briefs_correct": 7
+}

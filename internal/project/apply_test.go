@@ -76,7 +76,7 @@ func TestZeroStateEncodesLikeNew(t *testing.T) {
 	if got, want := encode(t, zero), encode(t, New()); got != want {
 		t.Errorf("normalized zero state = %s, want %s", got, want)
 	}
-	want := `{"session":{"id":"","harness":"","harness_version":"","cwd":"","permission_mode":"","started_at":null,"ended_at":null,"end_reason":""},"changes":{},"agents":{},"messages":[],"requests":{},"cursor":"","dropped":{"agents":0,"changes":0,"requests":0}}`
+	want := `{"session":{"id":"","harness":"","harness_version":"","cwd":"","permission_mode":"","started_at":null,"ended_at":null,"end_reason":""},"changes":{},"agents":{},"groups":{},"messages":[],"requests":{},"cursor":"","dropped":{"agents":0,"changes":0,"requests":0}}`
 	if got := encode(t, New()); got != want {
 		t.Errorf("New() = %s\nwant %s", got, want)
 	}
@@ -196,7 +196,7 @@ func TestAgentIdentityAndTimes(t *testing.T) {
 	)
 	a := agentOf(t, s, "a1")
 	want := Agent{ID: "a1", Type: "backend-engineer", Model: "claude-sonnet", ParentID: "main", ParentSource: event.ParentExplicit,
-		Status: AgentDone, Notes: []Note{}, Runs: 1, StartedAt: Time{t0.Add(2 * time.Millisecond)}, EndedAt: Time{t0.Add(4 * time.Millisecond)}}
+		Status: AgentDone, Notes: []Note{}, Runs: 1, Group: "a1", StartedAt: Time{t0.Add(2 * time.Millisecond)}, EndedAt: Time{t0.Add(4 * time.Millisecond)}}
 	gj, _ := json.Marshal(a)
 	wj, _ := json.Marshal(want)
 	if string(gj) != string(wj) {

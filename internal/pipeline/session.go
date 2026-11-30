@@ -157,6 +157,11 @@ func (s *session) close() {
 // any stage that panicked on it.
 func (s *session) process(e event.Event) {
 	defer s.flushNotes()
+	// Order the id before the enrichers see e: an enricher that derives
+	// events names e by its id (the correlator's raw_ref "event:<id>") and
+	// takes later ids for them, so e must already hold the id it is logged
+	// under. commit checks again for what the enrichers return.
+	s.order(&e)
 	evs := []event.Event{e}
 	for i, en := range s.enrichers {
 		next := make([]event.Event, 0, len(evs))
@@ -194,10 +199,7 @@ func (s *session) commit(e event.Event) {
 		e.SessionID = s.id
 	}
 	e = s.redact(e)
-	if e.ID <= s.lastID || !event.ValidID(e.ID) {
-		e.ID = event.NewID()
-		s.p.reassigned.Add(1)
-	}
+	s.order(&e)
 	e, data, changed := Fit(e, MaxLine)
 	if changed {
 		s.p.truncated.Add(1)
@@ -208,6 +210,16 @@ func (s *session) commit(e event.Event) {
 	s.lastID = e.ID
 	s.apply(e)
 	s.publish(e, data)
+}
+
+// order gives e a fresh event.NewID when its id is not a canonical id
+// greater than the last one appended, so log order, the projection cursor,
+// and SSE ids increase together.
+func (s *session) order(e *event.Event) {
+	if e.ID <= s.lastID || !event.ValidID(e.ID) {
+		e.ID = event.NewID()
+		s.p.reassigned.Add(1)
+	}
 }
 
 // redact masks e. A panic in the redactor (it should never) fails closed:

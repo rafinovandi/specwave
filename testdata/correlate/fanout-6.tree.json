@@ -1,0 +1,31 @@
+{
+  "agents": {
+    "ac100000000000001": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac100000000000002": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac100000000000003": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac100000000000004": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac100000000000005": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ac100000000000006": {
+      "parent": "main",
+      "source": "explicit"
+    }
+  },
+  "spawn_links_correct": 6,
+  "spawn_links": 6,
+  "spawn_briefs_correct": 2
+}

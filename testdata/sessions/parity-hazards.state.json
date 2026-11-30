@@ -47,6 +47,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "constructor",
       "started_at": "2026-11-29T14:00:00.010Z",
       "ended_at": null
     },
@@ -67,6 +68,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "hasOwnProperty",
       "started_at": "2026-11-29T14:00:00.020Z",
       "ended_at": null
     },
@@ -87,8 +89,33 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-29T14:00:00.000Z",
       "ended_at": null
+    }
+  },
+  "groups": {
+    "constructor": {
+      "id": "constructor",
+      "parent_id": "main",
+      "type": "valueOf",
+      "change_id": "toString",
+      "agents": [
+        "constructor"
+      ],
+      "runs": 1,
+      "latest": "constructor"
+    },
+    "hasOwnProperty": {
+      "id": "hasOwnProperty",
+      "parent_id": "main",
+      "type": "__proto__",
+      "change_id": "constructor",
+      "agents": [
+        "hasOwnProperty"
+      ],
+      "runs": 1,
+      "latest": "hasOwnProperty"
     }
   },
   "messages": [
