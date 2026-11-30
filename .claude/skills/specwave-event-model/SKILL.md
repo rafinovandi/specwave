@@ -65,7 +65,8 @@ new-writer, non-compact, `v1`). OTel GenAI mapping lives in `internal/event/otel
 ## Pipeline
 
 Handler: decode → normalize → push to bounded channel (4096) → respond. One pipeline goroutine per
-session: enrich → append → project → publish (store before projector). `Append` writes the line to
+session: enrich → redact → append → project → publish (store before projector; `redact.Redactor.Event`
+masks secrets so the log and hub hold only `[redacted]`, ADR-038). `Append` writes the line to
 the OS at once (a process crash loses nothing acknowledged); fsync is batched per session: durable
 within 100 ms (adaptive timer armed at `FlushInterval − (overhead estimate + 10 ms)`) or at 256
 pending events, never blocking `Append` (ADR-035). Hub client
@@ -163,4 +164,6 @@ hashes and lengths of prompts, tool I/O, and message bodies, applied in the adap
 `add-hook-ingest` in `.specwave/run`, `0600`); no key or a key shorter than 32 bytes means no hash, never plain SHA-256. Capture on
 caps each content value at 64 KiB encoded (`K_truncated` + `K_hash` + `K_len`), so lines stay under
 the store's 2 MiB cap. `decode_error`: `raw_hash`/`raw_len` over the raw bytes; `raw_text` only with
-capture on.
+capture on. Redaction adds payload `redacted` (masked span count, only when ≥ 1) and, on failure,
+`redaction_failed: true` with content keys reduced to hash and length (`event.ContentKeys`,
+`event.PayloadRedacted`, `event.PayloadRedactionFailed`; ARCH §5, §11).

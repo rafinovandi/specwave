@@ -70,9 +70,10 @@ func AdapterViolations(module string, pkgs []Package) []Violation {
 
 // EventOnly lists the module-relative package trees that may import, from
 // this module, only internal/event (ARCHITECTURE §4: enrich, project and
-// store depend on event only). Each entry covers its subtree, so
+// store depend on event only; redact too, from add-secret-redaction, so
+// it stays harness-agnostic). Each entry covers its subtree, so
 // "internal/enrich" covers internal/enrich/... .
-var EventOnly = []string{"internal/store", "internal/project", "internal/enrich"}
+var EventOnly = []string{"internal/store", "internal/project", "internal/enrich", "internal/redact"}
 
 // EventOnlyViolations returns every import, by a package in one of the
 // module-relative trees roots, of a module package other than

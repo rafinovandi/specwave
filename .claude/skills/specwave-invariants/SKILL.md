@@ -45,9 +45,9 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 
 - **Harness isolation.** Harness field names (`tool_use_id`, `hook_event_name`, `agent_transcript_path`, …)
   appear only under `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`,
-  `store` import `event` only; `api` composes. Both halves are enforced by `internal/archtest`, run by
+  `store`, `redact` import `event` only; `api` composes. Both halves are enforced by `internal/archtest`, run by
   `make test`: only `internal/api` may import `internal/adapter/...`, and each tree in
-  `archtest.EventOnly` (`internal/store`, `internal/project`, `internal/enrich`) may
+  `archtest.EventOnly` (`internal/store`, `internal/project`, `internal/enrich`, `internal/redact`) may
   import, from this module, only `internal/event` and its own subtree (test imports count).
   `internal/archtest` also fails when a non-test Go file outside `internal/adapter/` names a Claude
   Code hook field (`archtest.ClaudeCodeFields`) in a string literal or struct tag; downstream code
@@ -79,7 +79,10 @@ needs to break one stops and asks the user for an explicit decision. Never work 
   `localhost:<port>`; `Origin`, when present, must match (`null` rejected); `403 {"error":"forbidden"}`.
   No CORS headers. Request log redacts credentials as `[redacted]` (SEC-03, ARCH §8).
 - Hook endpoint: loopback only, 1 MiB limit (SEC-04). Files `0600`, dirs `0700` (SEC-05).
-- Redact exports by default; mask secrets before the hub (SEC-06). Strict CSP (SEC-08), plus
+- Redact exports by default. Mask secrets in the pipeline goroutine before append and publish
+  (`internal/redact`, ADR-038): every payload and `Extra` string, keys too, fixed `[redacted]`, span
+  count in payload `redacted`, never the rule or length; on failure fail closed to `K_hash`/`K_len`
+  with `redaction_failed: true`, never panic or block (SEC-06). Strict CSP (SEC-08), plus
   `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, on every `internal/web` response.
 - Agent text rendered as text nodes only (SEC-09). No telemetry (SEC-10).
 - Supply chain (NFR-12, ADR-029): a launcher runs a downloaded or cached binary only when its SHA-256

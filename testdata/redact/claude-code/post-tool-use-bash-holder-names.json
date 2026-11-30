@@ -1,0 +1,19 @@
+{
+  "session_id": "00000000-0000-4000-8000-0000000000a1",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-0000000000a1.jsonl",
+  "cwd": "/workspace/project",
+  "permission_mode": "dontAsk",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "deploy --secret-key {{BEARER}} && cat .env config.js",
+    "description": "Deploy and show the config"
+  },
+  "tool_response": {
+    "stdout": "DEBUG=1\nSECRET_KEY={{DB_PASSWORD}}\npassword: correct {{URL_PASSWORD}} staple\nmodule.exports = { secretKey: '{{URL_PASSWORD}}' }\n",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_synthetic_07"
+}

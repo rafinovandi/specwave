@@ -1,0 +1,19 @@
+{
+  "session_id": "00000000-0000-4000-8000-0000000000a1",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-0000000000a1.jsonl",
+  "cwd": "/workspace/project",
+  "permission_mode": "dontAsk",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cat deploy.json",
+    "description": "Show the deploy config"
+  },
+  "tool_response": {
+    "stdout": "{\"deploy\":{\"github\":\"first\\n{{GITHUB_TOKEN}}\",\"openai\":\"see\\t{{OPENAI_KEY}}\",\"slack\":\"\\u000a{{SLACK_TOKEN}}\",\"aws\":\"id 0{{AWS_KEY_ID}}\"}}\n",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_synthetic_05"
+}
