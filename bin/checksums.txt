@@ -1,9 +1,10 @@
 # Pinned SHA-256 checksums of the specwave release binaries.
 #
 # bin/specwave and bin/specwave.ps1 refuse to run a downloaded or cached
-# binary whose SHA-256 differs from its line here. The release job writes this
-# file with scripts/pin-checksums.sh from the release's own checksums.txt
-# (change add-release-pipeline); never edit it by hand.
+# binary whose SHA-256 differs from its line here. scripts/pin-checksums.sh
+# writes this file before the tag, from the checksums.txt of CI's
+# release-candidate snapshot; the release job only verifies that every built
+# binary matches its pin (ADR-039). Never edit it by hand.
 #
 # Format: one "<64 lowercase hex>  <asset>" line per release binary, the same
 # line format as GoReleaser's checksums.txt. Lines starting with # are ignored.

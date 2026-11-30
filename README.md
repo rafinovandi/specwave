@@ -50,7 +50,12 @@ These commands work once v0.1.0 is released. Until then the plugin has no publis
 # or
 npx @santekno/specwave          # live dashboard on 127.0.0.1:4777
 npx @santekno/specwave --demo   # replay a bundled session, no agent needed
+
+# or, on macOS and Linux: the binary into ~/.local/bin, checked against the release's checksums.txt
+curl -fsSL https://raw.githubusercontent.com/santekno/specwave/main/scripts/install.sh | sh
 ```
+
+Every release carries a raw binary and an archive per platform, `checksums.txt`, a cosign signature, SBOMs, and a provenance attestation; [docs/RELEASING.md](docs/RELEASING.md#verifying-a-release-users) shows how to verify them.
 
 On the next session start the plugin's launcher downloads the binary for your platform once, checks its SHA-256 against the value pinned in the plugin, caches it in `~/.cache/specwave/<version>/` (or under `$XDG_CACHE_HOME`), and starts the server in the background. A `specwave` of the same version already on your `PATH` is used instead. If anything goes wrong the session carries on without the dashboard; set `SPECWAVE_DEBUG=1` to see why. On Windows the plugin's hooks need Git Bash.
 
@@ -72,6 +77,7 @@ Needs Go 1.23 or later and `make`. The web UI also needs Node 20.19 or later and
 make build                         # web UI (pnpm --dir web build), then static binary at dist/specwave (CGO_ENABLED=0)
 make lint test                     # go vet, gofmt check, Go-module licence check, go test -race ./..., plus pnpm web lint and test once web/node_modules exists
 make smoke                         # binary under 25 MB and GET / serves the built UI with a CSP
+make release-snapshot              # GoReleaser snapshot of a release into dist/release/assets (needs goreleaser v2; never signs or publishes)
 ./dist/specwave version
 
 # serve and stop act on the current directory; runtime files go in .specwave/

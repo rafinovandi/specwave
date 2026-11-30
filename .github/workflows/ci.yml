@@ -1,8 +1,25 @@
+# CI gates (ARCHITECTURE §14, docs/RELEASING.md). Runs on pull requests and
+# branch pushes (never on tags), and as the gate stage of release.yml.
+#
+# Every action is pinned to a full commit SHA with its version in a comment;
+# Dependabot (.github/dependabot.yml) proposes updates, and
+# scripts/releasecheck fails `make test` on an unpinned `uses:` or image.
 name: ci
 
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
+    inputs:
+      require-demo:
+        description: Fail the install matrix when no demo session is bundled (TRD §11 release gate)
+        type: boolean
+        default: false
+      strict-pins:
+        description: Fail unless bin/checksums.txt pins this build (release tags)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,30 +32,31 @@ jobs:
   lint-test:
     name: lint and test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # The release toolchain, pinned exactly (reproducible builds, ADR-039).
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version-file: .go-version
 
       # pnpm must be on PATH before setup-node so its cache option works.
       # The version comes from "packageManager" in web/package.json.
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
-      # Vite 7 needs Node ^20.19 || >=22.12.
+      # Vite 7 needs Node ^20.19 || >=22.12; the exact version is in .node-version.
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version-file: .node-version
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
@@ -51,9 +69,20 @@ jobs:
       - name: Test web
         run: pnpm --dir web test
 
+      # go vet, gofmt, licence check, go test -race ./... (includes the
+      # internal/archtest adapter import rule and scripts/releasecheck).
       # Web lint and test ran above as their own steps.
       - name: Lint and test Go
         run: make lint test WEB_CHECKS=0
+
+      # Wall-clock and scale bounds (internal/store 100k-event recovery,
+      # NFR-02 RSS) skip themselves under -race; this run executes them.
+      - name: Test Go without the race detector
+        run: go test -count=1 ./...
+
+      # NFR-03: prints every cold-start sample and the median.
+      - name: Cold start to /healthz
+        run: go test -count=1 -v -run '^TestBinaryColdStartToHealthz$' ./cmd/specwave
 
       - name: Build static binary
         run: make build
@@ -63,11 +92,39 @@ jobs:
       - name: Smoke test the binary
         run: make smoke
 
-      # shellcheck is preinstalled on ubuntu-latest.
-      - name: Shellcheck plugin launcher and pin script
+      # ShellCheck is the copy preinstalled on ubuntu-latest (GPL-3.0): the
+      # CI-only exception of TRD §14 / ADR-040 allows only that copy; never
+      # download, vendor, or distribute it.
+      - name: Shellcheck the launcher and release scripts
         run: |
           shellcheck --version
-          shellcheck bin/specwave scripts/pin-checksums.sh
+          shellcheck bin/specwave scripts/*.sh
+
+      # actionlint (MIT) also runs shellcheck over every `run:` block.
+      - name: Lint workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
+
+  # The oldest Go that go.mod allows still builds and passes.
+  go-minimum:
+    name: go.mod minimum Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Vet and test
+        run: |
+          go version
+          go vet ./...
+          go test -count=1 ./...
 
   # Plugin launcher suite on Windows: runs bin/specwave.ps1 under Windows
   # PowerShell 5.1 ("powershell") and PowerShell 7 ("pwsh").
@@ -81,14 +138,14 @@ jobs:
         run: git config --global core.autocrlf false
 
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version-file: .go-version
 
       - name: Test plugin package
         shell: bash
@@ -112,14 +169,243 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version-file: .go-version
 
       - name: Test plugin package
         run: go test -count=1 -v ./internal/adapter/claudecode/plugin/
+
+  # Playwright + axe over every web/e2e config, against the built binary.
+  # Serious or critical axe findings and any non-loopback request fail the
+  # run (FR-84, NFR-10).
+  e2e:
+    name: browser checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      # Chromium at the version pinned by @playwright/test in the lockfile.
+      - name: Install Chromium for Playwright
+        run: pnpm --dir web exec playwright install --with-deps chromium
+
+      - name: Build static binary
+        run: make build
+
+      - name: Run every e2e config
+        env:
+          SW_E2E_SKIP_BUILD: '1'
+        run: |
+          set -eu
+          found=0
+          for cfg in web/e2e/playwright.*.config.ts; do
+            [ -f "$cfg" ] || continue
+            found=1
+            spec=${cfg#web/e2e/playwright.}
+            spec=${spec%.config.ts}
+            echo "::group::e2e $spec"
+            SW_E2E_OUT="$RUNNER_TEMP/e2e/$spec" pnpm --dir web exec playwright test -c "${cfg#web/}"
+            echo "::endgroup::"
+          done
+          [ "$found" = 1 ] || { echo "no web/e2e/playwright.*.config.ts found"; exit 1; }
+
+      - name: Upload e2e reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-reports
+          path: ${{ runner.temp }}/e2e
+          retention-days: 7
+
+  # The release build, as a snapshot: the five raw binaries and archives,
+  # checksums.txt and SBOMs, exactly as release.yml builds them but never
+  # signed or published. Its artifact is the release candidate the pins come
+  # from (build -> pin -> tag, docs/RELEASING.md).
+  snapshot:
+    name: release snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SYFT_CHECK_FOR_APP_UPDATE: 'false' # no network call from Syft
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      # Anchore's prebuilt v1.57.2 release, downloaded by exact URL, used only
+      # after cosign verifies the checksums file against Anchore's release
+      # workflow identity and the archive matches it (scripts/install-syft.sh).
+      # A CI-only tool: nothing from it ships in a release.
+      - name: Install Syft
+        run: |
+          scripts/install-syft.sh "$RUNNER_TEMP/syft-bin"
+          echo "$RUNNER_TEMP/syft-bin" >> "$GITHUB_PATH"
+
+      - name: Release version
+        run: echo "SPECWAVE_VERSION=$(scripts/release-version.sh)" >> "$GITHUB_ENV"
+
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.3
+          install-only: true
+
+      - name: Check GoReleaser configuration
+        run: goreleaser check
+
+      - name: Build snapshot
+        run: goreleaser release --snapshot --clean --skip=publish,sign
+
+      - name: Collect and check the release assets
+        run: |
+          set -eu
+          scripts/release-check.sh collect dist/release dist/release/assets
+          scripts/release-check.sh dist dist/release/assets
+          scripts/pin-checksums.sh dist/release/assets/checksums.txt dist/release/assets/pinned-checksums.txt
+          ls -l dist/release/assets
+
+      # Strict on a release tag and on a pull request that changes a pin line
+      # of bin/checksums.txt (the pin PR); otherwise reported only, because
+      # the pins describe the released build, not every later commit. A
+      # change to the file's header comment does not count, and an unpinned
+      # file passes with a "not pinned yet" notice.
+      - name: Compare with the pinned checksums
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          STRICT_PINS: ${{ inputs.strict-pins }}
+        run: scripts/release-check.sh pins-ci dist/release/assets
+
+      - name: Upload the release candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate
+          path: dist/release/assets
+          if-no-files-found: error
+          retention-days: 14
+
+  # Install from the built artifact on each platform (TRD §11, NFR-08).
+  install:
+    name: install test (${{ matrix.label }})
+    needs: snapshot
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, label: linux-amd64 }
+          - { runner: ubuntu-24.04-arm, label: linux-arm64 }
+          - { runner: macos-latest, label: darwin-arm64 }
+          - { runner: macos-15-intel, label: darwin-amd64 }
+          - { runner: windows-latest, label: windows-amd64 }
+    steps:
+      - name: Disable CRLF conversion
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the release candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/assets
+
+      - name: Install and run
+        shell: bash
+        env:
+          ASSETS: ${{ runner.temp }}/assets
+          SPECWAVE_REQUIRE_DEMO: ${{ inputs.require-demo && '1' || '' }}
+        run: sh scripts/install-test.sh "$ASSETS"
+
+  # Linux musl: the linux/amd64 binary in Alpine.
+  install-musl:
+    name: install test (linux-amd64-musl)
+    needs: snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    steps:
+      # The package is pinned to the version in the Alpine 3.24 repository;
+      # when Alpine publishes a security update the install fails loudly and
+      # this line is bumped (its dependencies resolve from the same repository).
+      - name: Install curl
+        run: apk add --no-cache curl=8.23.0-r0
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the release candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/assets
+
+      - name: Install and run
+        env:
+          ASSETS: ${{ runner.temp }}/assets
+          SPECWAVE_REQUIRE_DEMO: ${{ inputs.require-demo && '1' || '' }}
+        run: sh scripts/install-test.sh "$ASSETS"

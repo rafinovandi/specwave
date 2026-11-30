@@ -1,0 +1,22 @@
+# Dependency update proposals (change add-release-pipeline). Actions are
+# pinned to commit SHAs with a version comment; Dependabot updates both.
+# A Go module bump still has to pass the licence check (scripts/licensecheck,
+# whose allowlist is pinned per module@version) and every CI gate.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build

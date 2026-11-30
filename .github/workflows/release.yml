@@ -1,0 +1,195 @@
+# Release on a version tag only (ARCHITECTURE §14, docs/RELEASING.md).
+#
+#   version -> gates (ci.yml) -> web -> release: GoReleaser into a draft,
+#   verify, attest, publish (last step)
+#
+# A tag is pushed only with the user's explicit approval. The release job runs
+# in the "release" environment; protect it with required reviewers so a
+# second approval is needed before anything is signed or uploaded. Before the
+# tag, bin/checksums.txt must pin this version's binaries (build -> pin -> tag);
+# the rebuild here must reproduce them byte for byte (ADR-039).
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Tag, plugin manifest and npm package carry one version (R6).
+  version:
+    name: version check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag, plugin.json and npm versions agree
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version=$(scripts/release-version.sh --tag "$TAG")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case $version in
+            *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+          echo "releasing specwave $version"
+
+  # Every CI gate, with the pins enforced and, for a non-prerelease tag, the
+  # TRD §11 demo replay required.
+  gates:
+    name: gates
+    needs: version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      require-demo: ${{ needs.version.outputs.prerelease != 'true' }}
+      strict-pins: true
+
+  # The web bundle is built here, without release permissions, so no
+  # third-party build code runs next to the signing identity.
+  web:
+    name: web bundle
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      # No dependency cache in the release path.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Build the web bundle
+        run: make web
+
+      - name: Upload the embedded bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-bundle
+          path: internal/web/bundle/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: build, sign, attest, publish
+    needs: [version, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write # draft release, uploads, publish
+      id-token: write # cosign keyless signing, attestation
+      attestations: write
+    env:
+      SPECWAVE_VERSION: ${{ needs.version.outputs.version }}
+      SPECWAVE_REQUIRE_PINNED: '1'
+      SYFT_CHECK_FOR_APP_UPDATE: 'false' # no network call from Syft (NFR-10 spirit)
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # No module or build cache in the release path.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Download the embedded bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-bundle
+          path: internal/web/bundle/dist
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      # Anchore's prebuilt v1.57.2 release, downloaded by exact URL, used only
+      # after cosign verifies the checksums file against Anchore's release
+      # workflow identity and the archive matches it (scripts/install-syft.sh).
+      # A CI-only tool: nothing from it ships in a release.
+      - name: Install Syft
+        run: |
+          scripts/install-syft.sh "$RUNNER_TEMP/syft-bin"
+          echo "$RUNNER_TEMP/syft-bin" >> "$GITHUB_PATH"
+
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.3
+          install-only: true
+
+      # Builds the five binaries (the post hook fails on size, cgo, VCS stamp,
+      # or any SHA-256 that differs from bin/checksums.txt), archives,
+      # checksums.txt, SBOMs, signs checksums.txt, and uploads a draft.
+      # --skip=before: the web bundle came from the web job.
+      - name: GoReleaser into a draft release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: goreleaser release --clean --skip=before
+
+      - name: Verify the release assets
+        run: |
+          set -eu
+          scripts/release-check.sh collect dist/release dist/release/assets
+          scripts/release-check.sh dist dist/release/assets --pinned
+          ls -l dist/release/assets
+
+      - name: Verify the checksums signature
+        env:
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+        run: |
+          cosign verify-blob \
+            --bundle dist/release/assets/checksums.txt.sigstore.json \
+            --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            dist/release/assets/checksums.txt
+
+      # Provenance for every file listed in checksums.txt.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/release/assets/checksums.txt
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
