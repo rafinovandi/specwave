@@ -58,7 +58,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 |---|---|---|---|---|---|
 | 13 | `add-parent-correlation` — archived 2026-12-01 (#22) | `crew-correlation` | FR-31, FR-32, FR-40, FR-41, ARCH §7.2, ADR-043 (results written into the log; correlator right after the stage detector in the session pipeline) | go-backend | 09, 10 |
 | 14 | `add-context-meter` — archived 2026-12-01 (#23) | `context-metering` | FR-50, FR-52, ARCH §7.3 | go-backend | 10 |
-| 15 | `add-ui-live-state` | `dashboard-live-state` | FR-83, reducer parity (incl. the `stage.*` and `change.sync` mirror, from 19), ARCH §12 — **SEC** | frontend | 05, 12 |
+| 15 | `add-ui-live-state` | `dashboard-live-state` | FR-83, reducer parity (incl. the `stage.*` and `change.sync` mirror, from 19, and the `steer.*` rules moved from 25), ARCH §12 — **SEC** | frontend | 05, 12 |
 | 16 | `add-crew-canvas` | `crew-canvas` | FR-30, FR-33, FR-35, FR-51, FR-85 | frontend | 13, 14, 15 |
 | 17 | `add-message-stream` | `message-stream` | FR-42, FR-43 | frontend | 13, 15 |
 | 39 | `spike-workflow-hooks` — archived 2026-12-01 (#28) | none (`skip_specs`) | Claude Code `Workflow` tool and workflow agents as seen by hooks (`/workflows`): `Workflow` payloads, `SubagentStart` for workflow agents, `background_tasks`, run end signal; recorded fixtures `testdata/hooks/claude-code/<version>/workflow-*.json`; RESEARCH §5.2, TRD §13 risk row (added 2026-11-30 by user request) | harness-adapter | — |

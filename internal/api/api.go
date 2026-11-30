@@ -44,8 +44,8 @@
 //	GET    /v1/sessions                     token-required, header
 //	GET    /v1/export                       token-required, header  (later: add-html-export)
 //	POST   /v1/approvals/{id}/decision      token-required, header
-//	POST   /v1/agents/{id}/notes            token-required, header  (later: add-steering-queue)
-//	DELETE /v1/agents/{id}/notes/{note_id}  token-required, header  (later: add-steering-queue)
+//	POST   /v1/agents/{id}/notes            token-required, header; 403 while interaction.steer is false; optional ?session=<id>
+//	DELETE /v1/agents/{id}/notes/{note_id}  token-required, header; 403 while interaction.steer is false
 //	PUT    /v1/agents/{id}/pause            token-required, header  (later: add-soft-pause)
 //	DELETE /v1/agents/{id}/pause            token-required, header  (later: add-soft-pause)
 //
@@ -65,6 +65,8 @@
 //	                                          left, shutdown, harness gone, any error; SEC-07)
 //	PermissionRequest, decided by a human     200 with the decision object (approval broker only;
 //	                                          the responders are never asked about it)
+//	PreToolUse/PostToolUse, note queued       200 {"hookSpecificOutput":{…,"additionalContext":<envelope>\n<note>}} (interaction.steer)
+//	SubagentStop, note queued, first stop     200 {"decision":"block","reason":<envelope>\n<note>} (interaction.steer)
 //	a responder's contract-shaped body        200 with that body
 //	a responder body that is not a contract   200 {} (or empty for PermissionRequest), note response_rejected
 //	shape (updatedInput, continue, …)
@@ -164,6 +166,10 @@ func NewHandler(opts Options) http.Handler {
 	s.handle("GET /healthz", Public, healthz(opts))
 	// Hooks carry no token (SEC-04 compensates: loopback peer, 1 MiB).
 	s.handle("POST "+HookPathPrefix+"{harness}", Public, hookHandler{in: opts.Ingest, approvals: opts.Approvals})
+	// Steering notes (add-steering-queue, ARCHITECTURE §8): token first, then
+	// 403 while interaction.steer is false.
+	s.handle(notesPattern, TokenRequired, notesHandler{in: opts.Ingest})
+	s.handle(noteDeletePattern, TokenRequired, noteDeleteHandler{in: opts.Ingest})
 	// The dashboard: "/" and its assets, with the CSP of ARCHITECTURE §11.
 	// Mounted for every method so that web.Handler, not the mux, answers
 	// non-GET requests (405 with the CSP headers, SEC-08). More specific

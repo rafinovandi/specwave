@@ -1,0 +1,200 @@
+package api
+
+import (
+	"context"
+	"slices"
+
+	"github.com/santekno/specwave/internal/event"
+	"github.com/santekno/specwave/internal/pipeline"
+	"github.com/santekno/specwave/internal/project"
+	"github.com/santekno/specwave/internal/steer"
+)
+
+// steering is the hook-side half of the steering queue (add-steering-queue,
+// ARCHITECTURE §7.5): a Settler that delivers queued notes in hook
+// responses and tracks agent lifecycles for expiry. It exists only while
+// interaction.steer is true. It reads only the normalized events of a hook,
+// never the raw body, so no hook can enqueue or alter a note (SEC-11).
+type steering struct {
+	q   *steer.Queue
+	rec steer.Recorder
+	// holders records the open sessions and the agent ids that may be live
+	// in each, for the notes route's count of a session no longer in
+	// memory (liveAgent).
+	holders *steer.Holders
+	in      *Ingest
+}
+
+// publisher records each folded event in s.holders, then hands it to next.
+// Observe is O(1), never blocks, and never panics out (the pipeline
+// recovers a publisher panic anyway).
+func (s *steering) publisher(next pipeline.Publisher) pipeline.Publisher {
+	return pipeline.PublisherFunc(func(e event.Event, data []byte) {
+		s.holders.Observe(e)
+		if next != nil {
+			next.Publish(e, data)
+		}
+	})
+}
+
+var _ Settler = (*steering)(nil)
+
+// Respond is RespondSettle with the delivery confirmed at once. The hook
+// handler never calls it (it asks a Settler through RespondSettle).
+func (s *steering) Respond(ctx context.Context, h Hook) ([]byte, bool) {
+	body, settle, ok := s.RespondSettle(ctx, h)
+	if ok && settle != nil {
+		settle(true)
+	}
+	return body, ok
+}
+
+// RespondSettle answers one hook (O(1), no I/O; NFR-01):
+//
+//   - tool.pre, tool.post: the oldest note queued for the hook's agent (in
+//     Relay mode, for any agent of the session at the orchestrator's hook),
+//     rendered by the harness adapter as context (FR-68).
+//   - agent.stop: the oldest note as a block, once per agent (FR-69);
+//     otherwise the agent ends and its queued notes expire (FR-6A).
+//   - session.end: every note of the session expires.
+//   - session.start, agent.spawn: the session or agent takes notes again.
+//
+// It passes on every other hook, and delivers nothing when the pipeline
+// refused one of the hook's events (a full queue would drop the delivery
+// event too, and every delivery must be logged, SEC-11). settle(true)
+// submits steer.delivered; settle(false) returns the note to the head of
+// its queue.
+func (s *steering) RespondSettle(_ context.Context, h Hook) ([]byte, func(bool), bool) {
+	e, ok := lifecycleEvent(h.Events)
+	if !ok {
+		return nil, nil, false
+	}
+	switch e.Kind {
+	case event.KindSessionStart:
+		s.q.StartSession(e.SessionID)
+	case event.KindAgentSpawn:
+		s.q.Spawn(e.SessionID, e.Agent.ID)
+	case event.KindSessionEnd:
+		s.expire(s.q.EndSession(e.SessionID), steer.ViaSessionEnd)
+	case event.KindToolPre, event.KindToolPost:
+		if !h.Accepted {
+			return nil, nil, false
+		}
+		d, ok := s.q.Take(e.SessionID, e.Agent.ID, string(e.Kind))
+		if !ok {
+			return nil, nil, false
+		}
+		return s.render(h.Harness, e.Kind, d)
+	case event.KindAgentStop:
+		if !h.Accepted {
+			// Not answered, so not ended either: the agent's notes stay
+			// queued for its next hook or stop.
+			return nil, nil, false
+		}
+		d, block, expired := s.q.Stop(e.SessionID, e.Agent.ID)
+		s.expire(expired, steer.ViaAgentStop)
+		if !block {
+			return nil, nil, false
+		}
+		return s.render(h.Harness, e.Kind, d)
+	}
+	return nil, nil, false
+}
+
+// render asks the harness adapter for the note body. A harness that cannot
+// render it gets the note back in the queue.
+func (s *steering) render(harness string, at event.Kind, d steer.Delivery) ([]byte, func(bool), bool) {
+	ad, ok := s.in.registry.Lookup(harness)
+	var body []byte
+	if ok {
+		body, ok = ad.Note(at, d.Text)
+	}
+	if !ok {
+		s.q.Return(d)
+		return nil, nil, false
+	}
+	return body, func(sent bool) {
+		if !sent {
+			s.q.Return(d)
+			return
+		}
+		// Best effort after the write: the harness may have the note even
+		// if the write failed, so it is logged as delivered (design).
+		s.in.pipe.Submit(s.rec.Delivered(d))
+	}, true
+}
+
+// expire records steer.expired for each note.
+func (s *steering) expire(notes []steer.Note, via string) {
+	for _, n := range notes {
+		s.in.pipe.Submit(s.rec.Expired(n, via))
+	}
+}
+
+// recovered reconciles the queue with a session reopened from its log
+// (pipeline.Options.Recovered: on the session goroutine, off the hook path,
+// NFR-01). The queue lives in memory and is rebuilt only from live API
+// calls, so a note the log shows queued from before a restart can never be
+// delivered: it is recorded as steer.expired without via (FR-6A), which
+// also ends the 409 a withdrawal of it would get. An agent the log shows
+// blocked at a stop keeps its once-only flag, so it is never blocked again
+// (FR-69). The projection keeps an agent's last project.MaxNotesPerAgent
+// notes; an agent whose stop-block note was pushed out of them is not
+// marked.
+//
+// It also records the session's live agents in s.holders (or forgets the
+// session when it has ended), since the publisher never sees recovered
+// events.
+func (s *steering) recovered(sessionID string, st project.State) {
+	ids := make([]string, 0, len(st.Agents))
+	for id := range st.Agents {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids) // expire in a stable order
+	var live []string
+	for _, id := range ids {
+		if liveStatus(st.Agents[id].Status) {
+			live = append(live, id)
+		}
+	}
+	s.holders.Reset(sessionID, !st.Session.EndedAt.IsZero(), live)
+	var agents []steer.RecoveredAgent
+	for _, id := range ids {
+		ag := st.Agents[id]
+		ra := steer.RecoveredAgent{AgentID: id, AgentType: ag.Type,
+			Ended: !liveStatus(ag.Status) || !st.Session.EndedAt.IsZero()}
+		for _, n := range ag.Notes {
+			switch {
+			case n.Status == project.NoteQueued:
+				ra.Queued = append(ra.Queued, n.ID)
+			case n.Status == project.NoteDelivered && n.Via == steer.ViaAgentStop:
+				ra.StopBlocked = true
+			}
+		}
+		if ra.StopBlocked || len(ra.Queued) > 0 {
+			agents = append(agents, ra)
+		}
+	}
+	if len(agents) == 0 {
+		return
+	}
+	harness := st.Session.Harness
+	if !event.ValidIdent(harness) {
+		harness = ""
+	}
+	s.expire(s.q.Recover(sessionID, harness, agents), "")
+}
+
+// lifecycleEvent returns the first of a hook's events whose kind steering
+// acts on. A hook the adapter turned into a note (an invalid identifier, a
+// decode error) has none.
+func lifecycleEvent(evs []event.Event) (event.Event, bool) {
+	for _, e := range evs {
+		switch e.Kind {
+		case event.KindToolPre, event.KindToolPost, event.KindAgentStop,
+			event.KindAgentSpawn, event.KindSessionStart, event.KindSessionEnd:
+			return e, true
+		}
+	}
+	return event.Event{}, false
+}

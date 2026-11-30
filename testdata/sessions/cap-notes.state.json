@@ -1,0 +1,246 @@
+{
+  "session": {
+    "id": "7d2e9b40-3c1a-4e5f-8b6d-a20000000b01",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "default",
+    "started_at": "2026-11-29T16:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {},
+  "agents": {
+    "a1": {
+      "id": "a1",
+      "type": "backend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [
+        {
+          "id": "n-00",
+          "text": "note n-00",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.020Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-02",
+          "text": "note n-02",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.040Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-04",
+          "text": "note n-04",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.060Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-05",
+          "text": "note n-05",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.070Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-06",
+          "text": "note n-06",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.080Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-08",
+          "text": "note n-08",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.100Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-09",
+          "text": "note n-09",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.110Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-10",
+          "text": "note n-10",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.120Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-11",
+          "text": "note n-11",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.130Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-12",
+          "text": "note n-12",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.140Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-13",
+          "text": "note n-13",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.150Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-14",
+          "text": "note n-14",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.160Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-15",
+          "text": "note n-15",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.170Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-16",
+          "text": "note n-16",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.180Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-17",
+          "text": "note n-17",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.190Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-18",
+          "text": "note n-18",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.200Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-19",
+          "text": "note n-19",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.210Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-20",
+          "text": "note n-20",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.250Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-21",
+          "text": "note n-21",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.260Z",
+          "delivered_at": null
+        },
+        {
+          "id": "n-22",
+          "text": "note n-22",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-29T16:00:00.270Z",
+          "delivered_at": null
+        }
+      ],
+      "runs": 1,
+      "group": "a1",
+      "started_at": "2026-11-29T16:00:00.010Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "started_at": "2026-11-29T16:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "",
+      "agents": [
+        "a1"
+      ],
+      "runs": 1,
+      "latest": "a1"
+    }
+  },
+  "messages": [],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5H0000Y",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 2
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}

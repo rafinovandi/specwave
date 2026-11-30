@@ -91,6 +91,16 @@ type Options struct {
 	Redact RedactFunc
 	// Publisher receives appended, projected events. Nil discards.
 	Publisher Publisher
+	// Recovered, when set, is called on a session's goroutine once its log
+	// has been folded into the projection at open (a server restart, or a
+	// session reopened after eviction) and at least one event was
+	// recovered, before any new event or snapshot of that session, with a
+	// copy of the recovered State. It runs off the hook path, must not
+	// block on I/O, and may Submit events, which follow the event that
+	// opened the session. A panic in it is recovered, counted in
+	// Stats.Panics, and logged; the session goes on. internal/api uses it
+	// to reconcile the steering queue (add-steering-queue).
+	Recovered func(sessionID string, st project.State)
 	// QueueSize, SessionQueue, MaxSessions, NoteInterval: zero means the
 	// Default value.
 	QueueSize    int

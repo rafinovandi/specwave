@@ -271,3 +271,93 @@ func (s *State) pushMessage(m Message) {
 	}
 	s.Messages = append(rest, m)
 }
+
+// applySteerQueued adds a queued note to the event's agent (FR-6A). A note
+// without a note_id, or with one the agent already has, changes nothing
+// (first wins). At MaxNotesPerAgent notes the agent's oldest note that is no
+// longer queued is removed first; when every note is queued, the new one is
+// refused and counted in Dropped.Notes.
+func applySteerQueued(s *State, e event.Event, p payload, ag *Agent) {
+	id := p.ident("note_id")
+	if ag == nil || id == "" || noteIndex(ag, id) >= 0 {
+		return
+	}
+	if len(ag.Notes) >= MaxNotesPerAgent {
+		i := 0
+		for i < len(ag.Notes) && ag.Notes[i].Status == NoteQueued {
+			i++
+		}
+		if i == len(ag.Notes) {
+			s.Dropped.Notes++
+			return
+		}
+		ag.Notes = append(ag.Notes[:i:i], ag.Notes[i+1:]...)
+	}
+	ag.Notes = append(ag.Notes, Note{
+		ID:       id,
+		Text:     p.text("text"),
+		Status:   NoteQueued,
+		QueuedAt: Time{e.TS},
+	})
+}
+
+// applySteerDelivered marks the agent's queued note delivered, with the
+// hook it rode on (via) and the time. A note delivered as a block at
+// agent.stop sends the agent back to work: it is live again and its
+// ended_at is cleared (FR-69).
+func applySteerDelivered(s *State, e event.Event, p payload, ag *Agent) {
+	n := queuedNote(ag, p)
+	if n == nil {
+		return
+	}
+	n.Status = NoteDelivered
+	n.Via = p.ident("via")
+	n.DeliveredAt = Time{e.TS}
+	if n.Via == string(event.KindAgentStop) {
+		setLive(s, ag)
+		ag.EndedAt = Time{}
+	}
+}
+
+// applySteerClosed handles steer.expired and steer.withdrawn: the agent's
+// queued note becomes expired (with via, the hook that ended the agent) or
+// withdrawn.
+func applySteerClosed(_ *State, e event.Event, p payload, ag *Agent) {
+	n := queuedNote(ag, p)
+	if n == nil {
+		return
+	}
+	if e.Kind == event.KindSteerExpired {
+		n.Status = NoteExpired
+		n.Via = p.ident("via")
+	} else {
+		n.Status = NoteWithdrawn
+	}
+}
+
+// queuedNote returns the agent's note named by payload note_id while it is
+// queued, else nil: a note leaves queued once, and the first event wins.
+func queuedNote(ag *Agent, p payload) *Note {
+	if ag == nil {
+		return nil
+	}
+	i := noteIndex(ag, p.ident("note_id"))
+	if i < 0 || ag.Notes[i].Status != NoteQueued {
+		return nil
+	}
+	return &ag.Notes[i]
+}
+
+// noteIndex returns the index of note id in ag.Notes, or -1. An empty id
+// matches nothing.
+func noteIndex(ag *Agent, id string) int {
+	if id == "" {
+		return -1
+	}
+	for i := range ag.Notes {
+		if ag.Notes[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}

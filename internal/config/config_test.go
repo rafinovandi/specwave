@@ -423,6 +423,12 @@ func TestUnknownKeysWarn(t *testing.T) {
 				{Key: "telemetry.enabled", Origin: Origin{Source: SourceProject, Line: 2}},
 				{Key: "telemetry.url", Origin: Origin{Source: SourceProject, Line: 3}},
 			}},
+		// add-steering-queue task 2.3: the user decided on 2026-12-01
+		// that there is no steer.delivery key; the delivery mode is
+		// hard-wired direct (internal/steer, ADR-016, ADR-050), so the
+		// name warns as unknown and cannot select relay.
+		{name: "steer.delivery is not a key", project: "steer:\n  delivery: relay\n",
+			want: []Warning{{Key: "steer.delivery", Origin: Origin{Source: SourceProject, Line: 2}}}},
 		{name: "unknown key with null value", project: "colour:\n",
 			want: []Warning{{Key: "colour", Origin: Origin{Source: SourceProject, Line: 1}}}},
 		{name: "unknown env", env: []string{ev("PROT=1"), ev("NOTHING_LIKE_IT=1")},

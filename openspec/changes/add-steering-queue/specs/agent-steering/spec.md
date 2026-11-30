@@ -14,7 +14,7 @@ Steering endpoints SHALL be disabled unless `interaction.steer` is `true` (defau
 - **THEN** the endpoint returns 403 and nothing is queued
 
 ### Requirement: Queue a note through the token-gated API
-The system SHALL accept `POST /v1/agents/{id}/notes` with `{"text":"…"}` of 1 to 2,000 characters, require the session token, return 201 with a `note_id`, and append a `steer.queued` event (FR-67).
+The system SHALL accept `POST /v1/agents/{id}/notes` with `{"text":"…"}` of 1 to 2,000 characters and an optional session selector `?session=<session_id>`, require the session token, return 201 with a `note_id`, and append a `steer.queued` event (FR-67).
 
 #### Scenario: Note queued
 - **WHEN** a token holder posts "Use the scratch database, not staging." for a running agent
@@ -32,6 +32,36 @@ The system SHALL accept `POST /v1/agents/{id}/notes` with `{"text":"…"}` of 1 
 - **WHEN** the note text exceeds 2,000 characters
 - **THEN** the response is 400 and nothing is queued
 
+### Requirement: One target session
+A note SHALL be queued for one session. With a selector it SHALL be queued only when the agent is live in the selected session, whatever other sessions hold the same agent id. Without a selector, an agent id that is, or may be, live in more than one session is ambiguous and nothing is queued (ARCHITECTURE §7.5, §11).
+
+#### Scenario: Session selected
+- **WHEN** a note is posted with `?session=<id>` for `main` while `main` is live in that session and in another session that never ended
+- **THEN** the response is 201, the note is queued for the selected session only, and only that session's next tool hook carries it
+
+#### Scenario: Ambiguous without a session
+- **WHEN** a note is posted without a selector for `main` while `main` is live in two sessions
+- **THEN** the response is 409 `agent_ambiguous` and nothing is queued
+
+#### Scenario: Agent not in the selected session
+- **WHEN** a note is posted with `?session=<id>` for an agent that is not live in that session
+- **THEN** the response is 409 `agent_not_running` and nothing is queued
+
+### Requirement: Note refusals
+The notes endpoint SHALL answer 400 `invalid_note` for a bad body, text, or selector, 403 `steering_disabled` while steering is off, 409 `agent_not_running` for an unknown agent or one that is not running, 409 `agent_ambiguous` as above, 409 `queue_full` when 20 notes are already queued for the agent, and 503 `busy` when the target cannot be looked up in time, its session is being reopened, or `steer.queued` cannot be recorded. Nothing is queued on any refusal (ARCHITECTURE §8 Steering).
+
+#### Scenario: Unknown agent
+- **WHEN** a note is posted for an agent id that no session holds
+- **THEN** the response is 409 `agent_not_running` and nothing is queued
+
+#### Scenario: Queue full
+- **WHEN** a note is posted for an agent that already has 20 queued notes
+- **THEN** the response is 409 `queue_full` and nothing is queued
+
+#### Scenario: Target cannot be looked up
+- **WHEN** the session holding the agent does not answer within the lookup time, or is not in memory and is being reopened
+- **THEN** the response is 503 `busy` and nothing is queued
+
 ### Requirement: Notes come only from the API
 Notes SHALL be created only by the token-gated notes endpoint. No hook payload, agent output, tool result, or file MAY enqueue, compose, or rewrite a note (SEC-11).
 
@@ -40,7 +70,7 @@ Notes SHALL be created only by the token-gated notes endpoint. No hook payload, 
 - **THEN** no note is queued and the hook gets its normal response
 
 ### Requirement: Withdraw a queued note
-The system SHALL accept `DELETE /v1/agents/{id}/notes/{note_id}` with the token, returning 204 and emitting `steer.withdrawn` if the note is still queued, and 409 if it was already delivered or expired (FR-6A; ARCHITECTURE §8 Steering).
+The system SHALL accept `DELETE /v1/agents/{id}/notes/{note_id}` with the token, returning 204 and emitting `steer.withdrawn` if the note is still queued, 409 `not_queued` if it was already delivered, expired, or withdrawn, or is unknown, 403 while steering is off, and 503 `busy` when `steer.withdrawn` cannot be recorded, in which case the note stays queued (FR-6A; ARCHITECTURE §8 Steering).
 
 #### Scenario: Withdraw in time
 - **WHEN** the user withdraws a note before the agent's next hook

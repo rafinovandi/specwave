@@ -31,6 +31,10 @@ var handlers = map[event.Kind]handler{
 	event.KindChangeSync:       applyChangeSync,
 	event.KindStageEnter:       applyStage,
 	event.KindStageExit:        applyStage,
+	event.KindSteerQueued:      applySteerQueued,
+	event.KindSteerDelivered:   applySteerDelivered,
+	event.KindSteerExpired:     applySteerClosed,
+	event.KindSteerWithdrawn:   applySteerClosed,
 }
 
 // Apply folds one event into s and returns the result. It is pure: the result

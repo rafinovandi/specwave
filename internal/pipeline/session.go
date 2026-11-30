@@ -128,6 +128,26 @@ func (s *session) open() {
 		s.p.log.Warn("pipeline: session recovered with skipped lines",
 			"session", s.id, "recovered", rec.Recovered, "skipped", rec.Skipped.Total(), "torn_bytes", rec.TornBytes)
 	}
+	if rec.Recovered > 0 {
+		s.recovered()
+	}
+}
+
+// recovered hands a copy of the recovered State to Options.Recovered. A
+// panic is counted and logged only: it is not an event-path stage, and the
+// session keeps its State.
+func (s *session) recovered() {
+	f := s.p.opts.Recovered
+	if f == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			s.p.panics.Add(1)
+			s.p.log.Warn("pipeline: recovered callback panicked", "session", s.id)
+		}
+	}()
+	f(s.id, s.state.Clone())
 }
 
 // build calls one enricher factory under recover. A panic leaves that

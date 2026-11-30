@@ -75,6 +75,19 @@ type Responder interface {
 	Respond(ctx context.Context, h Hook) (body []byte, ok bool)
 }
 
+// Settler is a Responder whose contribution must be confirmed: the hook
+// handler asks it through RespondSettle instead of Respond and then calls
+// settle exactly once, with true after the response carrying body was
+// written, or with false when body was not sent (the output guard refused
+// it, or the handler failed open). The steering queue uses it to log a
+// delivery only for a note that went out and to put back one that did not
+// (ARCHITECTURE §7.5). settle runs on the hook's goroutine and must not
+// block; a nil settle means nothing to confirm.
+type Settler interface {
+	Responder
+	RespondSettle(ctx context.Context, h Hook) (body []byte, settle func(sent bool), ok bool)
+}
+
 // ResponderFunc adapts a function to Responder.
 type ResponderFunc func(ctx context.Context, h Hook) ([]byte, bool)
 
@@ -107,19 +120,40 @@ func (h hookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// as "no decision" (NFR-05): the event's default answer, so a
 		// PermissionRequest still gets an empty body and the terminal
 		// prompt appears (SEC-07).
+		sent := true
 		if v := recover(); v != nil {
 			h.note(pipeline.UnknownSession, harness, map[string]any{"type": pipeline.NotePipelineError, "stage": "hook"})
 			body = st.fallback
+			sent = false
 		}
 		writeHook(w, body)
+		h.settle(st, harness, sent)
 	}()
 	body = h.serve(r, harness, st)
 }
 
 // hookState carries what ServeHTTP's recover needs to answer: the default
-// answer for the hook's event, once the event is known.
+// answer for the hook's event, once the event is known, and the settle
+// function of the Settler whose body is being sent.
 type hookState struct {
 	fallback []byte
+	settle   func(sent bool)
+}
+
+// settle confirms a Settler's body after the response was written (sent)
+// or after the handler failed open (!sent), under recover.
+func (h hookHandler) settle(st *hookState, harness string, sent bool) {
+	f := st.settle
+	if f == nil {
+		return
+	}
+	st.settle = nil
+	defer func() {
+		if v := recover(); v != nil {
+			h.note(pipeline.UnknownSession, harness, map[string]any{"type": pipeline.NotePipelineError, "stage": "settle"})
+		}
+	}()
+	f(sent)
 }
 
 // serve does the work of ServeHTTP and returns the response body. It sets
@@ -167,7 +201,7 @@ func (h hookHandler) serve(r *http.Request, harness string, st *hookState) []byt
 		// never asked (SEC-07).
 		return h.hold(r.Context(), ad, hook, contract)
 	}
-	return h.respond(r.Context(), hook, contract, fallback)
+	return h.respond(r.Context(), hook, contract, fallback, st)
 }
 
 // errRendered is the render failure for a decision body the adapter could
@@ -256,16 +290,20 @@ func (h hookHandler) normalize(ad adapter.Adapter, raw []byte, version string) (
 }
 
 // respond asks the responders in order and returns the first contribution
-// that passes the output guard, else fallback.
-func (h hookHandler) respond(ctx context.Context, hook Hook, contract HookForwarder, fallback []byte) []byte {
+// that passes the output guard, else fallback. A Settler's settle is kept
+// in st for after the write; one whose body the guard refused is settled
+// at once as not sent.
+func (h hookHandler) respond(ctx context.Context, hook Hook, contract HookForwarder, fallback []byte, st *hookState) []byte {
 	for i, rs := range h.in.responderList() {
-		body, ok := h.ask(ctx, i, rs, hook)
+		body, settle, ok := h.ask(ctx, i, rs, hook)
 		if !ok {
 			continue
 		}
+		st.settle = settle
 		if allowedHookBody(contract, hook.Event, body) {
 			return body
 		}
+		h.settle(st, hook.Harness, false)
 		sid := pipeline.UnknownSession
 		if len(hook.Events) > 0 {
 			sid = hook.Events[0].SessionID
@@ -276,15 +314,24 @@ func (h hookHandler) respond(ctx context.Context, hook Hook, contract HookForwar
 	return fallback
 }
 
-// ask calls one responder under recover; a panic passes.
-func (h hookHandler) ask(ctx context.Context, i int, rs Responder, hook Hook) (body []byte, ok bool) {
+// ask calls one responder under recover; a panic passes. A Settler is
+// asked through RespondSettle; settle is nil unless ok.
+func (h hookHandler) ask(ctx context.Context, i int, rs Responder, hook Hook) (body []byte, settle func(bool), ok bool) {
 	defer func() {
 		if v := recover(); v != nil {
 			h.note(pipeline.UnknownSession, hook.Harness, map[string]any{"type": pipeline.NotePipelineError, "stage": "respond", "responder": i})
-			body, ok = nil, false
+			body, settle, ok = nil, nil, false
 		}
 	}()
-	return rs.Respond(ctx, hook)
+	if sr, is := rs.(Settler); is {
+		body, settle, ok = sr.RespondSettle(ctx, hook)
+		if !ok {
+			settle = nil
+		}
+		return body, settle, ok
+	}
+	body, ok = rs.Respond(ctx, hook)
+	return body, nil, ok
 }
 
 // allowedHookBody is the responder output guard: an empty body passes; a

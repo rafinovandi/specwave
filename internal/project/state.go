@@ -31,6 +31,10 @@ const (
 	MaxAgents          = 512
 	MaxChanges         = 256
 	MaxPendingRequests = 256
+	// MaxNotesPerAgent is the number of steering notes kept per agent. A new
+	// note beyond it removes the agent's oldest note that is no longer
+	// queued; when all are queued it is refused (Dropped.Notes + 1).
+	MaxNotesPerAgent = 20
 	// ResolvedRequestCapacity is the number of resolved requests kept. Beyond
 	// it the resolved request with the oldest decided_at (then the smallest
 	// id) is removed, a rule that needs nothing but State itself.
@@ -44,6 +48,14 @@ const (
 	AgentBlocked = "blocked"
 	AgentDone    = "done"
 	AgentFailed  = "failed"
+)
+
+// Note.Status values (FR-6A).
+const (
+	NoteQueued    = "queued"
+	NoteDelivered = "delivered"
+	NoteExpired   = "expired"
+	NoteWithdrawn = "withdrawn"
 )
 
 // Request.Status values.
@@ -74,12 +86,14 @@ type State struct {
 	idx *requestIndex
 }
 
-// Dropped counts events whose new agent, change or pending request was
-// refused because its cap was reached. It counts events, not distinct ids.
+// Dropped counts events whose new agent, change, pending request or note
+// was refused because its cap was reached. It counts events, not distinct
+// ids.
 type Dropped struct {
 	Agents   int `json:"agents"`
 	Changes  int `json:"changes"`
 	Requests int `json:"requests"`
+	Notes    int `json:"notes"`
 }
 
 // requestIndex is derived from State.Requests.
@@ -157,12 +171,15 @@ type Agent struct {
 	EndedAt        Time   `json:"ended_at"` // null until agent.stop or session.end
 }
 
-// Note is a steering note addressed to an agent. add-steering-queue fills it.
+// Note is a steering note addressed to an agent (steer.* events, FR-6A),
+// oldest first in Agent.Notes.
 type Note struct {
-	ID     string `json:"id"`
-	Text   string `json:"text"`
-	Status string `json:"status"` // queued | delivered | expired | withdrawn
-	Via    string `json:"via"`
+	ID          string `json:"id"`     // payload note_id
+	Text        string `json:"text"`   // at most MaxMessageText code points; "" with capture off
+	Status      string `json:"status"` // queued | delivered | expired | withdrawn
+	Via         string `json:"via"`    // the hook that delivered or expired it: tool.pre, tool.post, agent.stop, session.end
+	QueuedAt    Time   `json:"queued_at"`
+	DeliveredAt Time   `json:"delivered_at"` // null unless delivered
 }
 
 // Message is one inter-agent message (msg.* kinds).
