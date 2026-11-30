@@ -26,6 +26,7 @@
 
 - [ ] 4.1 Add the demo log to the reducer-parity golden set and run only the affected tests: `go test -race ./internal/project/... ./cmd/specwave/...` and the web parity test file for `testdata/sessions`; verify both languages match `demo.expected.json` and record counts in the Review group
 - [ ] 4.2 Add a CI job that folds the demo log on darwin, linux, and windows and compares bytes to `demo.expected.json`; verify it passes on all three runners
+- [ ] 4.3 Wire the install matrix demo check (moved from `add-release-pipeline`, user decision 2026-11-30): replace step 6 of `scripts/install-test.sh` so it runs `specwave demo` headless from the installed binary on every matrix leg (macOS arm64 and amd64, Linux amd64 and arm64, Alpine musl, Windows) and compares the final projection with `testdata/sessions/demo.expected.json`; the release-tag `SPECWAVE_REQUIRE_DEMO=1` check (`ci.yml` input `require-demo`, passed by `release.yml` for non-prerelease tags) then passes only on a real replay; verify the step fails when the projection is altered, the PR CI install legs pass, and the "demo replay skipped" note no longer appears
 
 ## 5. Browser check (stage 4)
 

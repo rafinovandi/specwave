@@ -4,8 +4,8 @@
 #
 # Usage: scripts/pin-checksums.sh SOURCE [OUTPUT]
 #
-#   SOURCE  the release's checksums.txt (GoReleaser format), or a directory
-#           holding the release binaries themselves
+#   SOURCE  the release-candidate snapshot's checksums.txt (GoReleaser
+#           format), or a directory holding the release binaries themselves
 #   OUTPUT  file to write; defaults to bin/checksums.txt next to this script's
 #           plugin root
 #
@@ -56,7 +56,8 @@ cat >"$tmp" <<EOF
 #
 # bin/$name and bin/$name.ps1 refuse to run a downloaded or cached binary
 # whose SHA-256 differs from its line here. Written by scripts/pin-checksums.sh
-# from the release's own checksums.txt; never edit it by hand.
+# before the tag, from the checksums.txt of CI's release-candidate snapshot;
+# the release job only verifies the pins (ADR-039). Never edit it by hand.
 #
 # Format: one "<64 lowercase hex>  <asset>" line per release binary, the same
 # line format as GoReleaser's checksums.txt. Lines starting with # are ignored.

@@ -89,7 +89,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 28 | `add-secret-redaction` | `secret-redaction` | SEC-06, SEC-09 render rule, `store.capture_content` — **SEC** | go-backend | 07 (moved before 10 by user decision 2026-11-28; ingest wires it in) |
 | 29 | `add-html-export` | `session-export` | FR-70, FR-71, inlined events re-encoded through `event.Decode` + `MarshalJSON` (ARCH §6 canonical-log contract) — **SEC** | go-backend + frontend | 15, 28 |
 | 30 | `add-session-replay` | `session-replay` | FR-72, `specwave replay` | frontend | 15 |
-| 31 | `add-demo-session` | `demo-session` | FR-73 | qa-engineer | 23, 30 |
+| 31 | `add-demo-session` | `demo-session` | FR-73; also wires `scripts/install-test.sh` step 6 (headless `specwave demo`, compare with `testdata/sessions/demo.expected.json` on the install matrix) and the release-tag `SPECWAVE_REQUIRE_DEMO=1` check, moved from 37 (user decision 2026-11-30) | qa-engineer | 23, 30 (and 37 merged first) |
 
 ### Wave 6 — Release (M6)
 
@@ -100,7 +100,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 (FR-91 uses `serve --open` from 11) | harness-adapter | 04, 29, 32 |
 | 35 | `add-ui-i18n` | `dashboard-i18n` | FR-82, `ui.language` | frontend | 15 |
 | 36 | `add-npm-launcher` | `npm-launcher` | FR-02 — **SEC** | release-engineer | 37 |
-| 37 | `add-release-pipeline` | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI; raw binaries `specwave_<version>_<os>_<arch>[.exe]` beside the archives (user decision 2026-11-28), `bin/checksums.txt` written with `scripts/pin-checksums.sh` from 04 (ARCH §14, ADR-029) — **SEC** | release-engineer | 01, 04 (`scripts/pin-checksums.sh`, `bin/checksums.txt`) |
+| 37 | `add-release-pipeline` | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI; raw binaries `specwave_<version>_<os>_<arch>[.exe]` beside the archives (user decision 2026-11-28), `bin/checksums.txt` written with `scripts/pin-checksums.sh` from 04 before the tag (build → pin → tag, content-reproducible binaries, ADR-039; ARCH §14, ADR-029), tag-only `release.yml`, SHA-pinned actions + Dependabot, `docs/RELEASING.md` — **SEC** | release-engineer | 01, 04 (both archived; 04 provides `scripts/pin-checksums.sh` and `bin/checksums.txt`). The demo check in the install matrix reports as skipped on PRs and fails non-prerelease tags until 31, which owns the headless `specwave demo` replay and comparison in `scripts/install-test.sh` step 6 (user decision 2026-11-30); 37 merges without it |
 | 38 | `add-project-hygiene-docs` — archived 2026-11-28 (#3) | none (`skip_specs`) | TRD §14 | release-engineer | — |
 
 ## Release gate

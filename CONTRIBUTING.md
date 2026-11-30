@@ -69,6 +69,7 @@ Specwave is [MIT licensed](LICENSE). Every dependency, direct or transitive, Go 
 
 - No GPL or AGPL code, in any form. Do not copy code from GPL or AGPL projects; this rules out `spec-workflow-mcp`.
 - **One exception (user decision, 28 Nov 2026; [ADR-021](docs/ARCHITECTURE.md#16-decision-log)):** MPL-2.0 is allowed for test-only tools that are never distributed. Today that is `axe-core` and `@axe-core/playwright`, dev dependencies used by the browser checks in `web/e2e`. It does not cover runtime or build-time dependencies, or anything that reaches `web/dist` or the binary; for example, Vite 8 stays out because it needs `lightningcss` (MPL-2.0) to build.
+- **CI-only GPL tools (user decision, 30 Nov 2026; [ADR-040](docs/ARCHITECTURE.md#16-decision-log)):** a GPL-licensed tool may run in CI only when it is preinstalled on the GitHub-hosted runner image, today ShellCheck (GPL-3.0) on `ubuntu-latest`. Never vendor it, download it into the repository or from a workflow, link or import it, or distribute it. AGPL is not covered. The release tooling licences are listed in [docs/RELEASING.md](docs/RELEASING.md#tooling-and-licences).
 - Check the npm tree with `pnpm --dir web licenses list` before adding a package; transitive licences count.
 - A new Go module or npm package needs a stated reason in `design.md` why the standard library or existing code cannot cover it, with its licence.
 - `make lint` enforces this for Go modules (`scripts/licensecheck`). A module whose licence files the check cannot classify needs a reviewed line in `scripts/licensecheck/allowlist.txt`, pinned to `module@version`; an entry can never waive a licence outside the list above.
@@ -96,7 +97,7 @@ The three design documents cross-reference each other by section and id. When a 
 
 ## Release checklist
 
-The release procedure itself will live in `docs/RELEASING.md` (added by the `add-release-pipeline` change). Until then, these items gate a release, and that document must include them:
+The release procedure, its full checklist, and the user-side verification commands are in [docs/RELEASING.md](docs/RELEASING.md). These items gate every release:
 
 - [ ] **R6 naming checkpoint (blocks the first npm publish).** Do not run the first `npm publish` until the maintainer re-confirms the TRD R6 naming decision. The decision is recorded, dated 28 Nov 2026, in the naming note at the top of [docs/TRD.md](docs/TRD.md), in [docs/RESEARCH.md §8](docs/RESEARCH.md#8-naming-check), and as ADR-015 in [docs/ARCHITECTURE.md §16](docs/ARCHITECTURE.md#16-decision-log); the mitigations are in [docs/TRD.md §13](docs/TRD.md#13-risks-and-open-questions) R6. Before publishing, confirm that the package name is `@santekno/specwave`, never the unscoped `specwave`; that the single name constant matches it; and that the README and site carry the "Not SpecWeave" notice. If the name changes, change the constant and every document before publishing.
 - [ ] The plugin, the binary, and the npm package carry the same SemVer version.

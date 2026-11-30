@@ -17,7 +17,8 @@ What exists today:
 - `testdata/events/` (one sample per event kind, compatibility lines) and `testdata/hooks/claude-code/2.1.332/` (recorded hook payloads from the M0 spike); `internal/store/testdata/torn.events.jsonl` (store recovery fixture, kept out of the `testdata/sessions` golden set).
 - `web/` — the dashboard UI (ARCHITECTURE.md §12). `web/tokens/tokens.json` is the design-token source; `web/src/tokens.css` is generated from it. `web/e2e/` holds Playwright + axe checks.
 - `scripts/licensecheck/` — the Go-module licence check run by `make lint`; reviewed exceptions in `allowlist.txt`.
-- `Makefile`, `.github/workflows/ci.yml` — build, lint, test, smoke check, and `shellcheck` of the POSIX launcher and pin script; separate Windows (PowerShell 5.1 and 7) and macOS jobs run the plugin tests (see Commands).
+- `Makefile`, `.github/workflows/ci.yml` — build, lint, test (race and non-race), smoke check, `shellcheck`, actionlint, Playwright e2e, a minimum-Go job, the Windows and macOS plugin-launcher jobs, a GoReleaser release snapshot, and the install matrix (see Commands). Every action is pinned by commit SHA; `.github/dependabot.yml` updates them and Go modules.
+- `.goreleaser.yaml`, `.github/workflows/release.yml`, `.go-version`, `.node-version`, `scripts/release-*.sh`, `scripts/install*.sh`, `scripts/releasecheck/` — the release pipeline (ARCHITECTURE.md §14, ADR-039, `docs/RELEASING.md`): tag-only, build → pin → tag, content-reproducible binaries pinned in `bin/checksums.txt` before the tag.
 - `docs/TRD.md` — requirements (`FR-…`, `NFR-…`, `SEC-…` ids), scope, milestones M0–M6, risks R1–R10.
 - `docs/ARCHITECTURE.md` — system design, `CrewEvent` schema, algorithms, HTTP API, security model, ADRs. Refers to TRD ids.
 - `docs/CONFIG.md` — user reference for the TRD §7.3 configuration keys, `SPECWAVE_*` variables, file locations, and precedence (`internal/config`).
@@ -49,6 +50,8 @@ make build        # pnpm --dir web build (installs with --frozen-lockfile if web
 make lint         # go vet ./..., gofmt -l (must print nothing), the Go-module licence check (scripts/licensecheck), and pnpm --dir web lint
 make test         # go test -race ./... (includes internal/archtest) and pnpm --dir web test
 make smoke        # dist/specwave under 25 MB, and serve answers GET / with web/dist/index.html and a CSP
+make release-snapshot GORELEASER=<goreleaser v2>   # release assets into dist/release/assets; never signs or publishes
+scripts/install-test.sh dist/release/assets         # install test from those assets on this machine
 make clean        # remove dist/, web/dist, internal/web/bundle/dist
 make lint test WEB_CHECKS=0                  # Go half only (the web half is also skipped when web/node_modules is absent)
 go test -race -run TestName ./cmd/specwave   # one test
@@ -69,7 +72,7 @@ The Makefile's `NAME ?= specwave`, `NAME` in `web/src/brand.ts`, and the plugin 
 
 Run the plugin tests with `go test ./internal/adapter/claudecode/plugin/`; they need `sh` (and run `dash`, `powershell`, or `pwsh` when present). CI also runs `shellcheck bin/specwave scripts/pin-checksums.sh`; run it locally when it is installed.
 
-Planned, not yet available: releases via GoReleaser on tag (`add-release-pipeline`); the plugin, binary, and npm package share one SemVer version.
+Releases: GoReleaser on a version tag only, through `.github/workflows/release.yml`, after the checksums are pinned in `bin/checksums.txt` (build → pin → tag, `docs/RELEASING.md`); never tag, release, or publish without the user's explicit approval. No release has been published yet. The plugin, binary, and npm package share one SemVer version, taken from `.claude-plugin/plugin.json`.
 
 ## What is being built
 
@@ -91,7 +94,7 @@ These are settled decisions (ARCHITECTURE.md §1 and §16). Code or doc changes 
 - **Harness isolation.** Harness-specific field names live only in `internal/adapter/`. Dependency rule: `adapter → event`; `enrich`, `project`, `store` depend on `event` only; `api` composes everything.
 - **One static binary.** Pure Go, standard library `net/http`, `CGO_ENABLED=0`, no native dependencies. Persistence is JSONL, not SQLite. UI transport is SSE, not WebSocket.
 - **Local and private.** Loopback bind only, per-start bearer token on mutating routes, the SSE stream, and the session-data reads (`/v1/state`, `/v1/sessions`, `/v1/export`), `Host`/`Origin` validation on every route, strict CSP, agent text rendered as text nodes only, no telemetry. Exports are redacted by default.
-- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only, transitive ones included. No GPL or AGPL code; this rules out copying from `spec-workflow-mcp`. One exception (user decision 2026-11-28, ADR-021, TRD §14): MPL-2.0 is allowed for test-only tools that are never distributed (`axe-core`, `@axe-core/playwright` in `web/e2e`); never for runtime or build-time dependencies or anything in `web/dist` or the binary.
+- **Dependencies:** MIT, BSD, Apache-2.0, or ISC only, transitive ones included. No GPL or AGPL code; this rules out copying from `spec-workflow-mcp`. One exception (user decision 2026-11-28, ADR-021, TRD §14): MPL-2.0 is allowed for test-only tools that are never distributed (`axe-core`, `@axe-core/playwright` in `web/e2e`); never for runtime or build-time dependencies or anything in `web/dist` or the binary. A second exception (user decision 2026-11-30, ADR-040): a GPL tool may run in CI only when preinstalled on the runner image (today ShellCheck on `ubuntu-latest`), never vendored, downloaded, linked, or distributed.
 
 Steering ships behind `interaction.steer` (default `false`). The M0 spike (2026-11-28, Claude Code 2.1.332) confirmed that `additionalContext` returned for a sub-agent's hook reaches that sub-agent only, so notes are delivered directly to the target agent (TRD R7, ARCHITECTURE.md §7.5). The default stays `false` until the user decides otherwise.
 

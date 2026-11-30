@@ -16,6 +16,14 @@
 #   make smoke   check the built $(OUT): under 25 MB, and `serve` answers GET /
 #                with the staged web build (not the placeholder) and a CSP
 #   make clean   remove $(OUTDIR), web/dist and internal/web/bundle/dist
+#   make release-snapshot
+#                GoReleaser snapshot of a release into $(OUTDIR)/release: the
+#                five raw binaries and archives, checksums.txt, and SBOMs when
+#                syft is installed; never signs or publishes. Version from
+#                .claude-plugin/plugin.json (scripts/release-version.sh).
+#                Checks every artifact with scripts/release-check.sh.
+#                Byte-identical to the release only with the Go in .go-version
+#                (docs/RELEASING.md).
 #
 # A Go-only checkout (no web/package.json, or no web/node_modules) still runs
 # the Go half of lint and test; the web half is skipped with a message.
@@ -50,7 +58,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.dat
 # Go files to format-check; skips dependency and output trees.
 GOFILES = $(shell find . \( -path ./.git -o -path ./node_modules -o -path ./web/node_modules -o -path ./$(OUTDIR) \) -prune -o -name '*.go' -print)
 
-.PHONY: all build web web-install web-lint web-test smoke test go-test lint vet fmt-check license-check clean
+.PHONY: all build web web-install web-lint web-test smoke test go-test lint vet fmt-check license-check clean release-snapshot
 
 all: lint test build
 
@@ -136,6 +144,27 @@ smoke:
 # Needs only the go command; offline once modules are in the module cache.
 license-check:
 	go run ./scripts/licensecheck
+
+# GoReleaser snapshot with the release settings (.goreleaser.yaml). Needs
+# goreleaser v2 on PATH (GORELEASER=... to override). GoReleaser's dist
+# directory is $(OUTDIR)/release, so `make clean` removes it too.
+GORELEASER ?= goreleaser
+RELEASE_DIR := $(OUTDIR)/release
+# The uploaded set under its asset names (scripts/release-check.sh collect);
+# inside RELEASE_DIR, so each `--clean` run starts it empty.
+RELEASE_ASSETS := $(RELEASE_DIR)/assets
+
+release-snapshot:
+	@set -e; \
+	version=$$(scripts/release-version.sh); \
+	skip=publish,sign; \
+	command -v syft >/dev/null 2>&1 || { echo "syft not found; skipping SBOMs"; skip=$$skip,sbom; }; \
+	echo "$(GORELEASER) release --snapshot --clean --skip=$$skip ($(NAME) $$version)"; \
+	SPECWAVE_VERSION=$$version $(GORELEASER) release --snapshot --clean --skip=$$skip --config .goreleaser.yaml; \
+	SPECWAVE_VERSION=$$version scripts/release-check.sh collect $(RELEASE_DIR) $(RELEASE_ASSETS); \
+	SPECWAVE_VERSION=$$version scripts/release-check.sh dist $(RELEASE_ASSETS); \
+	SPECWAVE_VERSION=$$version scripts/release-check.sh pins $(RELEASE_ASSETS); \
+	ls -l $(RELEASE_ASSETS)
 
 clean:
 	rm -rf $(OUTDIR) web/dist internal/web/bundle/dist

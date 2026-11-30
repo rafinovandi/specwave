@@ -1,0 +1,123 @@
+# GoReleaser configuration for Specwave releases (ARCHITECTURE §14,
+# docs/RELEASING.md, change add-release-pipeline).
+#
+# Needs these variables, set by scripts/release-version.sh in the workflows and
+# by `make release-snapshot` locally:
+#   SPECWAVE_VERSION         version without the leading v (from .claude-plugin/plugin.json)
+#   SPECWAVE_REQUIRE_PINNED  1 in release.yml: every raw binary must equal its
+#                            line in bin/checksums.txt (ADR-039); unset otherwise
+#
+# Binaries are content-reproducible (ADR-039): they carry only the version, no
+# commit, no build date and no VCS stamp, so the checksums pinned in
+# bin/checksums.txt before the tag are reproduced by the tag build.
+#
+# project_name and the scripts' name= lines are copies of internal/brand.Name;
+# scripts/releasecheck tests them (TRD R6).
+version: 2
+
+project_name: specwave
+
+# Below the Makefile's dist/, so `goreleaser --clean` never removes
+# dist/specwave from `make build`, and `make clean` removes both.
+dist: dist/release
+
+before:
+  hooks:
+    # pnpm --dir web install --frozen-lockfile when web/node_modules is
+    # missing, then tokens, tsc, Vite, dist check, stage into internal/web/bundle/dist.
+    - make web
+
+builds:
+  - id: specwave
+    main: ./cmd/specwave
+    binary: specwave
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+      - -buildvcs=false
+    ldflags:
+      - -s -w -X main.version={{ .Env.SPECWAVE_VERSION }}
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: windows
+        goarch: arm64
+    # File mtime only; the binary bytes do not depend on it.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      post:
+        # Size under 25 MB, CGO_ENABLED=0, -trimpath, and with
+        # SPECWAVE_REQUIRE_PINNED=1 the SHA-256 pinned in bin/checksums.txt.
+        - cmd: sh scripts/release-check.sh binary "{{ .Path }}" "{{ .Os }}" "{{ .Arch }}"
+          output: true
+
+archives:
+  # The raw binaries the plugin launchers download (ADR-029):
+  # specwave_<version>_<os>_<arch>, .exe appended on windows.
+  - id: binary
+    ids: [specwave]
+    formats: [binary]
+    name_template: "{{ .ProjectName }}_{{ .Env.SPECWAVE_VERSION }}_{{ .Os }}_{{ .Arch }}"
+  # The same binary in an archive, for scripts/install.sh, Homebrew and manual installs.
+  - id: archive
+    ids: [specwave]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Env.SPECWAVE_VERSION }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: false
+    builds_info:
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info:
+          mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# One SPDX SBOM per archive, written by Syft.
+sboms:
+  - id: archive
+    artifacts: archive
+
+# cosign keyless signing through GitHub OIDC; the bundle holds the signature
+# and the Fulcio certificate (cosign v3 bundle format).
+signs:
+  - id: checksums
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --bundle=${signature}
+      - ${artifact}
+      - --yes
+    output: true
+
+snapshot:
+  version_template: "{{ .Env.SPECWAVE_VERSION }}"
+
+release:
+  github:
+    owner: santekno
+    name: specwave
+  # release.yml verifies, attests, and only then publishes the draft.
+  draft: true
+  replace_existing_draft: true
+  prerelease: auto
+  name_template: "{{ .ProjectName }} {{ .Env.SPECWAVE_VERSION }}"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^Merge "
+
+report_sizes: true
