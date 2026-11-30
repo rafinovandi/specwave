@@ -21,11 +21,11 @@ A first-time user who sees nothing on the dashboard has no way to tell whether t
 ## Impact
 
 - **Owner sub-agent:** `specwave-go-backend`
-- **Depends on:** `add-config-loading`, `add-state-stream-api` (neither archived yet)
+- **Depends on:** `add-config-loading`, `add-state-stream-api`
 - **Covers:** FR-05, TRD §7.1 (`status`, `doctor`), FR-14 (version check), FR-26 (never refuse because of OpenSpec version), ARCHITECTURE §15 failure modes
 - **Affected paths:** `cmd/specwave/` (`status`, `doctor` subcommands), new `internal/doctor/`, reads `.specwave/run/server.json`, `/healthz`, `/v1/state`
 - **Dependencies:** none new.
-- **SEC:** yes. Adds an unauthenticated loopback endpoint and reads the runtime file; reviewed by `specwave-security-reviewer` before archive.
-- **Pending user decision (config rule: non-TRD addition):** `GET /v1/status` is not in TRD §7.2 or ARCHITECTURE §8. It returns metadata only (session id, event count, change stages), behind the same Host/Origin checks and without a token, so `specwave status` can work without the token on disk (SEC-02). If accepted, plan ADR-015 "Unauthenticated metadata-only status endpoint for the CLI" in ARCHITECTURE §16. If rejected, `status` falls back to `server.json` and `/healthz` only and drops `session` and `changes` from its JSON.
-- **Docs:** TRD §7.1 (`status`, `doctor`), TRD §7.2 (add `GET /v1/status`), ARCHITECTURE §8 (endpoint contract), ARCHITECTURE §15 (failure modes point to `doctor`), ARCHITECTURE §16 (ADR-015), README troubleshooting section.
+- **SEC:** yes. Reads the runtime files, including the plaintext token in `run/token`, and sends the token to the token-gated routes; reviewed by `specwave-security-reviewer` before archive.
+- **User decision (2026-12-01, option C):** no new route. `specwave status` reads the token from `.specwave/run/token` (owner-only, no-follow checks, matched against `token_hash`) and calls the token-gated `GET /v1/state` (and `GET /v1/sessions` for the event count). Recorded as ADR-051 in ARCHITECTURE §16. The earlier `GET /v1/status` proposal is dropped.
+- **Docs:** TRD §7.1 (`status`, `doctor`), ARCHITECTURE §8 (`status` as a `/v1/state` client), §9 (token file readers), §15 (failure modes point to `doctor` and `status`), §16 (ADR-051), README troubleshooting section.
 - **Out of scope:** auto-fixing (`doctor --fix`), the `/specwave` skill that consumes `status --json` (`add-specwave-skill`), the command-hook forwarder that doctor may suggest (`add-hook-forwarder`).

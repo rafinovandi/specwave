@@ -92,7 +92,7 @@ func readFileChecked(path string, limit int64) ([]byte, error) {
 
 // checkRuntimeFiles validates the run-directory files that exist.
 func checkRuntimeFiles(p runtimePaths) error {
-	for _, f := range []string{p.serverJSON, p.serverLog, p.token, p.hashKey} {
+	for _, f := range runtimeFiles(p) {
 		if err := checkPath(f, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -100,19 +100,36 @@ func checkRuntimeFiles(p runtimePaths) error {
 	return nil
 }
 
+// runtimeFiles lists the run-directory files the server writes.
+func runtimeFiles(p runtimePaths) []string {
+	return []string{p.serverJSON, p.serverLog, p.token, p.hashKey}
+}
+
 // checkRuntimeDir validates an existing runtime tree without creating
 // anything; a missing .specwave/ or run/ is fine.
 func checkRuntimeDir(p runtimePaths) error {
+	_, err := checkRuntimeTree(p)
+	return err
+}
+
+// checkRuntimeTree is checkRuntimeDir that also returns the path of the
+// entry it refused, so doctor can name it in its fix.
+func checkRuntimeTree(p runtimePaths) (string, error) {
 	for _, d := range []string{p.root, p.run} {
 		err := checkPath(d, true)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+			return "", nil
 		}
 		if err != nil {
-			return err
+			return d, err
 		}
 	}
-	return checkRuntimeFiles(p)
+	for _, f := range runtimeFiles(p) {
+		if err := checkPath(f, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return f, err
+		}
+	}
+	return "", nil
 }
 
 // checkPrivateDir validates an existing directory that only this user may
