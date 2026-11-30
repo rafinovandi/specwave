@@ -1,0 +1,30 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000010",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000010.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "8e9d6d19-74b7-4df4-8b66-ba67c7e3fd8c",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Both launched in the background. I'm waiting for the plain agent and the `wf-one-agent` workflow to finish, and I'll reply with both results on one line once they've come back.",
+  "background_tasks": [
+    {
+      "id": "af273ce6b16a9d671",
+      "type": "subagent",
+      "status": "running",
+      "description": "plain agent",
+      "agent_type": "general-purpose"
+    },
+    {
+      "id": "wyub19o7b",
+      "type": "workflow",
+      "status": "running",
+      "description": "Spike: one workflow agent, used next to a plain Agent call",
+      "name": "wf-one-agent"
+    }
+  ],
+  "session_crons": []
+}

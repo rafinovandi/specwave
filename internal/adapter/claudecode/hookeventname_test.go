@@ -146,8 +146,10 @@ func TestHookEventNameMatchesOracle(t *testing.T) {
 	for name, shape := range largeShapes() {
 		inputs[name] = shape
 	}
-	if n := len(loadFixtures(t)); n != 24 {
-		t.Errorf("%d fixtures, want the 24 recorded on 2.1.332", n)
+	// 24 from the M0 spike and add-claude-code-adapter, 10 workflow-*.json
+	// from spike-workflow-hooks.
+	if n := len(loadFixtures(t)); n != 34 {
+		t.Errorf("%d fixtures, want the 34 recorded on 2.1.332", n)
 	}
 	for name, in := range inputs {
 		if nestedDeeperThan(in, oracleMaxDepth) {

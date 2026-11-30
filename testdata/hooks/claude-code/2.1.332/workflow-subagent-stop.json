@@ -1,0 +1,26 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000008",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "e6a7fca2-3f71-4ed0-8481-3d67f48b7bbd",
+  "permission_mode": "default",
+  "agent_id": "a94394f3f79d9babe",
+  "agent_type": "workflow-subagent",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/subagents/workflows/wf_db8d1c8f-5be/agent-a94394f3f79d9babe.jsonl",
+  "last_assistant_message": "wf-alpha",
+  "background_tasks": [
+    {
+      "id": "w3291yoy5",
+      "type": "workflow",
+      "status": "running",
+      "description": "Spike: two phases, three agents, one parallel and one pipeline",
+      "name": "wf-two-phase"
+    }
+  ],
+  "session_crons": []
+}

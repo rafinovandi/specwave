@@ -1,0 +1,52 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "a94394f3f79d9babe",
+        "type": "workflow-subagent"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_01GfLR8cwYjsbS6ix7Zpd3mT",
+        "input": {
+          "command": "echo wf-alpha",
+          "description": "Echo test string"
+        },
+        "input_hash": "d2f1e490d7e4702f4ed64fe33c15a8ac2bd3af00f944055c11014a18118bfb74",
+        "input_len": 60,
+        "summary": "echo wf-alpha",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PreToolUse#aa8c8d7464bc8669"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "a94394f3f79d9babe",
+        "type": "workflow-subagent"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_01GfLR8cwYjsbS6ix7Zpd3mT",
+        "input_hash": "d2f1e490d7e4702f4ed64fe33c15a8ac2bd3af00f944055c11014a18118bfb74",
+        "input_len": 60,
+        "summary": "Bash",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PreToolUse#aa8c8d7464bc8669"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000011",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000011.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "004eb1ab-fb4b-41a2-80a9-bdb53125f09f",
+  "permission_mode": "default",
+  "agent_id": "a672417da8832f2a5",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000011/subagents/workflows/wf_717a3c6a-166/agent-a672417da8832f2a5.jsonl",
+  "last_assistant_message": "wf-typed",
+  "background_tasks": [
+    {
+      "id": "wxqikc7dj",
+      "type": "workflow",
+      "status": "running",
+      "description": "Spike: one workflow agent that asks for a named agent type",
+      "name": "wf-typed-agent"
+    }
+  ],
+  "session_crons": []
+}

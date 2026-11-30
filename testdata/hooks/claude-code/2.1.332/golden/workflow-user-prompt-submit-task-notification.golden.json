@@ -1,0 +1,48 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "child_id": "w3291yoy5",
+        "status": "completed",
+        "summary": "Dynamic workflow \"Spike: two phases, three agents, one parallel and one pipeline\" completed",
+        "text": "{\"scouts\":[\"wf-alpha\",\"wf-beta\"],\"reports\":[\"wf-gamma\"]}",
+        "type": "task_notification"
+      },
+      "raw_ref": "hook:UserPromptSubmit#467a57caff0417c0"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "child_id": "w3291yoy5",
+        "status": "completed",
+        "text_hash": "f1d1b1a337f308c3c4f51118179d495b9304cda38a885d5ae78f7ce6f6795a42",
+        "text_len": 56,
+        "type": "task_notification"
+      },
+      "raw_ref": "hook:UserPromptSubmit#467a57caff0417c0"
+    }
+  ]
+}

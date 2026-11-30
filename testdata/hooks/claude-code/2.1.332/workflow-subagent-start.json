@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000008",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "e6a7fca2-3f71-4ed0-8481-3d67f48b7bbd",
+  "agent_id": "a94394f3f79d9babe",
+  "agent_type": "workflow-subagent",
+  "hook_event_name": "SubagentStart"
+}

@@ -107,7 +107,7 @@ flowchart LR
   log --> rs[("docs/RESEARCH.md")]
 ```
 
-Rendering: `npx -y @mermaid-js/mermaid-cli` was not run in this planning session (the command was denied earlier in the session); stage 1 renders the diagrams before the artifact is finished.
+Rendering: `npx -y @mermaid-js/mermaid-cli` was not run in the planning session (the command was denied there), and stage 1 (2026-12-01) was denied it again by the session permission check, so the diagrams are unrendered (tasks.md 1.4).
 
 ## Risks / Trade-offs
 

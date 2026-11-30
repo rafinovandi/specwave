@@ -1,0 +1,28 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000008",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "e6a7fca2-3f71-4ed0-8481-3d67f48b7bbd",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Workflow",
+  "tool_input": {
+    "name": "wf-two-phase",
+    "script": "export const meta = {\n  name: 'wf-two-phase',\n  description: 'Spike: two phases, three agents, one parallel and one pipeline',\n}\n\nphase('Scout')\nconst scouts = await parallel(['alpha', 'beta'].map(item => () =>\n  agent(`Run the Bash command \"echo wf-${item}\" exactly once, then reply with its output only.`, { label: `scout-${item}` }),\n))\n\nphase('Report')\nconst reports = await pipeline(['gamma'], item =>\n  agent(`Run the Bash command \"echo wf-${item}\" exactly once, then reply with its output only.`, { label: `report-${item}` }),\n)\n\nreturn { scouts, reports }\n"
+  },
+  "tool_response": {
+    "status": "async_launched",
+    "taskId": "w3291yoy5",
+    "taskType": "local_workflow",
+    "workflowName": "wf-two-phase",
+    "runId": "wf_db8d1c8f-5be",
+    "summary": "Spike: two phases, three agents, one parallel and one pipeline",
+    "transcriptDir": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/subagents/workflows/wf_db8d1c8f-5be",
+    "scriptPath": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/workflows/scripts/wf-two-phase-wf_db8d1c8f-5be.js"
+  },
+  "tool_use_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+  "duration_ms": 7
+}

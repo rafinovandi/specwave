@@ -43,7 +43,8 @@ anonymisation below.
 Before committing, rewrite in every fixture:
 
 - **Session ids** to `00000000-0000-4000-8000-0000000000NN`, numbered by recording session
-  (2.1.332 uses `…0001` to `…0007`). Use the same replacement inside `transcript_path`,
+  (2.1.332 uses `…0001` to `…0011`; `…0008` to `…0011` are the `workflow-*` recordings, see
+  `claude-code/2.1.332/README.md`). Use the same replacement inside `transcript_path`,
   `agent_transcript_path`, and `scratchpad_dir`.
 - **Paths** to `/workspace`: `cwd` becomes `/workspace/project`, transcripts
   `/workspace/.claude/projects/-workspace-project/<session>.jsonl`, the scratchpad

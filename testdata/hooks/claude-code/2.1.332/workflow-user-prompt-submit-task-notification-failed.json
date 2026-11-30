@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000009",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000009.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "3437ec06-a8a2-4059-b077-06a54cd6ac72",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "<task-notification>\n<task-id>wkoujwsvo</task-id>\n<tool-use-id>toolu_01264PyvT2ov6WGghzWSQDkK</tool-use-id>\n<output-file>/tmp/claude/-workspace-project/00000000-0000-4000-8000-000000000009/tasks/wkoujwsvo.output</output-file>\n<status>failed</status>\n<summary>Dynamic workflow \"Spike: parses, runs one agent, then throws\" failed: Error: wf-spike-runtime-error\n    at &lt;anonymous&gt; (workflow.js:4:7)\n    at &lt;anonymous&gt; (evalmachine.&lt;anonymous&gt;:1:42)</summary>\n<recovery>To resume after editing the script, call: Workflow({scriptPath: '/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000009/workflows/scripts/wf-runtime-error-wf_7d68d514-d1a.js', resumeFromRunId: 'wf_7d68d514-d1a'})\nAgent transcripts: /workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000009/subagents/workflows/wf_7d68d514-d1a</recovery>\n<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>10269</subagent_tokens><tool_uses>0</tool_uses><duration_ms>1423</duration_ms></usage>\n</task-notification>"
+}
