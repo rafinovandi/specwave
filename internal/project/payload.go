@@ -35,6 +35,32 @@ func (p payload) str(key string) string {
 	return s
 }
 
+// maxCount is the largest count read from a payload: 2^53 - 1, the largest
+// integer a JavaScript number holds exactly, so the TypeScript reducer
+// reads the same values (Number.isSafeInteger).
+const maxCount = 1<<53 - 1
+
+// count returns the member key when it is a JSON number holding a whole
+// value from 1 to maxCount (1, 1.0 and 1e0 alike), and 0 otherwise
+// (absent, not a number, zero, negative, fractional, or too large).
+func (p payload) count(key string) int {
+	raw, ok := p[key]
+	if !ok || len(raw) == 0 || (raw[0] != '-' && (raw[0] < '0' || raw[0] > '9')) {
+		return 0
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return 0
+	}
+	if f < 1 || f > maxCount || f != float64(int64(f)) {
+		return 0
+	}
+	return int(f)
+}
+
+// flag reports whether the member key is the JSON literal true.
+func (p payload) flag(key string) bool { return string(p[key]) == "true" }
+
 // ident returns str(key) cut to MaxIdentText code points.
 func (p payload) ident(key string) string { return limit(p.str(key), MaxIdentText) }
 

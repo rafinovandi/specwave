@@ -216,6 +216,28 @@ func (s *State) evictResolved() {
 	}
 }
 
+// applyUsageTokens sets the agent's context meter (FR-50, FR-52). With
+// unavailable: true the meter is hidden: peak and window both 0. Otherwise
+// a peak_context_tokens of at least 1 becomes peak_context, and window
+// becomes context_window (0, no denominator, when absent or invalid, FR-51);
+// the latest event wins. An event with no valid peak changes nothing, so a
+// zero reading never replaces a real one.
+func applyUsageTokens(_ *State, _ event.Event, p payload, ag *Agent) {
+	if ag == nil {
+		return
+	}
+	if p.flag("unavailable") {
+		ag.PeakContext, ag.ContextWindow = 0, 0
+		return
+	}
+	peak := p.count("peak_context_tokens")
+	if peak == 0 {
+		return
+	}
+	ag.PeakContext = peak
+	ag.ContextWindow = p.count("window")
+}
+
 // applyMessage appends a msg.* event to the message ring, its text cut to
 // MaxMessageText code points (FR-44).
 func applyMessage(s *State, e event.Event, p payload, _ *Agent) {

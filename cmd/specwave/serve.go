@@ -279,9 +279,10 @@ func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveO
 	for _, w := range warnings {
 		cfgLog.Warn(w.String(), "key", w.Key, "source", string(w.Origin.Source))
 	}
-	// Store, hash key, and pipeline (add-hook-ingest). Opened after the
-	// listener, so only the start that owns the port writes the log.
-	ingest := startIngest(e.dir, paths, cfg, logger)
+	// Store, hash key, pipeline (add-hook-ingest), and the context meter
+	// (add-context-meter). Opened after the listener, so only the start that
+	// owns the port writes the log and tails transcripts.
+	ingest := startIngest(e.dir, paths, cfg, meterFormats(), logger)
 	srv := newHTTPServer(api.NewHandler(api.Options{
 		Version: version, PID: pid, Port: info.Port, Token: token, Logger: logger, Config: cfg, Ingest: ingest,
 	}), logger)

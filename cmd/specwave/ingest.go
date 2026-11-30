@@ -11,6 +11,7 @@ import (
 
 	"github.com/santekno/specwave/internal/api"
 	"github.com/santekno/specwave/internal/config"
+	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/pipeline"
 	"github.com/santekno/specwave/internal/store"
 )
@@ -19,8 +20,9 @@ import (
 // content-hash key, and starts the hook-ingest pipeline (ARCHITECTURE §6,
 // §9). Nothing here stops the server: an unusable store runs in memory
 // (degraded), an unusable key means no hashes, and both are logged without
-// the key itself. It never returns nil.
-func startIngest(projectDir string, paths runtimePaths, cfg config.Config, logger *slog.Logger) *api.Ingest {
+// the key itself. transcripts are the context meter's formats (meterFormats;
+// nil runs no meter). It never returns nil.
+func startIngest(projectDir string, paths runtimePaths, cfg config.Config, transcripts map[string]transcript.Format, logger *slog.Logger) *api.Ingest {
 	key, replaced, err := loadHashKey(paths.hashKey)
 	if err != nil {
 		logger.Warn("content hashes disabled: no usable hash key", "err", err)
@@ -33,7 +35,7 @@ func startIngest(projectDir string, paths runtimePaths, cfg config.Config, logge
 	if err != nil {
 		logger.Warn("event store unusable; sessions run in memory only", "dir", dir, "err", err)
 	}
-	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Logger: logger})
+	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Transcripts: transcripts, Logger: logger})
 	if err != nil {
 		// Only a broken adapter registry gets here; keep hooks failing open.
 		logger.Error("hook ingest not started", "err", err)
@@ -43,6 +45,19 @@ func startIngest(projectDir string, paths runtimePaths, cfg config.Config, logge
 	}
 	warmLatest(in.Pipeline(), st, logger)
 	return in
+}
+
+// meterFormats returns the context meter's transcript formats for the user
+// running serve (add-context-meter, ARCHITECTURE §7.3): the harness
+// transcript roots under the home directory, or under a directory the
+// harness's own environment variable names. With neither there is no
+// format, and every meter stays hidden (FR-52).
+func meterFormats() map[string]transcript.Format {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = ""
+	}
+	return api.TranscriptFormats(home, os.Getenv)
 }
 
 // storeDir resolves store.dir against the project directory (TRD §7.3).

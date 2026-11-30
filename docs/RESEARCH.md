@@ -189,7 +189,8 @@ Claude Code sub-agents docs, read 2026-11-30 **[verified]**: sub-agents can spaw
 
 ### 5.3 Tokens and context per sub-agent
 
-- Sub-agent transcripts live at `~/.claude/projects/<project>/<session>/subagents/agent-<id>.jsonl`. Sum `message.usage`, de-duplicated by `message.id`. `SubagentStop` provides `agent_transcript_path`. **[verified]**
+- Sub-agent transcripts live at `~/.claude/projects/<project>/<session>/subagents/agent-<id>.jsonl`. Sum `message.usage`, de-duplicated by `message.id`. `SubagentStop` provides `agent_transcript_path`. **[verified]** Re-checked 30 Nov 2026 against transcripts recorded on 2.1.332 (anonymised in `testdata/transcripts/claude-code/2.1.332/`): the sub-agent file sits at `<session transcript without .jsonl>/subagents/agent-<id>.jsonl` with `isSidechain: true` on every record; one `assistant` record is written per content block, so one `message.id` repeats with identical usage; `<synthetic>` assistant records carry all-zero usage. The three recorded peaks equal the manual sums (75,289, 1,704, 63,000). **[verified]** Older releases wrote sub-agent records into the main transcript (`isSidechain: true`), which the meter skips for `main`. **[inference]** on the older releases: seen only as a shape in the fixture, not recorded. Streaming partial records with growing usage per `message.id` were not seen in the recordings; `streaming-partials.jsonl` is a constructed shape, and the meter keeps the latest record of an id so either shape counts correctly. **[inference]**
+- The transcript root moves with `CLAUDE_CONFIG_DIR`; the meter uses that variable when it is a clean absolute path, else `~/.claude`. **[inference]** (documented behaviour, not recorded)
 - Claude Code 2.1.307 fixed placeholder token usage in sub-agent transcripts, so a minimum version is required. **[verified]**
 - The meter should be labelled **peak context**, not spend. **[inference]**
 

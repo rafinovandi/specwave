@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime/metrics"
 	"sort"
 	"strconv"
@@ -19,8 +20,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/santekno/specwave/internal/adapter/claudecode"
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/enrich/correlate"
+	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/store"
 )
@@ -50,7 +53,19 @@ func strictTiming() bool { return !raceEnabled && os.Getenv("CI") == "" }
 // in strict mode, logged otherwise; see the end of the test for which p99).
 // The 1 MiB bodies are half a percent of the requests, so the mix's p99 does
 // not see them; their own round trip and handler time are logged only.
-func TestHookLoad_NFR01(t *testing.T) {
+func TestHookLoad_NFR01(t *testing.T) { runHookLoad(t, false) }
+
+// TestHookLoadMeter_NFR01 is TestHookLoad_NFR01 with the context meter on,
+// as serve runs it (IngestOptions.Transcripts): every session and
+// sub-agent transcript the fixtures name exists under the transcript root
+// and grows every 100 ms, so the tailer reads, emits usage.tokens, and
+// submits them into the same queue while the hooks are under load. The
+// same bounds hold, every usage.tokens is in the logs, and none reports a
+// zero reading (NFR-01, NFR-05, FR-11, FR-50, FR-52). Run the spec length
+// with -run 'TestHookLoadMeter_NFR01$' -args -hook-load=60s.
+func TestHookLoadMeter_NFR01(t *testing.T) { runHookLoad(t, true) }
+
+func runHookLoad(t *testing.T, meter bool) {
 	if testing.Short() {
 		t.Skip("load test skipped in -short mode")
 	}
@@ -63,10 +78,20 @@ func TestHookLoad_NFR01(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	bodies := loadBodies(t, agents)
+	var transcripts map[string]transcript.Format
+	stopAppend := func() {}
+	if meter {
+		home := t.TempDir()
+		transcripts = TranscriptFormats(home, func(string) string { return "" })
+		stopAppend = growTranscripts(t, meterTranscripts(t, claudecode.TranscriptRoot(home, ""), bodies))
+		defer stopAppend()
+	}
 	cfg := config.Default()
 	cfg.Store.CaptureContent = true
 	var redacted atomic.Int64
-	in, err := NewIngest(IngestOptions{Config: cfg, HashKey: testKey, Store: st, redact: countingRedactor(redactorFor(testKey), &redacted)})
+	in, err := NewIngest(IngestOptions{Config: cfg, HashKey: testKey, Store: st, Transcripts: transcripts,
+		redact: countingRedactor(redactorFor(testKey), &redacted)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +119,6 @@ func TestHookLoad_NFR01(t *testing.T) {
 	go func() { _ = srv.Serve(ln) }()
 	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/v1/hooks/claude-code"
 
-	bodies := loadBodies(t, agents)
 	big := secretPayload(t, MaxHookBody)
 	small := secretPayload(t, 4<<10) // kept with capture on, so the secret reaches the redactor
 	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: agents * 2}, Timeout: 5 * time.Second}
@@ -172,6 +196,8 @@ func TestHookLoad_NFR01(t *testing.T) {
 		}(a)
 	}
 	wg.Wait()
+	meterStats, _ := in.MeterStats()
+	stopAppend()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
@@ -197,7 +223,9 @@ func TestHookLoad_NFR01(t *testing.T) {
 	}
 	// derived counts the events the parent correlator added (msg.*,
 	// spawn_unmatched notes); they are logged but were never submitted.
-	var logged, derived uint64
+	// usage.tokens events come from the context meter, which submits them
+	// like hook events, so they count as accepted.
+	var logged, derived, usage, unavailable, zero uint64
 	for _, m := range metas {
 		last := ""
 		err := st2.ReadAfterFunc(m.SessionID, "", func(e event.Event) error {
@@ -211,6 +239,18 @@ func TestHookLoad_NFR01(t *testing.T) {
 			}
 			if strings.Contains(string(e.Payload), fakeSecret) {
 				return fmt.Errorf("SEC-06: secret in the log: event %s", e.ID)
+			}
+			if e.Kind == event.KindUsageTokens {
+				usage++
+				var p map[string]json.RawMessage
+				if err := json.Unmarshal(e.Payload, &p); err != nil {
+					return fmt.Errorf("usage.tokens %s: %w", e.ID, err)
+				}
+				if string(p["unavailable"]) == "true" {
+					unavailable++
+				} else if n := string(p["peak_context_tokens"]); n == "" || n == "0" {
+					zero++
+				}
 			}
 			return nil
 		})
@@ -231,14 +271,24 @@ func TestHookLoad_NFR01(t *testing.T) {
 		return s[int(float64(len(s)-1)*p)]
 	}
 	t.Logf("NFR-01 load: %s, %d agents, %d requests (%d of 1 MiB), %.0f/s; p50 %s, p95 %s, p99 %s, max %s; 1 MiB p99 %s; handler p50 %s, p99 %s, max %s; "+
-		"1 MiB handler p99 %s, max %s; accepted %d, dropped %d, appended %d, logged %d (derived %d), redacted %d; Go resident peak %.1f MB; strict %v",
+		"1 MiB handler p99 %s, max %s; accepted %d, dropped %d, appended %d, logged %d (derived %d), redacted %d; "+
+		"meter %v: usage.tokens logged %d (unavailable %d, zero %d), tails %d, emitted %d, dropped ops %d; Go resident peak %.1f MB; strict %v",
 		*hookLoad, agents, sent.Load(), len(bigSample), float64(sent.Load())/hookLoad.Seconds(),
 		pct(all, .5), pct(all, .95), pct(all, .99), pct(all, 1), pct(bigSample, .99), pct(server, .5), pct(server, .99), pct(server, 1),
 		pct(bigServer, .99), pct(bigServer, 1), stats.Accepted, stats.Dropped, stats.Appended, logged, derived, redacted.Load(),
+		meter, usage, unavailable, zero, meterStats.Tails, meterStats.Emitted, meterStats.DroppedOps,
 		float64(peak.Load())/1e6, strictTiming())
 
 	if logged-derived != stats.Accepted {
 		t.Errorf("FR-11: %d events in the logs (%d derived by the correlator), %d accepted", logged, derived, stats.Accepted)
+	}
+	switch {
+	case !meter && usage != 0:
+		t.Errorf("meter off: %d usage.tokens logged", usage)
+	case meter && (usage == 0 || usage == unavailable):
+		t.Errorf("FR-50: meter on: usage.tokens logged %d, of which unavailable %d; want readings", usage, unavailable)
+	case meter && zero != 0:
+		t.Errorf("FR-52: %d usage.tokens report a zero reading", zero)
 	}
 	// Asserted without -race only, as internal/store does for its NFR-02 RSS
 	// bound; logged always.
@@ -271,6 +321,77 @@ func TestHookLoad_NFR01(t *testing.T) {
 	if p99 := pct(all, .99); strictTiming() && *hookLoad >= time.Minute && p99 >= 20*time.Millisecond {
 		t.Errorf("NFR-01: round-trip p99 %s, want < 20 ms", p99)
 	}
+}
+
+// meterTranscripts points every transcript path in bodies at a file under
+// root (the orchestrator's per session, each sub-agent's at the path the
+// adapter derives) and returns those files.
+func meterTranscripts(t *testing.T, root string, bodies [][][]byte) []string {
+	t.Helper()
+	proj := filepath.Join(root, "-workspace-project")
+	files := map[string]bool{}
+	for a := range bodies {
+		for i, b := range bodies[a] {
+			var m map[string]any
+			if err := json.Unmarshal(b, &m); err != nil {
+				t.Fatal(err)
+			}
+			sess, _ := m["session_id"].(string)
+			if _, ok := m["transcript_path"]; ok {
+				m["transcript_path"] = filepath.Join(proj, sess+".jsonl")
+				files[filepath.Join(proj, sess+".jsonl")] = true
+			}
+			if id, ok := m["agent_id"].(string); ok {
+				p := filepath.Join(proj, sess, "subagents", "agent-"+id+".jsonl")
+				files[p] = true
+				if _, ok := m["agent_transcript_path"]; ok {
+					m["agent_transcript_path"] = p
+				}
+			}
+			out, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bodies[a][i] = out
+		}
+	}
+	paths := make([]string, 0, len(files))
+	for p := range files {
+		copyFixture(t, "subagent.jsonl", p)
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// growTranscripts appends one usage record with a larger context to every
+// file each 100 ms until the returned stop is called (idempotent).
+func growTranscripts(t *testing.T, files []string) (stop func()) {
+	t.Helper()
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(100 * time.Millisecond)
+		defer tick.Stop()
+		for n := int64(80_000); ; n += 10 {
+			select {
+			case <-quit:
+				return
+			case <-tick.C:
+			}
+			line := fmt.Sprintf(`{"type":"assistant","isSidechain":true,"message":{"id":"msg_load_%d","model":"claude-opus-4-5-20251101",`+
+				`"usage":{"input_tokens":%d,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}`+"\n", n, n)
+			for _, p := range files {
+				f, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND, 0o600)
+				if err != nil {
+					continue
+				}
+				_, _ = f.WriteString(line)
+				_ = f.Close()
+			}
+		}
+	}()
+	return sync.OnceFunc(func() { close(quit); <-done })
 }
 
 // loadBodies gives each agent the observational fixtures with its own

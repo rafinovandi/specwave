@@ -27,6 +27,7 @@ var handlers = map[event.Kind]handler{
 	event.KindMsgFollowup:      applyMessage,
 	event.KindMsgResume:        applyMessage,
 	event.KindMsgError:         applyMessage,
+	event.KindUsageTokens:      applyUsageTokens,
 }
 
 // Apply folds one event into s and returns the result. It is pure: the result
