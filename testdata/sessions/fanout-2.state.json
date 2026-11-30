@@ -1,0 +1,155 @@
+{
+  "session": {
+    "id": "00000000-0000-4000-8000-0000000000c0",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/workspace/project",
+    "permission_mode": "",
+    "started_at": "2026-11-30T09:00:00.100Z",
+    "ended_at": "2026-11-30T09:00:01.400Z",
+    "end_reason": "other"
+  },
+  "changes": {},
+  "agents": {
+    "ac000000000000001": {
+      "id": "ac000000000000001",
+      "type": "spike-a",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "explicit",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "ac000000000000001",
+      "started_at": "2026-11-30T09:00:00.400Z",
+      "ended_at": "2026-11-30T09:00:01.200Z"
+    },
+    "ac000000000000002": {
+      "id": "ac000000000000002",
+      "type": "spike-b",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "explicit",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "ac000000000000002",
+      "started_at": "2026-11-30T09:00:00.500Z",
+      "ended_at": "2026-11-30T09:00:01.000Z"
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "started_at": "2026-11-30T09:00:00.100Z",
+      "ended_at": "2026-11-30T09:00:01.400Z"
+    }
+  },
+  "groups": {
+    "ac000000000000001": {
+      "id": "ac000000000000001",
+      "parent_id": "main",
+      "type": "spike-a",
+      "change_id": "",
+      "agents": [
+        "ac000000000000001"
+      ],
+      "runs": 1,
+      "latest": "ac000000000000001"
+    },
+    "ac000000000000002": {
+      "id": "ac000000000000002",
+      "parent_id": "main",
+      "type": "spike-b",
+      "change_id": "",
+      "agents": [
+        "ac000000000000002"
+      ],
+      "runs": 1,
+      "latest": "ac000000000000002"
+    }
+  },
+  "messages": [
+    {
+      "id": "01M8NTXE0G0000000000000001",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "ac000000000000001",
+      "via": "",
+      "change_id": "",
+      "text": "Task 0: run `echo spike-a-0` with Bash, then report.",
+      "truncated": false,
+      "ts": "2026-11-30T09:00:00.400Z"
+    },
+    {
+      "id": "01M8NTXE3M0000000000000001",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "ac000000000000002",
+      "via": "",
+      "change_id": "",
+      "text": "Task 1: run `echo spike-b-1` with Bash, then report.",
+      "truncated": false,
+      "ts": "2026-11-30T09:00:00.500Z"
+    },
+    {
+      "id": "01M8NTXEPC0000000000000001",
+      "kind": "msg.report",
+      "from": "ac000000000000002",
+      "to": "main",
+      "via": "",
+      "change_id": "",
+      "text": "Agent 1 ran `echo spike-b-1`; it printed spike-b-1.",
+      "truncated": false,
+      "ts": "2026-11-30T09:00:01.100Z"
+    },
+    {
+      "id": "01M8NTXEWM0000000000000001",
+      "kind": "msg.report",
+      "from": "ac000000000000001",
+      "to": "main",
+      "via": "",
+      "change_id": "",
+      "text": "Agent 0 ran `echo spike-a-0`; it printed spike-a-0.",
+      "truncated": false,
+      "ts": "2026-11-30T09:00:01.300Z"
+    }
+  ],
+  "requests": {},
+  "cursor": "01M8NTXEZR0000000000000000",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0
+  }
+}

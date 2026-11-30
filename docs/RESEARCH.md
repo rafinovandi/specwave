@@ -176,12 +176,16 @@ All items below are from the official Claude Code documentation unless tagged ot
 
 Hooks carry **no parent field** (Claude Code #100198, checked against 2.1.292). **[verified]** Two workarounds:
 
-1. Correlate a `PreToolUse` for the `Agent`/`Task` tool in agent X (its `tool_input` holds the brief and `subagent_type`) with the next `SubagentStart`. For parallel fan-out, match by `tool_use_id` and order. **[inference, must be tested]**
+1. Correlate a `PreToolUse` for the `Agent`/`Task` tool in agent X (its `tool_input` holds the brief and `subagent_type`) with the next `SubagentStart`. For parallel fan-out, match by `tool_use_id` and order. **[inference]** Built as `add-parent-correlation` (ARCHITECTURE §7.2); result below.
 2. OpenTelemetry events carry `agent_id` and `parent_agent_id` from Claude Code 2.1.310. **[verified in docs]**
 
 Use (1) for the MVP and (2) as optional enrichment.
 
-Recorded on 2.1.332: the orchestrator's `PostToolUse` for the Agent tool carries `tool_response.agentId` next to the `tool_use_id` of the spawning call. For background agents this arrives at launch (`status: "async_launched"`). It gives an explicit `tool_use_id` → `agent_id` link once the spawn call returns. `SubagentStart` itself has no `tool_use_id`. **[verified]** Ordering under parallel fan-out before that point is still untested.
+Recorded on 2.1.332: the orchestrator's `PostToolUse` for the Agent tool carries `tool_response.agentId` next to the `tool_use_id` of the spawning call. For background agents this arrives at launch (`status: "async_launched"`). It gives an explicit `tool_use_id` → `agent_id` link once the spawn call returns. `SubagentStart` itself has no `tool_use_id`. **[verified]** Ordering under parallel fan-out before that point: `SubagentStart` carries no `tool_use_id`, so a link starts as a guess by type order (`inferred`).
+
+Claude Code sub-agents docs, read 2026-11-30 **[verified]**: sub-agents can spawn sub-agents up to three layers below main by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`; `1` disables), so the `fanout-nested` shape is real. A nested background sub-agent reports to the main conversation if it outlasts its spawner. `SendMessage` resumes a finished sub-agent without a new `Agent` call. `Task` was renamed `Agent` in 2.1.63 and kept as an alias (not in the fixtures). On 2.1.332 `SubagentStart` carries neither `call_id` nor `prompt_hash`, so match rules 1-2 never fire and every start match is `inferred` until the spawn call's `tool.post` `child_id` makes it `explicit`.
+
+**Fan-out accuracy (measured 30 Nov 2026, `add-parent-correlation`).** Seven sessions (46 agents; fan-outs of 2, 6, and 20, nested spawns, interleaved starts, message and unmatched cases) built by re-addressing recorded 2.1.332 hook payloads, run through the adapter and the correlator: the final tree is right in 7/7 sessions, and at `agent.spawn` 44/46 parents are right and 23/46 briefs pair with their own call (`fanout-6` 2/6, `fanout-20` 6/20). The spawn call's `tool.post` `child_id` corrects the parent link afterwards (`explicit`). **[verified]** on these fixtures only. The start orders are chosen (adversarial), not recorded from a real parallel fan-out, so how Claude Code orders `SubagentStart` under a real fan-out is **[inference]**; a live six-way recording is a follow-up (user decision 30 Nov 2026).
 
 ### 5.3 Tokens and context per sub-agent
 
@@ -325,7 +329,8 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 - Five `tool_input` keys used for the activity summary (`file_path`, `notebook_path`, `url`, `pattern`, `path`) are known only from the hooks reference; record an `Edit`, `Write`, `Read`, `Grep`, and `WebFetch` call to confirm them (§5.1).
 - Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session. Needs the hook ingest route (`add-hook-ingest`); the projector exists since `add-state-projector` (2026-11-28) (`add-hook-forwarder` task 4.3).
 - The exact OpenSpec 2.2 skill names to use as matchers.
-- Accuracy of parent/child correlation under parallel fan-out.
+- ~~Accuracy of parent/child correlation under parallel fan-out~~: final tree right in 7/7 re-addressed recorded fixtures (46 agents), 44/46 parents and 23/46 briefs right at `agent.spawn` (§5.2). **[verified]** on fixtures, 30 Nov 2026.
+- Start order of `SubagentStart` events under a real parallel fan-out. The fixtures use chosen orders. **[inference]** Follow-up: record a live six-way fan-out and compare.
 - Star counts for several repos come from aggregators and may lag by weeks.
 - "Nothing exactly like this exists" is a search result as of 27 Nov 2026, not a proof.
 

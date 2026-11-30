@@ -11,6 +11,7 @@ import (
 	"github.com/santekno/specwave/internal/adapter"
 	"github.com/santekno/specwave/internal/adapter/claudecode"
 	"github.com/santekno/specwave/internal/config"
+	"github.com/santekno/specwave/internal/enrich/correlate"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/pipeline"
 	"github.com/santekno/specwave/internal/redact"
@@ -33,7 +34,8 @@ type IngestOptions struct {
 	// Publisher receives every appended, projected event (the SSE hub of
 	// add-state-stream-api). Nil discards.
 	Publisher pipeline.Publisher
-	// Enrichers are built per session (pipeline.Options.Enrichers).
+	// Enrichers are built per session (pipeline.Options.Enrichers) and run
+	// after the built-in parent correlator (correlatorFor), in order.
 	Enrichers []func(sessionID string) pipeline.Enricher
 	// Logger receives warnings. It never receives event content or the key.
 	Logger *slog.Logger
@@ -74,6 +76,20 @@ func redactorFor(key []byte) pipeline.RedactFunc {
 	}
 }
 
+// correlatorFor builds the parent correlator of one session
+// (internal/enrich/correlate, ARCHITECTURE §7.2, ADR-043). It is the first
+// enricher of every session: it runs on the session goroutine before
+// redaction and the store, so the parent links and the msg.* and
+// spawn_unmatched events it derives are written to the log, redacted like
+// any other event, and replay never reruns its heuristics. Derived ids come
+// from event.NewID, the pipeline's generator, which the session goroutine
+// has already moved past the log's last id for the causing event, so ids
+// increase along the log. Its state lives in memory only: a session that is
+// reopened (restart, or least-recently-used eviction) starts it empty.
+func correlatorFor(string) pipeline.Enricher {
+	return correlate.New(correlate.Options{NewID: event.NewID})
+}
+
 // NewIngest builds the adapters and starts the pipeline. Close stops it.
 func NewIngest(opts IngestOptions) (*Ingest, error) {
 	log := opts.Logger
@@ -102,9 +118,12 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 		now = time.Now
 	}
 	in := &Ingest{registry: reg, store: opts.Store, log: log, now: now, capture: capture}
+	enrichers := make([]func(string) pipeline.Enricher, 0, 1+len(opts.Enrichers))
+	enrichers = append(enrichers, correlatorFor)
+	enrichers = append(enrichers, opts.Enrichers...)
 	in.pipe = pipeline.New(pipeline.Options{
 		Store:        opts.Store,
-		Enrichers:    opts.Enrichers,
+		Enrichers:    enrichers,
 		Redact:       rf,
 		Publisher:    opts.Publisher,
 		QueueSize:    opts.queueSize,

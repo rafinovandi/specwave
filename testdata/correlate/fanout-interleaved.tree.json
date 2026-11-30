@@ -1,0 +1,23 @@
+{
+  "agents": {
+    "ai00000000000001": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ai00000000000002": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ai00000000000003": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "ai00000000000004": {
+      "parent": "main",
+      "source": "explicit"
+    }
+  },
+  "spawn_links_correct": 4,
+  "spawn_links": 4,
+  "spawn_briefs_correct": 2
+}

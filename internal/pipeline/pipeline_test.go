@@ -685,6 +685,48 @@ func TestIDsIncreaseInLogOrder(t *testing.T) {
 	}
 }
 
+// An enricher sees an out-of-order event already under the id it is logged
+// with, so a derived event that names its cause by id (the correlator's
+// raw_ref "event:<id>") points at a line of the log, and derived ids follow.
+func TestEnricherSeesLoggedID(t *testing.T) {
+	st := openStore(t, t.TempDir())
+	seen := map[string]bool{}
+	derive := func(string) Enricher {
+		return EnricherFunc(func(e event.Event) []event.Event {
+			seen[e.ID] = true
+			d := ev("s1", "main", event.KindMsgBrief, "")
+			d.RawRef = "event:" + e.ID
+			return []event.Event{e, d}
+		})
+	}
+	p := New(Options{Store: st, Enrichers: []func(string) Enricher{derive}})
+	early := ev("s1", "main", event.KindToolPre, "")
+	late := ev("s1", "main", event.KindToolPost, "")
+	p.Submit(late)
+	p.Submit(early) // smaller id, accepted second: reassigned before enrich
+	closeP(t, p)
+	evs := logOf(t, st, "s1")
+	if len(evs) != 4 {
+		t.Fatalf("log has %d events, want 4", len(evs))
+	}
+	for i := range evs {
+		if i > 0 && evs[i].ID <= evs[i-1].ID {
+			t.Errorf("log ids not increasing at %d", i)
+		}
+		if i%2 == 0 {
+			if !seen[evs[i].ID] {
+				t.Errorf("event %d logged as %s, which the enricher never saw", i, evs[i].ID)
+			}
+			if evs[i+1].RawRef != "event:"+evs[i].ID {
+				t.Errorf("derived raw_ref %q, want event:%s", evs[i+1].RawRef, evs[i].ID)
+			}
+		}
+	}
+	if p.Stats().Reassigned != 1 {
+		t.Errorf("Reassigned = %d, want 1", p.Stats().Reassigned)
+	}
+}
+
 // A publisher panic becomes a note; the event is in the log anyway.
 func TestPublisherPanic(t *testing.T) {
 	st := openStore(t, t.TempDir())

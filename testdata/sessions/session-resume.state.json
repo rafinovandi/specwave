@@ -28,10 +28,12 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-28T06:00:00.000Z",
       "ended_at": null
     }
   },
+  "groups": {},
   "messages": [],
   "requests": {},
   "cursor": "01JDK3W8Q2M7X4T9B6N5W00005",

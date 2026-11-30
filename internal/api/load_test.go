@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/santekno/specwave/internal/config"
+	"github.com/santekno/specwave/internal/enrich/correlate"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/store"
 )
@@ -194,7 +195,9 @@ func TestHookLoad_NFR01(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var logged uint64
+	// derived counts the events the parent correlator added (msg.*,
+	// spawn_unmatched notes); they are logged but were never submitted.
+	var logged, derived uint64
 	for _, m := range metas {
 		last := ""
 		err := st2.ReadAfterFunc(m.SessionID, "", func(e event.Event) error {
@@ -203,6 +206,9 @@ func TestHookLoad_NFR01(t *testing.T) {
 			}
 			last = e.ID
 			logged++
+			if strings.HasPrefix(e.RawRef, correlate.DerivedRefPrefix) {
+				derived++
+			}
 			if strings.Contains(string(e.Payload), fakeSecret) {
 				return fmt.Errorf("SEC-06: secret in the log: event %s", e.ID)
 			}
@@ -225,14 +231,14 @@ func TestHookLoad_NFR01(t *testing.T) {
 		return s[int(float64(len(s)-1)*p)]
 	}
 	t.Logf("NFR-01 load: %s, %d agents, %d requests (%d of 1 MiB), %.0f/s; p50 %s, p95 %s, p99 %s, max %s; 1 MiB p99 %s; handler p50 %s, p99 %s, max %s; "+
-		"1 MiB handler p99 %s, max %s; accepted %d, dropped %d, appended %d, logged %d, redacted %d; Go resident peak %.1f MB; strict %v",
+		"1 MiB handler p99 %s, max %s; accepted %d, dropped %d, appended %d, logged %d (derived %d), redacted %d; Go resident peak %.1f MB; strict %v",
 		*hookLoad, agents, sent.Load(), len(bigSample), float64(sent.Load())/hookLoad.Seconds(),
 		pct(all, .5), pct(all, .95), pct(all, .99), pct(all, 1), pct(bigSample, .99), pct(server, .5), pct(server, .99), pct(server, 1),
-		pct(bigServer, .99), pct(bigServer, 1), stats.Accepted, stats.Dropped, stats.Appended, logged, redacted.Load(),
+		pct(bigServer, .99), pct(bigServer, 1), stats.Accepted, stats.Dropped, stats.Appended, logged, derived, redacted.Load(),
 		float64(peak.Load())/1e6, strictTiming())
 
-	if logged != stats.Accepted {
-		t.Errorf("FR-11: %d events in the logs, %d accepted", logged, stats.Accepted)
+	if logged-derived != stats.Accepted {
+		t.Errorf("FR-11: %d events in the logs (%d derived by the correlator), %d accepted", logged, derived, stats.Accepted)
 	}
 	// Asserted without -race only, as internal/store does for its NFR-02 RSS
 	// bound; logged always.
@@ -249,8 +255,8 @@ func TestHookLoad_NFR01(t *testing.T) {
 	if bad.Load() != 0 {
 		t.Errorf("NFR-05: %d responses were not 200 {}", bad.Load())
 	}
-	if stats.Dropped != 0 || stats.Appended != stats.Accepted {
-		t.Errorf("FR-11: accepted %d, appended %d, dropped %d", stats.Accepted, stats.Appended, stats.Dropped)
+	if stats.Dropped != 0 || stats.Appended != stats.Accepted+derived {
+		t.Errorf("FR-11: accepted %d, appended %d (%d derived), dropped %d", stats.Accepted, stats.Appended, derived, stats.Dropped)
 	}
 	if got := float64(sent.Load()) / hookLoad.Seconds(); got < rate*0.8 {
 		t.Errorf("offered rate %.0f/s, want about %d/s", got, rate)

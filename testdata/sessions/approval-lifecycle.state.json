@@ -47,6 +47,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "a1",
       "started_at": "2026-11-28T09:00:00.250Z",
       "ended_at": null
     },
@@ -67,6 +68,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "b1",
       "started_at": "2026-11-28T09:00:02.250Z",
       "ended_at": "2026-11-28T09:00:03.500Z"
     },
@@ -87,6 +89,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "c1",
       "started_at": "2026-11-28T09:00:04.250Z",
       "ended_at": null
     },
@@ -107,8 +110,44 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-28T09:00:00.000Z",
       "ended_at": null
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "add-auth",
+      "agents": [
+        "a1"
+      ],
+      "runs": 1,
+      "latest": "a1"
+    },
+    "b1": {
+      "id": "b1",
+      "parent_id": "main",
+      "type": "frontend-engineer",
+      "change_id": "",
+      "agents": [
+        "b1"
+      ],
+      "runs": 1,
+      "latest": "b1"
+    },
+    "c1": {
+      "id": "c1",
+      "parent_id": "main",
+      "type": "devops",
+      "change_id": "add-deploy",
+      "agents": [
+        "c1"
+      ],
+      "runs": 1,
+      "latest": "c1"
     }
   },
   "messages": [

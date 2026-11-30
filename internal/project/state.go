@@ -61,6 +61,7 @@ type State struct {
 	Session  Session             `json:"session"`
 	Changes  map[string]*Change  `json:"changes"`
 	Agents   map[string]*Agent   `json:"agents"`
+	Groups   map[string]*Group   `json:"groups"`   // run groups by id (FR-32)
 	Messages []Message           `json:"messages"` // ring of MessageCapacity, oldest first, newest last
 	Requests map[string]*Request `json:"requests"`
 	Cursor   string              `json:"cursor"` // id of the last applied event (FR-83)
@@ -149,7 +150,8 @@ type Agent struct {
 	Branch         string `json:"branch"`
 	Paused         bool   `json:"paused"`
 	Notes          []Note `json:"notes"`
-	Runs           int    `json:"runs"` // number of agent.spawn events
+	Runs           int    `json:"runs"`  // number of agent.spawn events
+	Group          string `json:"group"` // id of its run group, "" for none (FR-32)
 	StartedAt      Time   `json:"started_at"`
 	EndedAt        Time   `json:"ended_at"` // null until agent.stop or session.end
 }
@@ -195,6 +197,7 @@ func New() State {
 	return State{
 		Changes:  map[string]*Change{},
 		Agents:   map[string]*Agent{},
+		Groups:   map[string]*Group{},
 		Messages: []Message{},
 		Requests: map[string]*Request{},
 		idx:      &requestIndex{pending: map[string]int{}},
@@ -229,6 +232,16 @@ func (s State) Clone() State {
 		ac.Notes = append(make([]Note, 0, len(a.Notes)), a.Notes...)
 		out.Agents[k] = &ac
 	}
+	out.Groups = make(map[string]*Group, len(s.Groups))
+	for k, g := range s.Groups {
+		if g == nil {
+			out.Groups[k] = nil
+			continue
+		}
+		gc := *g
+		gc.Agents = append(make([]string, 0, len(g.Agents)), g.Agents...)
+		out.Groups[k] = &gc
+	}
 	out.Messages = append(make([]Message, 0, len(s.Messages)), s.Messages...)
 	out.Requests = make(map[string]*Request, len(s.Requests))
 	for k, r := range s.Requests {
@@ -258,6 +271,9 @@ func (s *State) normalize() {
 	}
 	if s.Agents == nil {
 		s.Agents = map[string]*Agent{}
+	}
+	if s.Groups == nil {
+		s.Groups = map[string]*Group{}
 	}
 	if s.Messages == nil {
 		s.Messages = []Message{}

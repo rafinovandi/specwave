@@ -36,6 +36,15 @@ Each session is a pair with the same `<name>`:
 | `cap-agents` | 515 sub-agent spawns before `main` is seen: 512 kept, then a late `session.start` still admits `main` (513 agents); a tool event and a request from agents beyond the cap (`dropped.agents` 5; the request is kept with `agent_id: ""`) |
 | `cap-changes` | 258 changes: 256 kept; events naming a change beyond the cap leave an assigned agent on its change, a new agent Unassigned, and messages and requests without a change (`dropped.changes` 6) |
 | `cap-requests` | 258 pending on one agent (256 kept), one more from another agent (refused, not `blocked`; `dropped.requests` 3); 1,056 resolved, so the 56 oldest by `decided_at` are removed, with a tie at the boundary broken by the smaller id (`p-0200` removed, `p-0201` kept); a last pending request leaves its agent `blocked` |
+| `fanout-2` | **generated** (`TestCorrelationFanOut` in `internal/api/correlation_fanout_test.go`, as are the six below, from recorded Claude Code 2.1.332 payloads through the `claudecode` adapter and `internal/enrich/correlate`; `testdata/correlate/<name>.tree.json` holds the true tree): two parallel foreground spawns; `agent.spawn` carrying `parent_id`/`parent_source` (`inferred`), then `msg.brief` and `msg.report` (enricher-derived, `raw_ref` `event:<id>`) whose agent is the child with `parent_source` `explicit`, so the latest link wins |
+| `fanout-6` | six foreground spawns of three types, starts interleaved; same-type briefs swapped by type order while every parent stays `main` |
+| `fanout-20` | twenty spawns of five types, five of them background (`async_launched`, report from a `task_notification` note), capture off (messages carry `text_hash`/`text_len`, no `text`); two agents get a second brief when the background result names the call they really came from |
+| `fanout-nested` | main → lead (background) → worker, reviewer; worker → helper; a main worker started out of order: two agents linked to the wrong parent at `agent.spawn` (`inferred`), corrected by the results (`explicit`); a brief from `main` to an agent whose final parent is the lead |
+| `fanout-interleaved` | starts interleaved with tool calls, a background result before its agent's start (spawn already `explicit`) |
+| `correlate-messages` | `msg.relay` with `via`; `msg.followup` for runs 2 and 3 of one role (three agents, `runs` 1 each); `msg.error` from a failed spawn call with no child (agent `main`, no `from`); a background agent resumed under its id (`msg.resume`, `runs` 2, a second report); a `killed` notification (`msg.error`, the agent stays `running`: no stop arrives) |
+| `correlate-unmatched` | an agent no spawn call explains (`main`, `unknown`); an untyped spawn call matched to a `general-purpose` start; a call that never starts (`note` `spawn_unmatched` after 60 s) |
+| `run-groups` | run grouping (FR-32): three sequential `reviewer` runs for one change under `main` (one group, `runs` 3, `latest` the third); same type for another change and under another parent (own groups); two workers grouped, then the first one's link corrected (it leaves, the group takes the second worker's id, the first starts its own group); a resume under the same id (group `runs` 2); a later `change_id` moving an agent (its old group is removed, the new one takes its id); an agent with no type until a later event names one; an agent with no parent (no group); an unknown kind and a `note` naming another parent (no move) |
+| `run-groups-members` | run-group recount rules that only show in the final state when each has its own group (FR-32): two `tester` runs started in the same millisecond (`latest` the later member); a resume of the earlier `worker` run after a later one started (`latest` moves back to it, `runs` 3); a `builder` resume in the same millisecond as the other run's start (tie: `latest` stays the later member, not the resumed one); the latest of three `reviewer` runs, not the first, corrected to another parent (the group keeps its id, `runs` 2, `latest` recounted to the second run) and joining that parent's existing `reviewer` group |
 
 ## Comparing
 
@@ -65,6 +74,18 @@ go test ./internal/project -run 'TestGeneratedSessionsUpToDate|TestGoldenSession
 
 Without `-update`, `TestGeneratedSessionsUpToDate` fails when a generated log
 differs from its generator, so edit the generator, never the log.
+
+The correlation logs (`fanout-*`, `correlate-*`) come from recorded hook
+payloads, the adapter, and the correlator, so their generator is in
+`internal/api`, the only package that may import the adapter; without its flag
+`TestCorrelationFanOut` fails when a log differs, and
+`internal/enrich/correlate`'s `TestFanOutReplay` replays each log through the
+correlator:
+
+```bash
+go test ./internal/api -run TestCorrelationFanOut -update-correlation
+go test ./internal/project -run TestGoldenSessions -update
+```
 
 To add a session, add `<name>.events.jsonl`, run the command above, and check
 the new `<name>.state.json` event by event. A `.state.json` without a matching
@@ -103,7 +124,7 @@ when read, before they are compared or used as a key.
 
 | Cap | Value | Beyond it |
 |---|---|---|
-| agents | 512 | a new `agent.id` creates no agent: `dropped.agents` + 1, and the event's rule runs with no agent. `main` (the orchestrator) is always admitted, so at most 513 agents |
+| agents | 512 | a new `agent.id` creates no agent once 512 agents are held: `dropped.agents` + 1, and the event's rule runs with no agent. `main` (the orchestrator) counts toward the 512 when it arrives first (then 511 sub-agents fit), and is always admitted when it arrives after the cap is reached, so at most 513 agents |
 | changes | 256 | a new `change_id` creates no change: `dropped.changes` + 1; no agent, message or request takes that change id |
 | pending requests | 256 | `approval.request` adds nothing and blocks no one: `dropped.requests` + 1 |
 | resolved requests | 1,000 | after a decision makes it 1,001, remove the resolved request with the oldest `decided_at` (a `null` `decided_at` sorts before every time), ties broken by the smaller id in code-point order (Go's byte order on UTF-8; in JavaScript compare `Array.from` code points, not `<`, which orders UTF-16 units); computed from the state alone, so a reducer resynchronised from `/v1/state` removes the same one |
@@ -156,6 +177,42 @@ out:
 All other v0 kinds get only the common rules until the change that owns them
 adds a rule (stage, change sync, steering, pause, worktree, usage, tasks).
 
+**Run groups (FR-32)**, after the kind rule, for every known non-`note`
+event that has an agent (the capped-out case has none). A run group is the
+sub-agents with one key (`parent_id`, `type`, `change_id`); the dashboard
+draws it as one card. `groups[id]` is
+`{id, parent_id, type, change_id, agents, runs, latest}` and each agent's
+`group` is its group's id, or `""`.
+
+- An agent is *groupable* when its id is not `main` and its current
+  `parent_id` and `type` are both non-empty. Its key is its current
+  (`parent_id`, `type`, `change_id`), `change_id` `""` included.
+- Its current group is `groups[agent.group]` when that exists and its
+  `agents` lists the agent; otherwise it has none.
+- If it is groupable and its current group has its key, it stays. On
+  `agent.spawn` the group is recounted (below). Nothing else changes.
+- Otherwise it leaves its current group, if any: remove it from `agents`;
+  if `agents` is now empty, delete the group; else, if the group's id is no
+  longer `agents[0]`, re-key the group under `agents[0]` (delete the old
+  key, set `id`, and set every member's `group` to the new id); recount the
+  group. Then the agent's `group` is `""`.
+- Then, if it is groupable, it joins the group with its key (if several
+  have it, which only a hand-built state allows, the smallest id in
+  code-point order), or a new group with `id` = the agent's id, its key, and
+  `agents: []`: append the agent's id to `agents`, set its `group`, recount.
+- *Recount*: `runs` = the sum of the members' `runs`; `latest` = the member
+  with the latest `started_at` (`null` first), a tie going to the member
+  later in `agents`; members missing from `agents` are skipped. (The Go
+  projector takes an O(1) path on `agent.spawn` when the new `started_at` is
+  strictly later than `latest`'s; on any state the projector built, the
+  result is the same.)
+
+A group's `agents` keeps the order of joining, so its id is its oldest
+remaining member. `groups` holds at most one entry per sub-agent, so the
+agent cap bounds it. Parallel runs of one role share a group like
+sequential ones; the card must show each member's status, not only
+`latest`'s (`add-crew-canvas`).
+
 ## TypeScript parity hazards
 
 Where JavaScript differs from Go by default. Each has a golden
@@ -180,9 +237,9 @@ Where JavaScript differs from Go by default. Each has a golden
   form (`TestGoldenLogsAreCanonical`), so `JSON.parse` on each line is enough.
   Payload keys are exact in both languages.
 - **Prototype keys.** Ids such as `__proto__`, `constructor` and
-  `hasOwnProperty` are ordinary keys. Hold `agents`, `changes`, `requests` and
-  every lookup table in a `Map`, or in `Object.create(null)` objects with
-  `Object.hasOwn`, never `{}` with `in` or `obj[id] ?? …`. Read payload fields
+  `hasOwnProperty` are ordinary keys. Hold `agents`, `changes`, `groups`,
+  `requests` and every lookup table in a `Map`, or in `Object.create(null)`
+  objects with `Object.hasOwn`, never `{}` with `in` or `obj[id] ?? …`. Read payload fields
   with `Object.hasOwn(p, key) && typeof p[key] === "string"`, and never
   spread or `Object.assign` a payload: a `__proto__` key would become the
   prototype.

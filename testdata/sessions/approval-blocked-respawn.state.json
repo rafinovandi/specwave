@@ -38,6 +38,7 @@
       "paused": false,
       "notes": [],
       "runs": 2,
+      "group": "a1",
       "started_at": "2026-11-28T10:00:02.000Z",
       "ended_at": null
     },
@@ -58,6 +59,7 @@
       "paused": false,
       "notes": [],
       "runs": 3,
+      "group": "b1",
       "started_at": "2026-11-28T10:00:04.000Z",
       "ended_at": null
     },
@@ -78,8 +80,33 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-28T10:00:00.000Z",
       "ended_at": null
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "add-auth",
+      "agents": [
+        "a1"
+      ],
+      "runs": 2,
+      "latest": "a1"
+    },
+    "b1": {
+      "id": "b1",
+      "parent_id": "main",
+      "type": "frontend-engineer",
+      "change_id": "",
+      "agents": [
+        "b1"
+      ],
+      "runs": 3,
+      "latest": "b1"
     }
   },
   "messages": [],

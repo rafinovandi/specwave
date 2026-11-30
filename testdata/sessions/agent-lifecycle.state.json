@@ -28,6 +28,7 @@
       "paused": false,
       "notes": [],
       "runs": 2,
+      "group": "a1",
       "started_at": "2026-11-28T07:00:01.250Z",
       "ended_at": "2026-11-28T07:00:01.500Z"
     },
@@ -48,6 +49,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "b1",
       "started_at": "2026-11-28T07:00:01.750Z",
       "ended_at": "2026-11-28T07:00:02.250Z"
     },
@@ -68,6 +70,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "c1",
       "started_at": "2026-11-28T07:00:02.500Z",
       "ended_at": "2026-11-28T07:00:02.750Z"
     },
@@ -88,6 +91,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "d1",
       "started_at": "2026-11-28T07:00:03.000Z",
       "ended_at": null
     },
@@ -108,6 +112,7 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-28T07:00:03.500Z",
       "ended_at": "2026-11-28T07:00:03.500Z"
     },
@@ -128,6 +133,7 @@
       "paused": false,
       "notes": [],
       "runs": 1,
+      "group": "g1",
       "started_at": "2026-11-28T07:00:04.750Z",
       "ended_at": null
     },
@@ -148,6 +154,7 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-28T07:00:00.000Z",
       "ended_at": "2026-11-28T07:00:05.250Z"
     },
@@ -168,6 +175,7 @@
       "paused": false,
       "notes": [],
       "runs": 0,
+      "group": "",
       "started_at": "2026-11-28T07:00:00.250Z",
       "ended_at": null
     },
@@ -188,8 +196,67 @@
       "paused": false,
       "notes": [],
       "runs": 2,
+      "group": "b1",
       "started_at": "2026-11-28T07:00:04.250Z",
       "ended_at": null
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "",
+      "agents": [
+        "a1"
+      ],
+      "runs": 2,
+      "latest": "a1"
+    },
+    "b1": {
+      "id": "b1",
+      "parent_id": "main",
+      "type": "tester",
+      "change_id": "",
+      "agents": [
+        "b1",
+        "r1"
+      ],
+      "runs": 3,
+      "latest": "r1"
+    },
+    "c1": {
+      "id": "c1",
+      "parent_id": "main",
+      "type": "docs-writer",
+      "change_id": "",
+      "agents": [
+        "c1"
+      ],
+      "runs": 1,
+      "latest": "c1"
+    },
+    "d1": {
+      "id": "d1",
+      "parent_id": "main",
+      "type": "reviewer",
+      "change_id": "",
+      "agents": [
+        "d1"
+      ],
+      "runs": 1,
+      "latest": "d1"
+    },
+    "g1": {
+      "id": "g1",
+      "parent_id": "main",
+      "type": "explorer",
+      "change_id": "",
+      "agents": [
+        "g1"
+      ],
+      "runs": 1,
+      "latest": "g1"
     }
   },
   "messages": [],

@@ -38,7 +38,9 @@ var handlers = map[event.Kind]handler{
 // snapshot. A zero State is valid input.
 //
 // An event whose kind is not a v0 kind is folded as a note (NFR-07). A note
-// carries no projected state, so for both only Cursor changes.
+// carries no projected state, so for both only Cursor changes. Every other
+// event runs the common step, its kind's rule, and then the run-grouping
+// step for its agent (applyGroups, FR-32).
 func Apply(s State, e event.Event) State {
 	s.normalize()
 	e = limitEvent(e)
@@ -49,6 +51,9 @@ func Apply(s State, e event.Event) State {
 	ag := applyCommon(&s, e)
 	if h, ok := handlers[e.Kind]; ok {
 		h(&s, e, readPayload(e.Payload), ag)
+	}
+	if ag != nil {
+		applyGroups(&s, ag, e.Kind == event.KindAgentSpawn)
 	}
 	return s
 }

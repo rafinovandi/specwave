@@ -77,6 +77,10 @@ func TestGoldenStateInvariants(t *testing.T) {
 				}
 			}
 
+			// FR-32: run groups agree with the agents' parent, type and
+			// change.
+			checkGroups(t, s)
+
 			// Change order is 0..n-1 in order of first appearance.
 			seen := make([]bool, len(s.Changes))
 			for id, c := range s.Changes {

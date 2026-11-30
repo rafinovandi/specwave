@@ -1,0 +1,27 @@
+{
+  "agents": {
+    "an00000000000000a": {
+      "parent": "main",
+      "source": "explicit"
+    },
+    "an00000000000000b": {
+      "parent": "an00000000000000a",
+      "source": "explicit"
+    },
+    "an00000000000000c": {
+      "parent": "an00000000000000a",
+      "source": "explicit"
+    },
+    "an00000000000000d": {
+      "parent": "an00000000000000b",
+      "source": "explicit"
+    },
+    "an00000000000000e": {
+      "parent": "main",
+      "source": "explicit"
+    }
+  },
+  "spawn_links_correct": 3,
+  "spawn_links": 5,
+  "spawn_briefs_correct": 3
+}
