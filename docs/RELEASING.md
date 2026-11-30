@@ -34,7 +34,7 @@ The plugin launchers run a downloaded or cached binary only when its SHA-256 equ
    git diff bin/checksums.txt
    ```
 
-   Push the commit. Because the pull request now changes `bin/checksums.txt`, CI rebuilds and **fails unless every pin equals the rebuilt binary** (`release-check: notice: bin/checksums.txt pins all five specwave <version> binaries and they equal this build`). Change nothing else after pinning; any source change needs a new pin.
+   Push the commit. Because the pull request now changes the pin lines of `bin/checksums.txt` (a header-only edit does not count), CI rebuilds and **fails unless every pin equals the rebuilt binary** (`release-check: notice: bin/checksums.txt pins all five specwave <version> binaries and they equal this build`). Change nothing else after pinning; any source change needs a new pin.
 4. **Check the release gate.** Every P0 requirement is covered by an archived change, the install matrix is green on all six legs, and for a non-prerelease version the demo replay check passes (it fails until `add-demo-session` lands). Review the checklist below.
 5. **Merge** the pull request (merge, squash, or rebase: the binaries depend on content, not on commits). Do not merge anything else before tagging.
 6. **Tag, with the user's approval.** Tag the commit that is now `main`:

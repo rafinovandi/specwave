@@ -309,9 +309,11 @@ jobs:
           scripts/pin-checksums.sh dist/release/assets/checksums.txt dist/release/assets/pinned-checksums.txt
           ls -l dist/release/assets
 
-      # Strict on a pull request that changes bin/checksums.txt (the pin PR)
-      # and on a release tag; otherwise reported only, because the pins
-      # describe the released build, not every later commit.
+      # Strict on a release tag and on a pull request that changes a pin line
+      # of bin/checksums.txt (the pin PR); otherwise reported only, because
+      # the pins describe the released build, not every later commit. A
+      # change to the file's header comment does not count, and an unpinned
+      # file passes with a "not pinned yet" notice.
       - name: Compare with the pinned checksums
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -322,8 +324,8 @@ jobs:
           strict=
           if [ "$STRICT_PINS" = true ]; then
             strict=--strict
-          elif [ "$EVENT_NAME" = pull_request ] && ! git diff --quiet "$BASE_SHA" HEAD -- bin/checksums.txt; then
-            echo "this pull request changes bin/checksums.txt: every pin must equal this build"
+          elif [ "$EVENT_NAME" = pull_request ] && [ "$(scripts/release-check.sh pins-changed "$BASE_SHA")" = changed ]; then
+            echo "this pull request changes the pins in bin/checksums.txt: every pin must equal this build"
             strict=--strict
           fi
           scripts/release-check.sh pins dist/release/assets ${strict:+"$strict"}

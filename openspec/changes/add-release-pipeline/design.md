@@ -106,7 +106,7 @@ flowchart TD
   p -- no --> n2["notice: not pinned; upload pinned-checksums.txt"]
   p -- yes --> e{"equal to the build?"}
   e -- yes --> ok["pins match"]
-  e -- no --> s{"PR changes bin/checksums.txt, or release?"}
+  e -- no --> s{"PR changes a pin line of bin/checksums.txt, or release?"}
   s -- yes --> fail["fail, name asset, built and pinned sha"]
   s -- no --> w["warning: pins describe the released build"]
 ```

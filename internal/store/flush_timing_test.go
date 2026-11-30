@@ -217,10 +217,28 @@ type eventLine struct {
 // when the fsync covering its line finished (<= 100 ms, strict). It also
 // checks that fsync is batched: about one per 100 ms window, not one per
 // event.
+//
+// In the tolerant mode (CI, -race) a shared runner can stall the whole
+// process for a few hundred milliseconds, which no store can prevent. A run
+// that exceeds only the tolerant latency bounds is repeated once on a fresh
+// session; the test fails when the second run also exceeds them, so a store
+// that really delays fsync still fails. The batching bound is never retried,
+// and the strict mode (local, no -race) never retries.
 func TestFsyncSustained200PerSecond_NFR06(t *testing.T) {
 	if testing.Short() {
 		t.Skip("one-second real-clock run skipped in -short mode")
 	}
+	if sustainedAttempt(t, !strictTiming()) {
+		t.Log("NFR-06 (tolerant): the host stalled the first run; repeating once on a fresh session")
+		sustainedAttempt(t, false)
+	}
+}
+
+// sustainedAttempt is one second of load. With retry set, exceeding the
+// tolerant latency bounds is logged and reported by the return value instead
+// of failing the test.
+func sustainedAttempt(t *testing.T, retry bool) (stalled bool) {
+	t.Helper()
 	rec := newSyncRecorder()
 	_, sess := openRealClock(t, rec)
 	g := idGen()
@@ -282,13 +300,19 @@ func TestFsyncSustained200PerSecond_NFR06(t *testing.T) {
 		if tolerant := int(span/(DefaultFlushInterval/2)) + 3; len(recs) > tolerant {
 			t.Errorf("NFR-06 (tolerant): %d fsyncs for %d events over %v, want <= %d", len(recs), n, span, tolerant)
 		}
+		report := t.Errorf
+		if retry {
+			report = t.Logf
+		}
 		if worstStart >= tolerantStart {
-			t.Errorf("NFR-06 (tolerant): an fsync started %v after its event, want before %v", worstStart, tolerantStart)
+			report("NFR-06 (tolerant): an fsync started %v after its event, want before %v", worstStart, tolerantStart)
+			stalled = true
 		}
 		if worst > tolerantDurable {
-			t.Errorf("NFR-06 (tolerant): event %d became durable %v after Append, want <= %v", worstAt, worst, tolerantDurable)
+			report("NFR-06 (tolerant): event %d became durable %v after Append, want <= %v", worstAt, worst, tolerantDurable)
+			stalled = true
 		}
-		return
+		return stalled
 	}
 	if len(recs) > maxSyncs {
 		t.Errorf("NFR-06: %d fsyncs for %d events over %v, want <= %d (batched per 100 ms window)", len(recs), n, span, maxSyncs)
@@ -296,4 +320,5 @@ func TestFsyncSustained200PerSecond_NFR06(t *testing.T) {
 	if worst > DefaultFlushInterval {
 		t.Errorf("NFR-06: event %d became durable %v after Append, want <= %v", worstAt, worst, DefaultFlushInterval)
 	}
+	return false
 }

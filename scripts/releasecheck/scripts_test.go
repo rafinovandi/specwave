@@ -161,6 +161,66 @@ func TestReleaseCheckPins(t *testing.T) {
 	}
 }
 
+// Spec: Reproducible builds pinned before the tag › Pin pull request. CI runs
+// the strict pin comparison on a pull request only when a pin line changed;
+// a header-comment edit of an unpinned file must not trigger it.
+func TestReleaseCheckPinsChanged(t *testing.T) {
+	needPOSIX(t, "awk", "git")
+	root := fakeRoot(t, "1.2.3", "release-check.sh", "release-version.sh")
+	script := filepath.Join(root, "scripts", "release-check.sh")
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+		b, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, b)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	commit := func(msg string) string {
+		git("add", "-A")
+		git("commit", "-q", "-m", msg)
+		return git("rev-parse", "HEAD")
+	}
+	git("init", "-q")
+	pin := func(tg, h string) string { return h + "  " + asset("1.2.3", tg) + "\n" }
+	pinsFile := filepath.Join(root, "bin", "checksums.txt")
+	want := func(base, want string) {
+		t.Helper()
+		r := runSh(t, nil, script, "pins-changed", base)
+		if r.code != 0 || strings.TrimSpace(r.stdout) != want {
+			t.Errorf("pins-changed %.7s: %+v, want %q", base, r, want)
+		}
+	}
+
+	// Base: an unpinned file with a header only.
+	write(t, pinsFile, []byte("# header\n"), 0o644)
+	base := commit("base")
+	want(base, "unchanged")
+
+	// Header comment only (the add-release-pipeline PR itself).
+	write(t, pinsFile, []byte("# new header\n# more\n"), 0o644)
+	commit("header")
+	want(base, "unchanged")
+
+	// A pin line added (the pin PR).
+	write(t, pinsFile, []byte("# new header\n"+pin("linux_amd64", strings.Repeat("a", 64))), 0o644)
+	pinned := commit("pin")
+	want(base, "changed")
+
+	// A pin edited after it was pinned.
+	write(t, pinsFile, []byte("# new header\n"+pin("linux_amd64", strings.Repeat("b", 64))), 0o644)
+	commit("repin")
+	want(pinned, "changed")
+
+	// An unknown base is an error, never "unchanged".
+	if r := runSh(t, nil, script, "pins-changed", strings.Repeat("0", 40)); r.code != 1 {
+		t.Errorf("unknown base: %+v, want exit 1", r)
+	}
+}
+
 // buildTiny compiles a small Go program for this machine with the given flags.
 func buildTiny(t *testing.T, flags ...string) string {
 	t.Helper()

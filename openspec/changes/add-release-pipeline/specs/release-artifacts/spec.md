@@ -51,8 +51,12 @@ Release binaries SHALL depend only on the source content, the version, and the p
 - **THEN** the release job fails, names the asset, the built SHA-256 and the pinned one, and publishes nothing
 
 #### Scenario: Pin pull request
-- **WHEN** a pull request changes `bin/checksums.txt`
+- **WHEN** a pull request adds, removes, or edits a pin line of `bin/checksums.txt` (a change to its header comment does not count)
 - **THEN** CI rebuilds the snapshot and fails unless every pinned line equals the rebuilt binary
+
+#### Scenario: Unpinned file on an ordinary pull request
+- **WHEN** a pull request or branch push leaves the pin lines of `bin/checksums.txt` alone, even when the file has none yet
+- **THEN** CI reports that the build is not pinned yet or that the pins describe the released build, and the pin check passes
 
 ### Requirement: One version for all channels
 The plugin manifest, binary, and npm package SHALL carry the same SemVer version, and the release job MUST fail when they differ (ARCHITECTURE §14, R6).

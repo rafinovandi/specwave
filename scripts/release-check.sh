@@ -23,6 +23,11 @@
 #       bin/checksums.txt. Without --strict a missing or different pin is
 #       reported and the exit status is 0 (pins describe the released build,
 #       not every commit); with --strict it exits 1.
+#   scripts/release-check.sh pins-changed BASE
+#       Prints "changed" when a pin line (64 hex digits and an asset name) of
+#       bin/checksums.txt differs between commit BASE and HEAD, else
+#       "unchanged"; header comments do not count. CI runs the strict pins
+#       check on a pull request only when this prints "changed" (the pin PR).
 #
 # The version is SPECWAVE_VERSION, or scripts/release-version.sh when unset.
 # Exit 0 on success, 1 on any failed check, with one line per problem.
@@ -52,7 +57,7 @@ die() {
 }
 
 usage() {
-	die "usage: scripts/release-check.sh binary PATH OS ARCH | dist DIR [--pinned] | pins DIR [--strict]"
+	die "usage: scripts/release-check.sh binary PATH OS ARCH | dist DIR [--pinned] | pins DIR [--strict] | pins-changed BASE"
 }
 
 sha256() {
@@ -127,6 +132,19 @@ check_binary() {
 		say notice "$asset $size bytes, sha256 $got equals the pin"
 	else
 		say notice "$asset $size bytes, sha256 $got"
+	fi
+}
+
+# pins_changed BASE: do the pin lines of bin/checksums.txt differ between BASE
+# and HEAD? Prints changed or unchanged.
+pins_changed() {
+	base=$1
+	git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null || die "unknown base commit $base"
+	if git -C "$root" diff -U0 "$base" HEAD -- bin/checksums.txt |
+		grep -Eq '^[+-][0-9a-fA-F]{64}[[:space:]]'; then
+		echo changed
+	else
+		echo unchanged
 	fi
 }
 
@@ -277,6 +295,10 @@ pins)
 	2) [ "$2" = --strict ] || usage; check_pins "$1" 1 ;;
 	*) usage ;;
 	esac
+	;;
+pins-changed)
+	[ "$#" -eq 1 ] || usage
+	pins_changed "$1"
 	;;
 *) usage ;;
 esac
