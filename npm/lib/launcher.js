@@ -137,7 +137,10 @@ function sha256File(file) {
     const input = fs.createReadStream(file);
     input.on('data', (chunk) => hash.update(chunk));
     input.on('error', reject);
-    input.on('end', () => resolve(hash.digest('hex')));
+    // Settle on 'close', not 'end': on Windows a file deleted while its read
+    // handle is still open stays "delete pending", and a fresh download cannot
+    // be renamed onto that name until the handle closes.
+    input.on('close', () => resolve(hash.digest('hex')));
   });
 }
 
