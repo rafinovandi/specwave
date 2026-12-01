@@ -1,3 +1,4 @@
+import { useLang } from '../i18n';
 import { ApprovalInbox } from './ApprovalInbox';
 import { ChangeBoard } from './ChangeBoard';
 import { ChangeSwitcher } from './ChangeSwitcher';
@@ -12,6 +13,7 @@ import { StagePipeline } from './StagePipeline';
  * canvas with detail panel, and message stream.
  */
 export function App() {
+  useLang(); // re-render every label when the language changes
   return (
     <div class="sw-app">
       <Header />

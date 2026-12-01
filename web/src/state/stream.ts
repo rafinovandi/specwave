@@ -20,6 +20,8 @@ export interface LiveOptions {
   token: string;
   /** Receives every change of the connection state. */
   onConnection: (c: Connection) => void;
+  /** Receives the read-only `settings` block of each snapshot (`ui.language`), as sent and unchecked. */
+  onSettings?: (settings: unknown) => void;
   /** Where the server is; default is the page's own origin. */
   baseUrl?: string;
   fetch?: typeof fetch;
@@ -104,7 +106,11 @@ export function startLive(opts: LiveOptions): Live {
   async function loadSnapshot(): Promise<void> {
     const res = await request('/v1/state', 'application/json', life.signal);
     check(res);
-    store.replace(hydrate(await res.json()));
+    const body: unknown = await res.json();
+    store.replace(hydrate(body));
+    if (opts.onSettings !== undefined && typeof body === 'object' && body !== null) {
+      opts.onSettings((body as { settings?: unknown }).settings);
+    }
   }
 
   /** Reads one stream connection until it ends. Resolves with whether any frame arrived. */

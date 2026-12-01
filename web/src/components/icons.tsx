@@ -2,7 +2,7 @@
 // to a word, so they are hidden from assistive technology.
 import type { ComponentChildren } from 'preact';
 
-function Icon({ children, className }: { children: ComponentChildren; className?: string }) {
+export function Icon({ children, className }: { children: ComponentChildren; className?: string }) {
   return (
     <svg
       class={className ? `sw-icon ${className}` : 'sw-icon'}
@@ -89,5 +89,18 @@ export const MoonIcon = () => (
 export const ChevronIcon = () => (
   <Icon className="sw-icon--chevron">
     <path d="M9 6l6 6-6 6" />
+  </Icon>
+);
+
+export const GlobeIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5z" />
+  </Icon>
+);
+
+export const CheckIcon = () => (
+  <Icon>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
   </Icon>
 );

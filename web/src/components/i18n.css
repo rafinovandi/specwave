@@ -1,0 +1,80 @@
+/* Language switcher and status badge (FR-82, FR-85). Tokens only. */
+
+.sw-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+
+.sw-lang__opt {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  gap: var(--space-1);
+}
+
+.sw-lang__opt .sw-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sw-lang__opt[aria-pressed='true'] {
+  background: var(--status-run-bg);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* Status badge: icon and word, tinted by the status family. */
+.sw-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sw-status .sw-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sw-status--run {
+  color: var(--status-run);
+  background: var(--status-run-bg);
+}
+
+.sw-status--wait {
+  color: var(--status-wait);
+  background: var(--status-wait-bg);
+}
+
+.sw-status--block {
+  color: var(--status-block);
+  background: var(--status-block-bg);
+}
+
+.sw-status--done {
+  color: var(--status-done);
+  background: var(--status-done-bg);
+}
+
+.sw-status--fail {
+  color: var(--status-fail);
+  background: var(--status-fail-bg);
+}
+
+/* Longer Indonesian labels and the extra control: let the bar wrap at narrow widths. */
+@media (max-width: 560px) {
+  .sw-top {
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-5);
+  }
+
+  .sw-top__actions {
+    flex-wrap: wrap;
+  }
+}

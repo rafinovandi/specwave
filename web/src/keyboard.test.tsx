@@ -12,19 +12,20 @@ const ORDER = ['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stre
 const title = (id: (typeof ORDER)[number]) => en[`${id}.title`];
 
 describe('keyboard', () => {
-  it('Tab from the top reaches the connection indicator and the theme toggle, then every empty-state control in reading order', async () => {
+  it('Tab from the top reaches the connection indicator, the language switcher, and the theme toggle, then every empty-state control in reading order', async () => {
     const user = userEvent.setup();
     render(<App />);
     const seen: string[] = [];
-    for (let i = 0; i < ORDER.length + 2; i++) {
+    for (let i = 0; i < ORDER.length + 4; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
       seen.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
     }
     expect(seen).toEqual([
       `${en['conn.label']}: ${en['conn.reconnecting']}`,
-      `${en['theme.label']}: ${en['theme.light']}`,
-      ...ORDER.map((id) => `${en['empty.more']}: ${title(id)}`)]);
+      `${en['lang.code.en']}: ${en['lang.name.en']}`,
+      `${en['lang.code.id']}: ${en['lang.name.id']}`,
+      `${en['theme.label']}: ${en['theme.light']}`, ...ORDER.map((id) => `${en['empty.more']}: ${title(id)}`)]);
     await user.tab();
     expect(document.activeElement).toBe(document.body); // nothing else is focusable
   });
@@ -34,6 +35,8 @@ describe('keyboard', () => {
     render(<App />);
     await user.tab(); // the connection indicator
     await user.tab();
+    await user.tab();
+    await user.tab(); // the two language buttons come first
     await user.keyboard('{Enter}');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(document.activeElement?.textContent).toBe('Theme: Dark');

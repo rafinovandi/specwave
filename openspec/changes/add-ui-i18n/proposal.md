@@ -25,7 +25,7 @@ Specwave is used in training sessions in Indonesia as well as in English-speakin
 - **Owner sub-agent:** `specwave-frontend`
 - **Depends on:** `add-ui-live-state` (not yet archived)
 - **Covers:** FR-82, TRD §7.3 `ui.language`, FR-85 (status words translated with their icons), NFR-09 (translated aria labels)
-- **Affected paths:** `web/src/i18n/{en,id}.json`, new `web/src/i18n/index.ts`, header component, all components under `web/src/components/`, config exposure through `/v1/state` session settings
+- **Affected paths:** `web/src/i18n/{en,id}.json`, new `web/src/i18n/{index,locale}.ts`, `web/scripts/i18n-lib.mjs` (translation check, run by `pnpm --dir web lint`), `StatusBadge`, `LanguageSwitcher`, header component, all components under `web/src/components/`, config exposure through `/v1/state` session settings
 - **Dependencies:** none new (no i18n library).
 - **SEC:** no. Agent text stays text nodes and is never passed through translation (SEC-09).
 - **Docs:** TRD §5.11 (FR-82), TRD §7.3 (`ui.language`), ARCHITECTURE §12 (`i18n/{en,id}.json`), README usage section, `.claude/skills/specwave-design-system` (i18n section).

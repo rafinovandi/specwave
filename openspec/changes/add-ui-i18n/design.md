@@ -17,9 +17,12 @@ The UI is Preact with a 4 KB runtime budget (ARCHITECTURE §3). Exports inline t
 ## Decisions
 
 - **Flat JSON key files plus a ~40-line lookup with `{name}` interpolation.** Alternative: an i18n library (i18next, lingui); rejected for bundle size and dependency surface. Plural cases needed are few and handled with explicit keys (`agents.one`, `agents.other`) and `Intl.PluralRules`.
-- **Locale held in a signal/context, not in the CrewEvent store.** Switching re-renders without touching state, so the stream and selection are unaffected.
+- **Locale held in a module-level value with a `useLang()` hook, not in the CrewEvent store.** `App` calls the hook, so a switch re-renders every label without touching state; the stream and selection are unaffected. No signals library: Preact is the only UI dependency. A component that skips re-rendering calls `useLang()` itself. (Revised at apply: the first draft said "signal"; the implementation is a 30-line subscribe/notify pair.)
 - **Persist in `localStorage` under `specwave.lang`.** `ui.language` sets the default; a stored choice wins in that browser. Alternative: write back to config; rejected (UI must not change server config).
-- **Dates and numbers through `Intl` with the active locale.**
+- **Dates and numbers through `Intl` with the active locale**, via `formatNumber`, `formatDateTime`, `formatTime`, and `formatRelativeTime` in `i18n/index.ts`. The lint script rejects `toLocale*String` and `new Intl.*` outside `i18n/` so components cannot bypass the active language.
+- **Switcher is two native buttons (EN, ID) in a labelled group** with `aria-pressed`, a check icon on the active one, and a polite live region. Alternative: a `<select>`; rejected because every interactive element in the shell is a native button and a select would add a second interaction model. The accessible name starts with the visible code ("ID: Bahasa Indonesia", WCAG 2.5.3).
+- **`ui.language` reaches the UI through `setConfiguredLang()`.** The stream client passes the `settings` block of each `/v1/state` snapshot to `onSettings`, and `live.ts` calls `setConfiguredLang(settings.ui.language)` (the server sends `""` for `auto`); until the first snapshot the setting is `auto`, which is also what an export uses, so an export follows the viewer's browser.
+- **Status words and stage names are catalogue keys** (`status.*`, `stage.*`); `StatusBadge` renders the word beside an icon. Stage ids stay untranslated (`stage.explore` is `explore` in both files).
 - **Lint check as a small script** that diffs key sets and scans JSX text nodes for literals.
 
 ## Flows
@@ -63,13 +66,13 @@ flowchart TD
   nav -- none --> en
 ```
 
-Runtime switch without touching the event store (decision: locale held in a signal, not in the CrewEvent store).
+Runtime switch without touching the event store (decision: locale held in a module-level value with a useLang() hook, not in the CrewEvent store).
 
 ```mermaid
 sequenceDiagram
   participant U as User
   participant H as Header switcher
-  participant L as Locale signal
+  participant L as Locale value
   participant C as Components
   participant S as EventSource
   U->>H: choose Bahasa Indonesia with keyboard
