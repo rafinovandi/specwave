@@ -7,12 +7,14 @@
 #                Installs web dependencies with --frozen-lockfile first when
 #                web/node_modules is missing.
 #   make test    go test -race ./..., plus pnpm --dir web test when the web
-#                project is installed
+#                project is installed, plus the npm launcher tests
+#                (node --test npm/spec/*.test.js) when node is installed
 #   make lint    go vet ./..., gofmt -l (must print nothing), the Go module
 #                licence check (scripts/licensecheck: MIT, BSD-2/3,
 #                Apache-2.0, ISC only; reviewed exceptions in
-#                scripts/licensecheck/allowlist.txt), plus pnpm --dir web
-#                lint when the web project is installed
+#                scripts/licensecheck/allowlist.txt), the check that
+#                npm/checksums.json equals the pins of bin/checksums.txt, plus
+#                pnpm --dir web lint when the web project is installed
 #   make smoke   check the built $(OUT): under 25 MB, and `serve` answers GET /
 #                with the staged web build (not the placeholder) and a CSP
 #   make clean   remove $(OUTDIR), web/dist and internal/web/bundle/dist
@@ -24,12 +26,22 @@
 #                Checks every artifact with scripts/release-check.sh.
 #                Byte-identical to the release only with the Go in .go-version
 #                (docs/RELEASING.md).
+#   make npm-dry-run
+#                the dry run of the npm side of a release, after
+#                release-snapshot: packs the npm package with pins generated
+#                from $(OUTDIR)/release/assets/checksums.txt into $(OUTDIR)/npm,
+#                checks its contents, and runs `npm publish --dry-run`;
+#                publishes nothing (scripts/npm-package.sh).
+#   make npm-install-test
+#                scripts/npm-install-test.sh on $(OUTDIR)/release/assets: runs
+#                the packed package with npx against a local HTTPS host.
 #
 # A Go-only checkout (no web/package.json, or no web/node_modules) still runs
 # the Go half of lint and test; the web half is skipped with a message.
 # WEB_CHECKS=0 skips the web half explicitly (CI runs those as their own
-# steps). `go build` alone always works: internal/web embeds a committed
-# placeholder when no web build has been staged.
+# steps). NPM_CHECKS=0 skips the npm launcher tests (they need Node 18+).
+# `go build` alone always works: internal/web embeds a committed placeholder
+# when no web build has been staged.
 #
 # NAME must match the constant in internal/brand (TRD R6). It is the only
 # copy of the name outside Go code; rename both together.
@@ -52,13 +64,15 @@ MAX_BINARY_BYTES := 26214400
 
 # Set to 0 to skip pnpm lint/test inside `make lint` / `make test`.
 WEB_CHECKS ?= 1
+# Set to 0 to skip the npm launcher tests inside `make test`.
+NPM_CHECKS ?= 1
 
 LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 
 # Go files to format-check; skips dependency and output trees.
 GOFILES = $(shell find . \( -path ./.git -o -path ./node_modules -o -path ./web/node_modules -o -path ./$(OUTDIR) \) -prune -o -name '*.go' -print)
 
-.PHONY: all build web web-install web-lint web-test smoke test go-test lint vet fmt-check license-check clean release-snapshot
+.PHONY: all build web web-install web-lint web-test npm-test npm-pins smoke test go-test lint vet fmt-check license-check clean release-snapshot npm-dry-run npm-install-test
 
 all: lint test build
 
@@ -105,12 +119,29 @@ web-test:
 		echo "web project not installed; skipping pnpm --dir web test"; \
 	fi
 
-test: go-test web-test
+# The npm launcher's tests use only Node's built-in test runner; skipped when
+# node is missing, so a Go-only checkout keeps `make test` working. The shell
+# expands the file list (a directory argument fails on Node 22 and later).
+npm-test:
+	@if [ "$(NPM_CHECKS)" = "0" ]; then \
+		echo "NPM_CHECKS=0; skipping the npm launcher tests"; \
+	elif command -v node >/dev/null 2>&1; then \
+		echo "node --test npm/spec/*.test.js"; \
+		node --test npm/spec/*.test.js; \
+	else \
+		echo "node not found; skipping the npm launcher tests"; \
+	fi
+
+# npm/checksums.json must equal what bin/checksums.txt pins.
+npm-pins:
+	scripts/pin-npm-checksums.sh --check
+
+test: go-test web-test npm-test
 
 go-test:
 	go test -race ./...
 
-lint: vet fmt-check license-check web-lint
+lint: vet fmt-check license-check npm-pins web-lint
 
 vet:
 	go vet ./...
@@ -165,6 +196,14 @@ release-snapshot:
 	SPECWAVE_VERSION=$$version scripts/release-check.sh dist $(RELEASE_ASSETS); \
 	SPECWAVE_VERSION=$$version scripts/release-check.sh pins $(RELEASE_ASSETS); \
 	ls -l $(RELEASE_ASSETS)
+
+npm-dry-run:
+	@[ -f $(RELEASE_ASSETS)/checksums.txt ] || { echo "npm-dry-run: $(RELEASE_ASSETS) not found; run make release-snapshot"; exit 1; }
+	SPECWAVE_VERSION=$$(scripts/release-version.sh) scripts/npm-package.sh pack $(RELEASE_ASSETS) $(OUTDIR)/npm
+
+npm-install-test:
+	@[ -f $(RELEASE_ASSETS)/checksums.txt ] || { echo "npm-install-test: $(RELEASE_ASSETS) not found; run make release-snapshot"; exit 1; }
+	scripts/npm-install-test.sh $(RELEASE_ASSETS)
 
 clean:
 	rm -rf $(OUTDIR) web/dist internal/web/bundle/dist

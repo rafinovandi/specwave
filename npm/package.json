@@ -1,0 +1,35 @@
+{
+  "name": "@santekno/specwave",
+  "version": "0.1.0",
+  "description": "Live dashboard for OpenSpec changes and the sub-agents working on them. Downloads, verifies and runs the specwave binary.",
+  "license": "MIT",
+  "author": { "name": "Santekno", "url": "https://github.com/santekno" },
+  "homepage": "https://github.com/santekno/specwave",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/santekno/specwave.git",
+    "directory": "npm"
+  },
+  "bugs": "https://github.com/santekno/specwave/issues",
+  "keywords": ["openspec", "claude-code", "dashboard", "sub-agents"],
+  "bin": {
+    "specwave": "bin/specwave.js"
+  },
+  "files": [
+    "bin/specwave.js",
+    "lib/constants.js",
+    "lib/download.js",
+    "lib/launcher.js",
+    "lib/platform.js",
+    "checksums.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

@@ -181,6 +181,42 @@ jobs:
       - name: Test plugin package
         run: go test -count=1 -v ./internal/adapter/claudecode/plugin/
 
+  # The npm launcher (npm/) on every OS with the oldest Node it supports and
+  # the newest LTS lines: platform mapping, download and proxy against a local
+  # HTTPS host, tampered and cached binaries, argument and exit-code
+  # passthrough, package contents (FR-02, NFR-12). No network beyond localhost.
+  npm-launcher:
+    name: npm launcher (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ['18', '20', '22']
+    steps:
+      - name: Disable CRLF conversion
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+
+      # The shell expands the file list; a directory argument fails on Node 22+.
+      - name: Test the launcher
+        shell: bash
+        run: |
+          node --version
+          npm --version
+          node --test npm/spec/*.test.js
+
   # Playwright + axe over every web/e2e config, against the built binary.
   # Serious or critical axe findings and any non-loopback request fail the
   # run (FR-84, NFR-10).
@@ -332,6 +368,15 @@ jobs:
           STRICT_PINS: ${{ inputs.strict-pins }}
         run: scripts/release-check.sh pins-ci dist/release/assets
 
+      # The npm package, packed with pins generated from this build's
+      # checksums.txt: the five binaries match their lines, the tarball holds
+      # only the launcher, checksums.json, README and LICENSE, and
+      # `npm publish --dry-run` uploads nothing. The committed
+      # npm/checksums.json equals bin/checksums.txt (make lint), and the pin
+      # steps above tie that to this build, so no --pinned here.
+      - name: Dry-run the npm package
+        run: scripts/npm-package.sh pack dist/release/assets "$RUNNER_TEMP/npm"
+
       - name: Upload the release candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -377,6 +422,51 @@ jobs:
           ASSETS: ${{ runner.temp }}/assets
           SPECWAVE_REQUIRE_DEMO: ${{ inputs.require-demo && '1' || '' }}
         run: sh scripts/install-test.sh "$ASSETS"
+
+  # The npm package, packed from the built release assets, run with npx on
+  # each platform against a local HTTPS host: download, SHA-256 check, cache,
+  # offline second run, tampered binary refused (FR-02, NFR-12, TRD §11).
+  # Nothing is published.
+  npm-install:
+    name: npm install test (${{ matrix.label }})
+    needs: snapshot
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, label: linux-amd64 }
+          - { runner: ubuntu-24.04-arm, label: linux-arm64 }
+          - { runner: macos-latest, label: darwin-arm64 }
+          - { runner: macos-15-intel, label: darwin-amd64 }
+          - { runner: windows-latest, label: windows-amd64 }
+    steps:
+      - name: Disable CRLF conversion
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Download the release candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: ${{ runner.temp }}/assets
+
+      - name: Pack, install and run
+        shell: bash
+        env:
+          ASSETS: ${{ runner.temp }}/assets
+        run: sh scripts/npm-install-test.sh "$ASSETS"
 
   # Linux musl: the linux/amd64 binary in Alpine.
   install-musl:

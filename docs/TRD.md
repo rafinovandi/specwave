@@ -140,6 +140,8 @@ npx @santekno/specwave            # starts the server on 127.0.0.1:4777 and open
 npx @santekno/specwave --demo     # replays a bundled session; needs no agent at all
 ```
 
+The first `npx` run downloads the binary for the platform over HTTPS, checks its SHA-256 against the value pinned in the package, and caches it in `${XDG_CACHE_HOME:-$HOME/.cache}/specwave/<version>/`, the folder the plugin launcher also uses; later runs need no network. A binary that fails the check is deleted, never run, and the command exits 1 with the expected and actual values (ARCHITECTURE §10, §14, ADR-046). The package ships no install script, so `npx` and `--ignore-scripts` behave the same. The `--demo` flag lands with `add-demo-session`.
+
 ### 4.2 Live session
 
 ```text
@@ -408,7 +410,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | OpenSpec CLI | 1.11.0 | 1.17.x, 2.2.x | Optional. Read through `--json` output only. |
 | Browsers | last 2 versions of Chrome, Edge, Firefox, Safari | | SSE and CSS `color-mix()` required. |
 | Go (build) | 1.23 | | Not needed by users. |
-| Node (launcher) | 18 | | Only for `npx`; the server itself does not use Node. |
+| Node (launcher) | 18 | 20, 22, 24 | Only for `npx`; the server itself does not use Node. `npm/package.json` sets `engines.node` to `>=18`. |
 
 **Harness independence.** All harness-specific code lives behind an adapter that converts native payloads to `CrewEvent`. No package outside `internal/adapter/` may reference a harness-specific field name. `internal/archtest` enforces this for Claude Code hook field names in string literals and struct tags of non-test Go files (ARCHITECTURE §4).
 

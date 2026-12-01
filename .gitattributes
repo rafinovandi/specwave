@@ -6,3 +6,6 @@ bin/checksums.txt text eol=lf
 scripts/*.sh text eol=lf
 hooks/*.json text eol=lf
 .claude-plugin/*.json text eol=lf
+# The npm package is packed and byte-compared on every OS (add-npm-launcher):
+# checksums.json against bin/checksums.txt, LICENSE against the repository's.
+npm/** text eol=lf
