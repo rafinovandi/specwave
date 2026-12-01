@@ -97,7 +97,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 32 | `add-cli-diagnostics` | `cli-diagnostics` | FR-05, `specwave status` — **SEC** | go-backend | 02, 12 |
+| 32 | `add-cli-diagnostics` | `cli-diagnostics` | FR-05, `specwave status` (reads `run/token`, ADR-051), `specwave doctor` — **SEC** | go-backend | 02, 12 |
 | 33 | `add-hook-forwarder` — merged (#10), archive waits on task 4.3 | `hook-forwarder` | `specwave hook` (TRD §7.1), R1 fallback, `hooks/hooks.command.json`, FR-06, NFR-05, SEC-01, SEC-04, SEC-12; `SessionStart`/`SessionEnd` command hooks for `add-claude-code-plugin` (ADR-028) — **SEC**. Pulled forward 2026-11-28 by user decision, ahead of its wave, because 04 needs it | harness-adapter | 10 (built against a fake hook route; only the end-to-end check, task 4.3, waits for 10 and 09: it can run once `add-hook-ingest` is on main) |
 | 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 (FR-91 uses `serve --open` from 11) | harness-adapter | 04, 29, 32 |
 | 35 | `add-ui-i18n` | `dashboard-i18n` | FR-82, `ui.language` | frontend | 15 |

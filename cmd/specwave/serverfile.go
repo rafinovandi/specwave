@@ -141,13 +141,16 @@ func removeServerInfoIf(path string, pid int) error {
 	return nil
 }
 
-// probeClient talks only to loopback and never through a proxy.
+// probeClient talks only to loopback, never through a proxy, and never
+// follows a redirect: whatever holds the port may answer, and a redirect
+// must not take the probe off loopback.
 var probeClient = &http.Client{
 	Timeout: 500 * time.Millisecond,
 	Transport: &http.Transport{
 		Proxy:             nil,
 		DisableKeepAlives: true,
 	},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
 // probeHealth asks the server at host:port for /healthz.

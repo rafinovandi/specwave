@@ -11,7 +11,7 @@
 
 ---
 
-> **Status: early development.** Nothing is installable from a release yet. What builds from source today (see [Development](#development)): the `serve`, `stop`, `hook`, and `version` commands, the dashboard shell (no live data yet), the API's token and `Host`/`Origin` guard, configuration loading, the `specwave hook` forwarder, and the Claude Code plugin files (manifests, `hooks/hooks.json`, and the `bin/` launchers), which can be tried from a checkout. Hook ingest and the rest are defined in the documents below and are still to be built.
+> **Status: early development.** Nothing is installable from a release yet. What builds from source today (see [Development](#development)): the `serve`, `stop`, `hook`, `status`, `doctor`, and `version` commands, the dashboard shell (no live data yet), the API's token and `Host`/`Origin` guard, configuration loading, the `specwave hook` forwarder, and the Claude Code plugin files (manifests, `hooks/hooks.json`, and the `bin/` launchers), which can be tried from a checkout. Hook ingest and the rest are defined in the documents below and are still to be built.
 
 To preview the landing page, open `site/index.html` in a browser, or enable GitHub Pages for this repository (branch `main`, folder `/`) and visit `/site/`.
 
@@ -68,6 +68,36 @@ To uninstall:
 ```
 
 Removing the marketplace also uninstalls the plugin. The cached binary stays in `~/.cache/specwave/` (or `$XDG_CACHE_HOME/specwave/`); delete that directory to remove it too.
+
+## Troubleshooting
+
+If the dashboard shows nothing, run these from the project directory. Both only read: they never start the server, change a setting, edit a hook file, or write to the event log.
+
+```bash
+specwave status          # running or not, port, pid, version, dashboard URL, current session and event count, each change's current stage
+specwave status --json   # the same as one JSON object: running, port, pid, version, url, session, changes
+specwave doctor          # one line per check; each failure prints its reason and one command that fixes it
+```
+
+`status` never prints the token: the URL it shows has no `#token=` part, so run `specwave serve --open` for a signed-in tab. To show the session and changes it reads the token from `.specwave/run/token`, only when that file and its directories are private to you, and sends it to the server on `127.0.0.1` only. With no server it says so within a second.
+
+`doctor` checks the Claude Code version (2.1.307 or later), the OpenSpec CLI (1.11 or later; a missing or unknown OpenSpec is only a warning, the crew view works without it), who holds the port, that the plugin's hooks are registered for every event Specwave needs, the modes under `.specwave/`, and the server's health. It exits 1 when a check failed. The commands it can print:
+
+| Check | Fix it prints |
+|---|---|
+| Claude Code too old | `claude update` |
+| OpenSpec missing or older than 1.11 (warning) | `npm install -g @fission-ai/openspec@latest` |
+| Port held by another process or another project's server | `kill <pid>` (Windows: `taskkill /PID <pid>`), or when the OS does not name the process, or names another process than the pid another server's `/healthz` claims, `lsof -nP -iTCP:<port> -sTCP:LISTEN` (Windows: `netstat -ano -p TCP \| findstr :<port>`) |
+| Hooks not registered | `claude plugin marketplace add santekno/specwave`, `claude plugin install specwave@specwave`, `claude plugin enable specwave@specwave`, or `claude plugin update specwave@specwave`, whichever applies |
+| HTTP hooks send to port 4777 but `port` is another value (warning) | none; set `port: 4777`, or wire the command hooks of `hooks/hooks.command.json`, which reach any port |
+| `.specwave/` open to other users | `chmod -R go-rwx .specwave` (Windows: `icacls .specwave /inheritance:r /grant:r %USERNAME%:(OI)(CI)F`) |
+| `.specwave/config.yaml` readable by other users (warning; writable by them fails) | `chmod 600 .specwave/config.yaml` |
+| `.specwave/` entry that is a symlink or not a directory or file, or an unusable server record | `rm -f '<path>'` with the path relative to the project and quoted (Windows: `del "<path>"`, or `rmdir "<path>"` for a link to a directory); for a name that cannot be printed safely, `find .specwave ! -type d ! -type f -exec rm -f {} +` (Windows: `dir /AL /S .specwave`, which lists the links) |
+| Server check refuses `.specwave/`, `run/`, or a run file (a symlink, the wrong type, owned by another user, or hard-linked) | the same remove command for that entry, never a `chmod`; `rm -r '<path>'` for a directory, with `sudo` when another user owns it (Windows: `rmdir /S "<path>"`) |
+| No server, or a stale record | `specwave serve --open` |
+| A check that could not run | `specwave doctor` (run it again) |
+
+The Windows fixes are Command Prompt (cmd.exe) commands. Run them there, not in PowerShell, where `del` and `rmdir` mean `Remove-Item`.
 
 ## Development
 
