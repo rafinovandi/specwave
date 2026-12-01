@@ -3,6 +3,7 @@
 // their own stores with createStore and startLive.
 import { setConfiguredLang } from '../i18n';
 import { createObservable } from './observable';
+import { replayActive, replayRequest, startReplay } from './replay';
 import { createStore } from './store';
 import { startLive, type Live } from './stream';
 import { takeToken } from './token';
@@ -38,4 +39,25 @@ export function startDashboardLive(): void {
     onConnection: (c) => connection.set(c),
     onSettings: (s) => setConfiguredLang(uiLanguage(s)),
   });
+}
+
+/**
+ * Starts the replay driver instead of the live one when the link asks for it
+ * (`#replay=<speed>`, FR-72). Returns false, doing nothing, for an ordinary
+ * dashboard link. The recording is read with the same in-memory token and
+ * drives the same store the components already read.
+ */
+export function startDashboardReplay(): boolean {
+  const speed = replayRequest(window.location.hash);
+  if (speed === null) return false;
+  // Replay from the moment the page knows it, token or not: no approval,
+  // note, or pause action is offered (FR-72, SEC-07).
+  replayActive.set(true);
+  const token = takeToken();
+  if (token === null) {
+    connection.set({ state: 'offline', reason: 'no-token' });
+    return true;
+  }
+  void startReplay({ store: liveStore, token, speed, onConnection: (c) => connection.set(c) });
+  return true;
 }

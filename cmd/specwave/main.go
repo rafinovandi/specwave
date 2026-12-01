@@ -1,6 +1,6 @@
 // Command specwave runs the local Specwave dashboard server for one project.
 //
-// Subcommands: serve, stop, hook, status, doctor, version (TRD §7.1). The binary name comes from
+// Subcommands: serve, stop, hook, status, doctor, replay, version (TRD §7.1). The binary name comes from
 // internal/brand.
 package main
 
@@ -78,6 +78,8 @@ func run(ctx context.Context, e env, args []string) int {
 		return runStatus(ctx, e, rest)
 	case "doctor":
 		return runDoctor(ctx, e, rest)
+	case "replay":
+		return runReplay(ctx, e, rest)
 	case "version":
 		return runVersion(e, rest)
 	case "help", "-h", "-help", "--help":
@@ -100,6 +102,7 @@ Commands:
   hook      forward one hook payload from stdin to this project's server
   status    show whether this project's server runs, and where
   doctor    diagnose the installation; one fix per failed check
+  replay    serve a recorded events file read-only and replay it in the dashboard
   version   print version, commit, and build date
 
 Run "%[1]s <command> -h" for the flags of a command.

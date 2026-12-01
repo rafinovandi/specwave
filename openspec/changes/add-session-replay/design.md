@@ -93,7 +93,7 @@ What replay reads; nothing is written.
 
 ```mermaid
 flowchart LR
-  f[("recorded events.jsonl")] --> srv["replay server memory"]
+  f[("recorded events.jsonl")] --> srv["replay server: offset index and folded state"]
   srv --> bs["browser store"]
   cur["driver cursor and timer"] --> bs
 ```
@@ -101,4 +101,5 @@ flowchart LR
 ## Risks / Trade-offs
 
 - [Scrub slow on very large logs] → measure with a 100k-event fixture; add snapshotting if > 200 ms.
+- [Replay memory (NFR-02)] → the server keeps an offset index and the folded state, never the events or frames; each stream re-reads the file. The scan marks a line that equals its own frame data (store logs, exports, and goldens are canonical) and keeps its CRC-32C in the index entry, so a stream frames an unchanged canonical line from its bytes without decoding it (no garbage per event, so the peak does not depend on the collector keeping up under load); any other line, or one whose CRC changed, is decoded and encoded again, at most 2 streams at a time. Files over 256 MiB are refused and the process sets a 64 MiB soft memory limit.
 - [Logs from older schema versions] → reducer tolerates unknown kinds (NFR-07); unknown kinds are skipped, not fatal.

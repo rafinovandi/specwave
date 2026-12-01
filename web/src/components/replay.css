@@ -1,0 +1,110 @@
+/* Replay controls (FR-72, FR-84, FR-85). Tokens only. The playback state is
+   a word and an icon; the colour pair only reinforces them. */
+
+.sw-replay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-8);
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.sw-replay__title {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.sw-replay__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-full);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--status-run);
+  background: var(--status-run-bg);
+}
+
+.sw-replay[data-state='paused'] .sw-replay__state {
+  color: var(--status-wait);
+  background: var(--status-wait-bg);
+}
+
+.sw-replay[data-state='ended'] .sw-replay__state {
+  color: var(--status-done);
+  background: var(--status-done-bg);
+}
+
+.sw-replay__buttons,
+.sw-replay__speed {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The chosen speed is told by the pressed state and a bar, not by colour only. */
+.sw-replay__speedbtn[aria-pressed='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  box-shadow: inset 0 -3px 0 currentColor;
+}
+
+.sw-replay__speedbtn[aria-pressed='true']:hover {
+  background: var(--primary);
+}
+
+.sw-replay__scrub {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.sw-replay__range {
+  flex: 1 1 180px;
+  min-width: 0;
+  accent-color: var(--primary);
+}
+
+.sw-replay__pos,
+.sw-replay__time {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The controls add a layout region: below 960px they stack, one control group per line. */
+@media (max-width: 960px) {
+  .sw-replay {
+    padding: var(--space-3) var(--space-5);
+  }
+}
+
+@media (max-width: 560px) {
+  .sw-replay > * {
+    flex: 1 1 100%;
+  }
+
+  .sw-replay__title {
+    flex-basis: auto;
+  }
+}
+
+.sw-replay__note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-muted);
+}

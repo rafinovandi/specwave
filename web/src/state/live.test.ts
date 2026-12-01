@@ -48,3 +48,29 @@ describe('startDashboardLive (SEC-02, FR-83)', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+// session-replay › Approval card in a replay (FR-72, SEC-07, task 3.2 hand-off):
+// replayActive is true from the moment the page knows it is a replay, also for
+// a replay link that carries no token.
+describe('startDashboardReplay (FR-72)', () => {
+  it('marks the dashboard read-only for a replay link without a token, and shows offline with the no-token reason', async () => {
+    window.history.replaceState(null, '', '/#replay=2');
+    const fetchSpy = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', fetchSpy);
+    const { startDashboardReplay, connection } = await freshLive();
+    const replay = await import('./replay');
+    expect(replay.replayActive.get()).toBe(false);
+    expect(startDashboardReplay()).toBe(true);
+    expect(replay.replayActive.get()).toBe(true);
+    expect(connection.get()).toEqual({ state: 'offline', reason: 'no-token' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('leaves an ordinary link alone', async () => {
+    window.history.replaceState(null, '', '/#token=x');
+    const { startDashboardReplay } = await freshLive();
+    const replay = await import('./replay');
+    expect(startDashboardReplay()).toBe(false);
+    expect(replay.replayActive.get()).toBe(false);
+  });
+});

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, type MessageKey } from '../i18n';
 import { postDecision, cutCodePoints, MAX_REASON, type DecisionResult } from '../state/approval';
-import { useStoreState } from '../state/hooks';
+import { useObservable, useStoreState } from '../state/hooks';
 import { liveStore } from '../state/live';
+import { replayActive } from '../state/replay';
 import { get, type Store } from '../state/store';
 import { useNow } from '../state/ticker';
 import type { Request, State } from '../state/types';
@@ -215,6 +216,7 @@ function PendingCard({ r, agent, change, base, fixedNow, decide, onClosed, settl
   const card = useRef<HTMLElement>(null);
   const reasonBox = useRef<HTMLTextAreaElement>(null);
   const denyButton = useRef<HTMLButtonElement>(null);
+  const replay = useObservable(replayActive);
   const busy = phase !== 'idle';
   const detail = detailOf(r);
   const long = isLong(detail.text);
@@ -329,7 +331,12 @@ function PendingCard({ r, agent, change, base, fixedNow, decide, onClosed, settl
             </dd>
           </div>
         </dl>
-        {mode === 'idle' ? (
+        {replay ? (
+          // A replay decides nothing (FR-72, SEC-07): the card shows the request and offers no action; the server refuses one with 409 as well.
+          <p class="sw-approval__hint" data-testid="approval-readonly">
+            {t('replay.readonly')}
+          </p>
+        ) : mode === 'idle' ? (
           <div class="sw-approval__actions">
             <button
               type="button"
