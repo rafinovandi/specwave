@@ -53,7 +53,9 @@ word ("Theme: Light" / "Theme: Dark").
 ## Status vocabulary
 
 Agent: `queued`, `running`, `blocked`, `done`, `failed`, and `paused` (a badge only; no projection rule sets it until `add-soft-pause`). Stage: `queued`, `running`, `done`,
-`blocked`, `failed`. Note: `queued`, `delivered`, `expired`. Every status shows a **word and an
+`blocked`, `failed`. Note: `queued`, `delivered`, `expired`. Approval (`RequestBadge`): `Waiting for you`, `Approved`, `Denied`,
+`Expired, sent to terminal` (`status.requestExpired`, not the note's `status.expired`), `Released, sent to terminal`, `Already resolved`, `No longer waiting`,
+`Closed`; each kind has its own icon shape. Every status shows a **word and an
 icon**, never colour alone (FR-85). The word comes from i18n.
 
 Connection (`ConnectionIndicator`, FR-83): `Connected` (check), `Reconnecting` (turning arrows;

@@ -317,7 +317,7 @@ Payload keys are harness-neutral: no harness field name reaches a payload (§4, 
 
 These four Claude Code events have no v0 kind and become typed notes rather than new kinds (ADR-032): `UserPromptSubmit`, `UserPromptExpansion`, `Stop`, `Notification`. `add-stage-detection` reads the `skill` note; `add-state-projector` and `add-message-stream` decide how notes show.
 
-**Payload keys the projector reads (`add-state-projector`).** `internal/project` reads a payload as a JSON object by exact key; a member that is absent or not a JSON string reads as `""`, a string is cut to its §6 limit (2,000 code points for content, 256 for identifiers), and a payload that is missing or not an object reads as empty (§6). It reads `session.start` `cwd`, `permission_mode`; `session.end` `reason`; `agent.stop` `exit`; `tool.*` `call_id`, and on `tool.pre` `summary`, `tool`; `approval.request` `request_id`, `tool`, `command`; `approval.decision` `request_id`, `outcome`, `by`; `msg.*` `from`, `to`, `via`, `text`. Two of these were not specified by the table above when the projector shipped, so the adapter must produce them as follows (spec gaps, recorded 2026-11-28):
+**Payload keys the projector reads (`add-state-projector`).** `internal/project` reads a payload as a JSON object by exact key; a member that is absent or not a JSON string reads as `""`, a string is cut to its §6 limit (2,000 code points for content, 256 for identifiers), and a payload that is missing or not an object reads as empty (§6). It reads `session.start` `cwd`, `permission_mode`; `session.end` `reason`; `agent.stop` `exit`; `tool.*` `call_id`, and on `tool.pre` `summary`, `tool`; `approval.request` `request_id`, `tool`, `command`, `summary`; `approval.decision` `request_id`, `outcome`, `by`; `msg.*` `from`, `to`, `via`, `text`. Two of these were not specified by the table above when the projector shipped, so the adapter must produce them as follows (spec gaps, recorded 2026-11-28):
 
 - **`agent.stop` `exit`.** The projector marks the agent `failed` only when `exit` is exactly `"error"` or `"failed"` (case-sensitive), and `done` for any other value or none. An adapter that cannot tell a failure from a normal end sends neither word.
 - **`tool.pre`, `tool.post`, `tool.fail` `call_id`.** The harness's id for one tool call, the same value on the call's `tool.pre` and on its `tool.post` or `tool.fail`. The projector clears an agent's activity only on the end event of the call that set it; an empty `call_id` on either side matches any call.
@@ -547,6 +547,7 @@ type Request struct { // one approval request
     ChangeID    string `json:"change_id"`
     Tool        string `json:"tool"`
     Command     string `json:"command"`
+    Summary     string `json:"summary"` // payload summary, shown when the tool has no command (FR-63)
     Status      string `json:"status"`  // pending | resolved
     Outcome     string `json:"outcome"` // set on resolve: allow | deny | expired | released
     By          string `json:"by"`
@@ -579,7 +580,7 @@ func Fold(events []event.Event) State     // Apply in order from New()
 - **Run groups (FR-32).** After the kind's rule, the event's agent is placed in its run group. A sub-agent is groupable when it is not `main` and has a `parent_id` and a `type`; its key is its current (`parent_id`, `type`, `change_id`), the run-grouping key of §7.2. A groupable agent whose current group has its key stays (an `agent.spawn` recounts the group); otherwise it leaves its group (an empty group is deleted, and a group whose first member left takes the next member's id) and joins the group with its key, or a new one with its own id. `runs` is the members' sum and `latest` the member with the latest `started_at`. A corrected parent link or a later change assignment therefore moves an agent. Claude Code starts each run of a role as a new agent id, so three sequential `reviewer` runs are three agents with `runs: 1` and one group with `runs: 3`; a resume under the same id adds to both. Parallel runs of one role share a group too, so the card shows each member's status. Groups are bounded by the agent cap. `testdata/sessions/README.md` has the exact rule; `run-groups` is its golden.
 - **Usage (FR-50, FR-52).** `usage.tokens` with payload `unavailable` `true` sets the agent's `peak_context` and `context_window` to 0 (meter hidden). Otherwise, when the count `peak_context_tokens` is at least 1, `peak_context` is it and `context_window` is the count `window` (0 when absent or invalid, so no denominator); the latest event wins. A count is a JSON number that is a whole number from 0 to 2^53 − 1; anything else is ignored. `testdata/sessions/README.md` has the exact rule; `context-meter` is its golden.
 - **Activity (FR-30).** `tool.pre` sets `activity` to payload `summary`, or `tool` when `summary` is empty, and `activity_call_id` to its `call_id`. `tool.post` and `tool.fail` clear both only when their `call_id` matches, or either side has none, so the end of an older parallel call does not clear a newer one. `agent.spawn`, `agent.stop`, and `session.end` clear activity.
-- **Requests.** `approval.request` keys the request by payload `request_id`, or the event id when that is empty. While a request with that id is pending, a repeat is ignored: the first request wins, its tool and command never change, and the repeating agent is not blocked. A repeat after the request was resolved replaces the resolved one, whichever agent sends it. `approval.decision` resolves only a pending request; a decision for an unknown or already resolved id changes nothing, so the first decision wins. `outcome` and `by` are kept as text and never interpreted (`"Allow please"` is not `allow`); the projector shows what the broker logged and decides nothing (SEC-07).
+- **Requests.** `approval.request` keys the request by payload `request_id`, or the event id when that is empty. While a request with that id is pending, a repeat is ignored: the first request wins, its tool, command, and summary never change, and the repeating agent is not blocked. A repeat after the request was resolved replaces the resolved one, whichever agent sends it. `approval.decision` resolves only a pending request; a decision for an unknown or already resolved id changes nothing, so the first decision wins. `outcome` and `by` are kept as text and never interpreted (`"Allow please"` is not `allow`); the projector shows what the broker logged and decides nothing (SEC-07).
 - **Messages (FR-44).** Each `msg.*` event appends a `Message`; `text` is cut to the first `MaxMessageText` Unicode code points (not bytes, not UTF-16 units; `Array.from(text)` in TypeScript) and `truncated` is `true` only when cut. The ring keeps the newest `MessageCapacity` messages, oldest first. The full text stays in the log.
 - **OpenSpec sync (FR-22 to FR-26, `internal/project/sync.go`).** `change.sync` reads each member only when valid and ignores the rest. `openspec`, when a JSON object, replaces `State.openspec` whole (`state`, `reason`, `version`, `notice`, each a string cut to 256 code points; a non-object is ignored). On the event's change (one already in `changes`, never created by the event beyond the common step), `completedTasks` and `totalTasks` set `completed_tasks` and `total_tasks` when a JSON number that is an integer from 0 to 1,000,000; `stages` sets each of the eight stage ids whose value is one of the five statuses (read by name, never by iterating the payload); `archived` sets `archived`, and `true` also sets stage `archive` to `done` (`false` leaves the stage). The artifact graph in the payload stays in the log only.
 - **Precedence of CLI over inference (FR-22).** `stage.enter` and `stage.exit` are inferred (skills and `openspec` commands, §7.1) and need a known change, stage id, and status. An inferred status replaces a stage's current one only while that is unset, `queued`, or `running`; a stage that is `done`, `blocked`, or `failed` is changed only by a later `change.sync`. A `queued` status from either source never lowers `running`, so the CLI's "not done yet" does not cancel what an agent signal showed, while its `done` and `blocked` win. The rule reads only State, so a reducer resynchronised from `/v1/state` folds the same as the live one. Orchestrator decision 2026-11-30.
@@ -1123,6 +1124,8 @@ web/
     │   ├── token.ts     # reads the token from the URL fragment once and removes it
     │   ├── live.ts      # the dashboard's one store and connection, started by main.tsx
     │   ├── hooks.ts     # useStoreState, useObservable
+    │   ├── approval.ts  # postDecision: POST /v1/approvals/{id}/decision with the bearer header only (add-approval-inbox-ui)
+    │   ├── ticker.ts    # one shared 1 s ticker for the inbox ages
     │   ├── text.ts      # Go-matching strings and times: well-formed text, code points, stamp
     │   ├── messages.ts  # add-message-stream: newest-first list of a change's messages, capped at 150
     │   ├── handoffQueue.ts # add-message-stream: FIFO of pending hand-offs, capped at 20, fed from the store's new messages
@@ -1135,7 +1138,8 @@ web/
     │   ├── Region.tsx   # labelled landmark with heading
     │   ├── EmptyState.tsx
     │   ├── ThemeToggle.tsx
-    │   ├── ApprovalInbox.tsx
+    │   ├── ApprovalInbox.tsx # FR-63, FR-65, FR-66: pending cards (tool, command or summary, agent, change, live age), Approve, inline Deny reason, collapsed decided list; cautions for masked, cut, folded, partial, and hidden-control text; cards move only on approval.decision (add-approval-inbox-ui)
+    │   ├── AgentText.tsx    # text a person is about to approve: bidi and format controls as visible U+ escapes, a notice at the 2,000 code point cut (SEC-09, add-approval-inbox-ui)
     │   ├── ChangeSwitcher.tsx
     │   ├── ChangeBoard.tsx  # lanes by phase in the "All changes" view
     │   ├── StagePipeline.tsx
@@ -1149,7 +1153,7 @@ web/
     │   ├── AgentDetail.tsx  # detail panel (FR-35): role, parent, timing, tasks, token usage, last messages
     │   ├── ContextMeter.tsx # "peak context" meter (FR-51); level logic in meter.ts
     │   ├── meter.ts         # pure meterLevel: ok, warning (80%), critical (95%), unknown window
-    │   └── StatusBadge.tsx  # word + icon for queued, running, blocked, done, failed, paused (FR-85)
+    │   └── StatusBadge.tsx  # word + icon for queued, running, blocked, done, failed, paused (StatusBadge, FR-85) and for request outcomes (RequestBadge, add-approval-inbox-ui)
     ├── styles/{fonts,global}.css
     ├── i18n/{en,id}.json, index.ts, locale.ts  # lookup, language state, Intl formatting
     └── tokens.css       # generated from web/tokens/tokens.json; never edited by hand

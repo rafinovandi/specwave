@@ -111,6 +111,8 @@ export interface Request {
   change_id: string;
   tool: string;
   command: string;
+  /** The payload summary: the arguments of a tool with no command (FR-63). The tool name with capture off. */
+  summary: string;
   status: RequestStatus;
   outcome: string;
   by: string;

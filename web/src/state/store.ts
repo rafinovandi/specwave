@@ -644,7 +644,7 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     const rid = pident(e.payload, 'request_id') || e.id;
     const old = get(d.s.requests, rid);
     if (old !== undefined) {
-      if (old.status === 'pending') return; // first wins: tool and command never change
+      if (old.status === 'pending') return; // first wins: tool, command, and summary never change
       d.removeRequest(rid); // a repeat after resolution is a new request, from any agent
     }
     const idx = d.index();
@@ -658,6 +658,7 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
       change_id: d.changeRef(e.changeId),
       tool: ptext(e.payload, 'tool'),
       command: ptext(e.payload, 'command'),
+      summary: ptext(e.payload, 'summary'),
       status: 'pending',
       outcome: '',
       by: '',
@@ -976,7 +977,7 @@ export function hydrate(raw: unknown): State {
     }),
     requests: dictOf(root.requests, (r): Request => ({
       id: str(r.id), agent_id: str(r.agent_id), change_id: str(r.change_id), tool: str(r.tool),
-      command: str(r.command), status: r.status === 'resolved' ? 'resolved' : 'pending',
+      command: str(r.command), summary: str(r.summary), status: r.status === 'resolved' ? 'resolved' : 'pending',
       outcome: str(r.outcome), by: str(r.by), requested_at: time(r.requested_at), decided_at: time(r.decided_at),
     })),
     cursor: str(root.cursor),

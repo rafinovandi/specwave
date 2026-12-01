@@ -1,0 +1,311 @@
+/* Approval inbox (FR-63..FR-66, FR-85). Tokens only. A status is its word and
+   its icon; the colour pair only reinforces them. */
+
+.sw-inbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.sw-inbox__subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* Pending cards */
+.sw-approvals,
+.sw-decided__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.sw-approvals {
+  margin-top: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+}
+
+/* One animation on arrival; the global reduced-motion rule zeroes it. */
+@keyframes sw-approval-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.sw-approval {
+  min-width: 0;
+  animation-name: sw-approval-in;
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+
+.sw-approval__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--status-block);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.sw-approval__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sw-approval__tool {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.sw-approval__caption {
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* The command is shown whole as text; a long one is clamped visually (not removed) until expanded. */
+.sw-approval__command {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sw-approval__command[data-clamped='true'] {
+  max-height: calc(18px * 4 + var(--space-3) * 2);
+  overflow: hidden;
+}
+
+/* A hidden direction or format control, drawn as its code so it cannot reorder the text around it. */
+.sw-esc {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+  background: var(--surface);
+  border: 1px solid var(--status-block);
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+
+/* A caution about what the card shows: an icon and a sentence. */
+.sw-approval__warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-strong);
+  background: var(--surface-subtle);
+  border: 1px solid var(--status-block);
+  border-radius: var(--radius-sm);
+}
+
+.sw-approval__warn .sw-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--status-block);
+}
+
+.sw-approval__nocmd {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.sw-approval__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.sw-approval__meta > div {
+  min-width: 0;
+}
+
+.sw-approval__meta dt {
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.sw-approval__meta dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-approval__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.sw-btn--approve {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.sw-btn--approve:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.sw-btn--deny {
+  border-color: var(--status-fail);
+  color: var(--status-fail);
+}
+
+.sw-approval__deny {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sw-approval__label {
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.sw-approval__reason {
+  width: 100%;
+  resize: vertical;
+  padding: var(--space-3) var(--space-4);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sw-approval__hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.sw-approval__status {
+  min-height: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.sw-approval__status:empty {
+  display: none;
+}
+
+/* Decided list */
+.sw-decided__toggle {
+  font-size: 12.5px;
+}
+
+.sw-decided__list {
+  margin-top: var(--space-3);
+  gap: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+}
+
+.sw-decided__item {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border-soft);
+}
+
+.sw-decided__item:first-child {
+  border-top: 0;
+}
+
+.sw-decided__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.sw-decided__tool {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.sw-decided__outcome {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.sw-decided__command {
+  margin-top: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-decided__note {
+  margin-top: var(--space-2);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text);
+}

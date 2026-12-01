@@ -154,7 +154,7 @@ func clearActivity(ag *Agent) {
 // id when there is none) and blocks the requesting agent (FR-34).
 //
 //   - While a request with that id is pending, the repeat is ignored: the
-//     first request wins and the tool and command shown never change.
+//     first request wins and the tool, command, and summary shown never change.
 //   - A resolved request with that id is replaced by the new one (a repeat
 //     after resolution is a new request). Only a resolved request is ever
 //     displaced, so no agent's pending count changes.
@@ -181,6 +181,7 @@ func applyApprovalRequest(s *State, e event.Event, p payload, ag *Agent) {
 		ChangeID:    s.changeRef(e.ChangeID),
 		Tool:        p.text("tool"),
 		Command:     p.text("command"),
+		Summary:     p.text("summary"),
 		Status:      RequestPending,
 		RequestedAt: Time{e.TS},
 	}

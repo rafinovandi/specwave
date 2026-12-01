@@ -202,6 +202,7 @@ type Request struct {
 	ChangeID    string `json:"change_id"`
 	Tool        string `json:"tool"`
 	Command     string `json:"command"`
+	Summary     string `json:"summary"` // payload summary: the arguments of a tool with no command (FR-63)
 	Status      string `json:"status"`  // pending | resolved
 	Outcome     string `json:"outcome"` // set on resolve: allow, deny, expired, released
 	By          string `json:"by"`

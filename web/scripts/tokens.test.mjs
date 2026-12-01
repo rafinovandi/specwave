@@ -36,6 +36,8 @@ describe('tokens', () => {
     ['on-primary', 'primary'],
     // FR-85 status pairs: word and icon are drawn in the foreground on the matching background.
     ...['run', 'done', 'wait', 'block', 'fail'].map((s) => [`status-${s}`, `status-${s}-bg`]),
+    // The Deny button draws its word in --status-fail on the card surface (approval-inbox).
+    ['status-fail', 'surface'],
     ...['brief', 'report', 'relay', 'followup', 'resume', 'error'].map((k) => [`kind-${k}`, 'surface-subtle']),
   ];
   for (const theme of ['light', 'dark']) {

@@ -300,6 +300,22 @@ func TestApproval(t *testing.T) {
 			t.Errorf("request = %s\nwant      %s", gj, wj)
 		}
 	})
+	t.Run("summary is kept for a tool with no command, cut like command, first request wins (FR-63)", func(t *testing.T) {
+		write := ev(2, event.KindApprovalRequest, "a1", `{"request_id":"w1","tool":"Write","summary":"Write /workspace/project/config/prod.env"}`)
+		again := ev(3, event.KindApprovalRequest, "a1", `{"request_id":"w1","tool":"Write","summary":"Write /elsewhere"}`)
+		long := ev(4, event.KindApprovalRequest, "a1", `{"request_id":"w2","tool":"Write","summary":"`+strings.Repeat("\u00e9", 2100)+`"}`)
+		none := ev(5, event.KindApprovalRequest, "a1", `{"request_id":"w3","tool":"Bash","command":"ls"}`)
+		s := fold(spawn, write, again, long, none)
+		if got := s.Requests["w1"]; got.Summary != "Write /workspace/project/config/prod.env" || got.Command != "" {
+			t.Errorf("w1 = %+v, want the first summary and no command", got)
+		}
+		if got := len([]rune(s.Requests["w2"].Summary)); got != MaxMessageText {
+			t.Errorf("w2 summary = %d code points, want %d", got, MaxMessageText)
+		}
+		if got := s.Requests["w3"].Summary; got != "" {
+			t.Errorf("w3 summary = %q, want empty when the payload has none", got)
+		}
+	})
 	t.Run("missing request_id keys by event id", func(t *testing.T) {
 		e := ev(2, event.KindApprovalRequest, "a1", `{"tool":"Bash"}`)
 		s := fold(spawn, e)
