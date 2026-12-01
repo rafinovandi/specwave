@@ -29,6 +29,8 @@
       "notes": [],
       "runs": 1,
       "group": "ai00000000000002",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T13:00:01.400Z",
       "ended_at": "2026-11-30T13:00:01.900Z"
     },
@@ -50,6 +52,8 @@
       "notes": [],
       "runs": 1,
       "group": "ai00000000000002",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T13:00:00.700Z",
       "ended_at": "2026-11-30T13:00:01.700Z"
     },
@@ -71,6 +75,8 @@
       "notes": [],
       "runs": 1,
       "group": "ai00000000000003",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T13:00:01.000Z",
       "ended_at": "2026-11-30T13:00:01.800Z"
     },
@@ -92,6 +98,8 @@
       "notes": [],
       "runs": 1,
       "group": "ai00000000000003",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T13:00:01.100Z",
       "ended_at": "2026-11-30T13:00:02.300Z"
     },
@@ -113,6 +121,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T13:00:00.100Z",
       "ended_at": "2026-11-30T13:00:02.500Z"
     }
@@ -143,6 +153,7 @@
       "latest": "ai00000000000004"
     }
   },
+  "workflows": {},
   "messages": [
     {
       "id": "01M8P8MWSW0000000000000001",
@@ -239,7 +250,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

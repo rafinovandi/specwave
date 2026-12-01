@@ -64,6 +64,8 @@
       ],
       "runs": 1,
       "group": "a1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-29T15:00:00.010Z",
       "ended_at": "2026-11-29T15:00:00.220Z"
     },
@@ -102,6 +104,8 @@
       ],
       "runs": 1,
       "group": "b1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-29T15:00:00.020Z",
       "ended_at": null
     },
@@ -140,6 +144,8 @@
       ],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-29T15:00:00.000Z",
       "ended_at": "2026-11-29T15:00:00.270Z"
     }
@@ -168,6 +174,7 @@
       "latest": "b1"
     }
   },
+  "workflows": {},
   "messages": [],
   "requests": {},
   "cursor": "01JDK3W8Q2M7X4T9B6N5G0000X",
@@ -175,7 +182,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

@@ -6,13 +6,14 @@ import { translation } from '../state/wireGeometry';
 import type { State } from '../state/types';
 import { AgentCard, cardName } from './AgentCard';
 import { AgentDetail } from './AgentDetail';
-import { buildCrew, displayStatus } from './crew-model';
+import { buildCrew, cardStatus } from './crew-model';
 import { EmptyState } from './EmptyState';
 import { fmt } from './format';
 import { AgentIcon, CrewIcon } from './icons';
 import { Region } from './Region';
 import { statusWord, type BadgeStatus } from './StatusBadge';
 import { type Box, createRouter, polylinePath, ROUTE_MAX_CARDS } from './wire-route';
+import { WorkflowCard } from './WorkflowCard';
 
 /**
  * The plain wire from the parent card's bottom edge to the child card's top
@@ -129,7 +130,7 @@ function useAnnouncement(model: ReturnType<typeof buildCrew>): string {
     const first = seen.current.size === 0;
     const now = new Map<string, string>();
     for (const key of model.order) {
-      const status = displayStatus(model.cards.get(key)!.agent);
+      const status = cardStatus(model.cards.get(key)!);
       now.set(key, status);
       if (!first && seen.current.get(key) !== status) changed.push({ key, status });
     }
@@ -156,7 +157,9 @@ type ViewProps = { state: State };
 export function CrewCanvasView({ state }: ViewProps) {
   const crewTitle = t('crew.title');
   const detailTitle = t('detail.title');
-  const model = useMemo(() => buildCrew(state), [state.agents, state.groups, state.changes]);
+  // Workflow run cards whose members are hidden (FR-36: Enter toggles them). View state only.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const model = useMemo(() => buildCrew(state, collapsed), [state.agents, state.groups, state.changes, state.workflows, collapsed]);
   const [selected, setSelected] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const stage = useRef<HTMLDivElement | null>(null);
@@ -194,6 +197,16 @@ export function CrewCanvasView({ state }: ViewProps) {
       focusPanel.current = false;
       panel.current.focus();
     }
+  }, []);
+
+  const toggle = useCallback((key: string) => {
+    setFocusKey(key);
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   }, []);
 
   const close = useCallback(() => {
@@ -236,7 +249,9 @@ export function CrewCanvasView({ state }: ViewProps) {
         break;
       case 'Enter':
       case ' ':
-        open(key, true);
+        // A workflow run card shows or hides its members and keeps focus; an agent card opens its detail.
+        if (card.workflow !== null) toggle(key);
+        else open(key, true);
         break;
       case 'Escape':
         if (selected === null) return;
@@ -255,6 +270,20 @@ export function CrewCanvasView({ state }: ViewProps) {
   };
   const renderCard = (key: string) => {
     const card = model.cards.get(key)!;
+    if (card.workflow !== null) {
+      return (
+        <WorkflowCard
+          key={key}
+          card={card}
+          parentName={parentName(key)}
+          expanded={!collapsed.has(key)}
+          tabbable={tabKey === key}
+          onToggle={toggle}
+          onFocusCard={setFocusKey}
+          setEl={setEl}
+        />
+      );
+    }
     return (
       <AgentCard
         key={key}

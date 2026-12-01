@@ -249,3 +249,62 @@ func TestValidateExtraKeyCannotInjectLogLines(t *testing.T) {
 		t.Errorf("message spans lines: %q", err.Error())
 	}
 }
+
+// TestValidateWorkflowRun checks the workflow.run payload rule (FR-36,
+// ADR-059): run_id keys the projection's run map, so it must be a safe
+// identifier, and status must be one of WorkflowStatuses.
+func TestValidateWorkflowRun(t *testing.T) {
+	base := Event{
+		V: SchemaVersion, ID: "01JDK3W8Q2M7X4T9B6N5R0C10Y", TS: time.Date(2026, 11, 28, 3, 14, 15, 0, time.UTC),
+		Harness: "claude-code", SessionID: "s1", Agent: Agent{ID: MainAgentID}, Kind: KindWorkflowRun,
+	}
+	tests := []struct {
+		name    string
+		payload string
+		fields  []string // failing fields, nil for valid
+	}{
+		{"launched", `{"run_id":"wf_db8d1c8f-5be","status":"launched","name":"review"}`, nil},
+		{"every status", `{"run_id":"wf_1","status":"unknown"}`, nil},
+		{"missing payload", ``, []string{"payload"}},
+		{"array", `[1]`, []string{"payload"}},
+		{"null", `null`, []string{"payload.run_id", "payload.status"}},
+		{"no run id", `{"status":"done"}`, []string{"payload.run_id"}},
+		{"run id unsafe", `{"run_id":"../x","status":"done"}`, []string{"payload.run_id"}},
+		{"run id not a string", `{"run_id":7,"status":"done"}`, []string{"payload"}},
+		{"bad status", `{"run_id":"wf_1","status":"completed"}`, []string{"payload.status"}},
+		{"no status", `{"run_id":"wf_1"}`, []string{"payload.status"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := base
+			if tt.payload != "" {
+				e.Payload = json.RawMessage(tt.payload)
+			}
+			err := e.Validate()
+			if tt.fields == nil {
+				if err != nil {
+					t.Fatalf("Validate() = %v, want nil", err)
+				}
+				return
+			}
+			var ve *ValidationError
+			if !errors.As(err, &ve) {
+				t.Fatalf("Validate() = %v, want *ValidationError", err)
+			}
+			var got []string
+			for _, f := range ve.Fields {
+				got = append(got, f.Field)
+			}
+			if !reflect.DeepEqual(got, tt.fields) {
+				t.Errorf("failing fields %v, want %v", got, tt.fields)
+			}
+		})
+	}
+	for _, s := range WorkflowStatuses() {
+		e := base
+		e.Payload = json.RawMessage(`{"run_id":"wf_1","status":"` + s + `"}`)
+		if err := e.Validate(); err != nil {
+			t.Errorf("status %q: %v", s, err)
+		}
+	}
+}

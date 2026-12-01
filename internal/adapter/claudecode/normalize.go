@@ -273,7 +273,8 @@ func (a *Adapter) TranscriptPath(sessionID, agentID, hint string) string {
 //	                    agent's result; see parseTaskNotification)
 //	UserPromptExpansion note skill
 //	PreToolUse          tool.pre
-//	PostToolUse         tool.post
+//	PostToolUse         tool.post (+ workflow.run for the Workflow tool, see
+//	                    workflow.go)
 //	PostToolUseFailure  tool.fail
 //	SubagentStart       agent.spawn
 //	SubagentStop        agent.stop
@@ -289,7 +290,8 @@ func (a *Adapter) TranscriptPath(sessionID, agentID, hint string) string {
 // call_id, summary, duration_ms, input, output, error, interrupted, prompt,
 // prompt_hash, prompt_len, child_type, child_id, background, status,
 // request_id, command, task_id, subject, text, exit, resumed,
-// background_count, skill, args, expansion, category, harness_version,
+// background_count, skill, args, expansion, run_id, name, script_path,
+// workflow_run_id, workflow_link, workflow_task_ids, category, harness_version,
 // min_version, event, field, raw, raw_text, keys, type, and for each content
 // key K below also K_hash, K_len, K_truncated.
 //
@@ -318,7 +320,8 @@ func (a *Adapter) TranscriptPath(sessionID, agentID, hint string) string {
 // event.MaxIdentLen. cwd and transcript paths are kept only when absolute
 // and clean (filepath.Clean(p) == p), a transcript only with a .jsonl
 // suffix and, for a sub-agent, the <session>/subagents/agent-<id>.jsonl
-// shape; a rejected transcript path is dropped and the payload gets
+// shape (or, at SubagentStop, the workflow agent shape
+// <session>/subagents/workflows/<runId>/agent-<id>.jsonl); a rejected transcript path is dropped and the payload gets
 // transcript_rejected: true. The tailer must still confine its own reads.
 func (a *Adapter) Normalize(raw []byte, meta adapter.Meta) ([]event.Event, error) {
 	b := a.newBuilder(raw, meta)
@@ -364,6 +367,11 @@ func (a *Adapter) Normalize(raw []byte, meta adapter.Meta) ([]event.Event, error
 		evs = b.one(event.KindToolPre, b.tool(f, false))
 	case evPostToolUse:
 		evs = b.one(event.KindToolPost, b.tool(f, true))
+		if f.str("tool_name") == workflowTool {
+			if p, ok := b.workflowRun(f); ok {
+				evs = append(evs, b.make(event.KindWorkflowRun, p))
+			}
+		}
 	case evPostToolUseFailure:
 		p := b.tool(f, false)
 		p.put("duration_ms", f.int64p("duration_ms"))
@@ -383,6 +391,7 @@ func (a *Adapter) Normalize(raw []byte, meta adapter.Meta) ([]event.Event, error
 		p := obj{"type": NoteTurnEnd}
 		p.put("resumed", f.boolp("stop_hook_active"))
 		p.put("background_count", f.count("background_tasks"))
+		workflowTaskIDs(p, f)
 		b.text(p, "text", f.str("last_assistant_message"))
 		evs = b.one(event.KindNote, p)
 	case evNotification:
@@ -724,9 +733,17 @@ func (b *builder) subagent(f fields) []event.Event {
 	}
 	p := obj{"exit": "done"}
 	path := f.str("agent_transcript_path")
-	b.transcript(p, path, subagentTranscriptOK(path, b.session, b.agent.ID))
+	runID, workflow := workflowTranscript(path, b.session, b.agent.ID)
+	b.transcript(p, path, workflow || subagentTranscriptOK(path, b.session, b.agent.ID))
+	if workflow {
+		// The harness names the agent's workflow run in its transcript
+		// path: an explicit link (FR-37).
+		p[keyWorkflowRunID] = runID
+		p[keyWorkflowLink] = event.ParentExplicit
+	}
 	p.put("resumed", f.boolp("stop_hook_active"))
 	p.put("background_count", f.count("background_tasks"))
+	workflowTaskIDs(p, f)
 	b.text(p, "text", f.str("last_assistant_message"))
 	return b.one(event.KindAgentStop, p)
 }

@@ -48,6 +48,8 @@
       "notes": [],
       "runs": 1,
       "group": "constructor",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-29T14:00:00.010Z",
       "ended_at": null
     },
@@ -69,6 +71,8 @@
       "notes": [],
       "runs": 1,
       "group": "hasOwnProperty",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-29T14:00:00.020Z",
       "ended_at": null
     },
@@ -90,6 +94,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-29T14:00:00.000Z",
       "ended_at": null
     }
@@ -118,6 +124,7 @@
       "latest": "hasOwnProperty"
     }
   },
+  "workflows": {},
   "messages": [
     {
       "id": "01JDK3W8Q2M7X4T9B6N5B00006",
@@ -186,7 +193,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

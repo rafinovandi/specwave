@@ -29,6 +29,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000001",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:02.200Z",
       "ended_at": "2026-11-30T11:00:12.500Z"
     },
@@ -50,6 +52,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000002",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:02.600Z",
       "ended_at": "2026-11-30T11:00:11.900Z"
     },
@@ -71,6 +75,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000008",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.000Z",
       "ended_at": "2026-11-30T11:00:11.300Z"
     },
@@ -92,6 +98,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000009",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.300Z",
       "ended_at": "2026-11-30T11:00:10.700Z"
     },
@@ -113,6 +121,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac20000000000000f",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.700Z",
       "ended_at": "2026-11-30T11:00:10.100Z"
     },
@@ -134,6 +144,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000001",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:04.100Z",
       "ended_at": "2026-11-30T11:00:09.500Z"
     },
@@ -155,6 +167,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000002",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:04.500Z",
       "ended_at": "2026-11-30T11:00:08.900Z"
     },
@@ -176,6 +190,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000008",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:02.300Z",
       "ended_at": "2026-11-30T11:00:12.300Z"
     },
@@ -197,6 +213,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000009",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:02.700Z",
       "ended_at": "2026-11-30T11:00:11.700Z"
     },
@@ -218,6 +236,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac20000000000000f",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.100Z",
       "ended_at": "2026-11-30T11:00:11.100Z"
     },
@@ -239,6 +259,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000001",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.500Z",
       "ended_at": "2026-11-30T11:00:10.500Z"
     },
@@ -260,6 +282,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000002",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.800Z",
       "ended_at": "2026-11-30T11:00:09.900Z"
     },
@@ -281,6 +305,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000008",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:04.200Z",
       "ended_at": "2026-11-30T11:00:09.300Z"
     },
@@ -302,6 +328,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000009",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:04.600Z",
       "ended_at": "2026-11-30T11:00:08.700Z"
     },
@@ -323,6 +351,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac20000000000000f",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:02.500Z",
       "ended_at": "2026-11-30T11:00:12.100Z"
     },
@@ -344,6 +374,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000001",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:02.800Z",
       "ended_at": "2026-11-30T11:00:11.500Z"
     },
@@ -365,6 +397,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000002",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.200Z",
       "ended_at": "2026-11-30T11:00:10.900Z"
     },
@@ -386,6 +420,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000008",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:03.600Z",
       "ended_at": "2026-11-30T11:00:10.300Z"
     },
@@ -407,6 +443,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac200000000000009",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:04.000Z",
       "ended_at": "2026-11-30T11:00:09.700Z"
     },
@@ -428,6 +466,8 @@
       "notes": [],
       "runs": 1,
       "group": "ac20000000000000f",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:04.300Z",
       "ended_at": "2026-11-30T11:00:09.100Z"
     },
@@ -449,6 +489,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T11:00:00.100Z",
       "ended_at": "2026-11-30T11:00:12.700Z"
     }
@@ -525,6 +567,7 @@
       "latest": "ac200000000000014"
     }
   },
+  "workflows": {},
   "messages": [
     {
       "id": "01M8P1S70R0000000000000001",
@@ -995,7 +1038,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

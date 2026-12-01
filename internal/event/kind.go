@@ -49,6 +49,11 @@ const (
 
 	KindUsageTokens Kind = "usage.tokens"
 
+	// KindWorkflowRun records a harness workflow run's lifecycle: its launch
+	// and each later status signal (FR-36, ADR-059). The payload always
+	// names run_id and status (WorkflowStatuses).
+	KindWorkflowRun Kind = "workflow.run"
+
 	// KindNote carries unknown or unsupported harness events with the raw
 	// input in its payload (FR-13), and other informational records.
 	KindNote Kind = "note"
@@ -67,6 +72,7 @@ var kinds = [...]Kind{
 	KindAgentPause, KindAgentResume,
 	KindWorktreeCreate, KindWorktreeRemove,
 	KindUsageTokens,
+	KindWorkflowRun,
 	KindNote,
 }
 

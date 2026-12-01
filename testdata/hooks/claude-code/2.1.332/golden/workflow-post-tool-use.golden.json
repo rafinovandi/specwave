@@ -36,6 +36,28 @@
         "tool": "Workflow"
       },
       "raw_ref": "hook:PostToolUse#f49016c6c45d37d9"
+    },
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000001",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "workflow.run",
+      "payload": {
+        "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "name": "wf-two-phase",
+        "run_id": "wf_db8d1c8f-5be",
+        "script_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/workflows/scripts/wf-two-phase-wf_db8d1c8f-5be.js",
+        "status": "launched",
+        "summary": "Spike: two phases, three agents, one parallel and one pipeline",
+        "task_id": "w3291yoy5"
+      },
+      "raw_ref": "hook:PostToolUse#f49016c6c45d37d9"
     }
   ],
   "capture_off": [
@@ -59,6 +81,27 @@
         "output_len": 494,
         "summary": "Workflow",
         "tool": "Workflow"
+      },
+      "raw_ref": "hook:PostToolUse#f49016c6c45d37d9"
+    },
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000001",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "workflow.run",
+      "payload": {
+        "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "name": "wf-two-phase",
+        "run_id": "wf_db8d1c8f-5be",
+        "script_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/workflows/scripts/wf-two-phase-wf_db8d1c8f-5be.js",
+        "status": "launched",
+        "task_id": "w3291yoy5"
       },
       "raw_ref": "hook:PostToolUse#f49016c6c45d37d9"
     }

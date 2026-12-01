@@ -405,7 +405,11 @@ var contentKeys = []string{"prompt", "tool_input", "tool_response", "last_assist
 
 // keptKeys are content-tree keys whose values are metadata the adapter keeps
 // with capture off.
-var keptKeys = map[string]bool{"subagent_type": true, "agentId": true, "agentType": true, "status": true, "run_in_background": true}
+// The Workflow keys (runId, taskId, workflowName, scriptPath, and the
+// Workflow tool_input name, which is the workflow's name) are run metadata
+// (add-workflow-runs, workflow.go).
+var keptKeys = map[string]bool{"subagent_type": true, "agentId": true, "agentType": true, "status": true, "run_in_background": true,
+	"runId": true, "taskId": true, "workflowName": true, "scriptPath": true, "name": true}
 
 // TestCaptureOffLeaksNothing: with capture off, no content string of any
 // fixture appears anywhere in the encoded events.

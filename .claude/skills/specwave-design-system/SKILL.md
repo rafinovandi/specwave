@@ -52,7 +52,7 @@ word ("Theme: Light" / "Theme: Dark").
 
 ## Status vocabulary
 
-Agent: `queued`, `running`, `blocked`, `done`, `failed`, and `paused` (a badge only; no projection rule sets it until `add-soft-pause`). Stage: `queued`, `running`, `done`,
+Agent: `queued`, `running`, `blocked`, `done`, `failed`, and `paused` (a badge only; no projection rule sets it until `add-soft-pause`), and `unknown` (a workflow run with no end signal, FR-36; badge word and icon, `status.unknown`). Stage: `queued`, `running`, `done`,
 `blocked`, `failed`. Note: `queued`, `delivered`, `expired`. Approval (`RequestBadge`): `Waiting for you`, `Approved`, `Denied`,
 `Expired, sent to terminal` (`status.requestExpired`, not the note's `status.expired`), `Released, sent to terminal`, `Already resolved`, `No longer waiting`,
 `Closed`; each kind has its own icon shape. Every status shows a **word and an
@@ -68,8 +68,10 @@ Peak context meter (`ContextMeter`, `meterLevel` in `meter.ts`, FR-51): labelled
 there is no data; `ok` below 80%, `warning` from 80%, `critical` from 95% (whole-number comparison), and
 `unknown` when the window is 0, which shows the token count without a percentage. Warning and critical
 carry a word and an icon. Crew canvas (`add-crew-canvas`): an ARIA tree, one tab stop, `StatusBadge`
-for every status, agent text as text nodes. Strings are `status.*`, `crew.*`, `card.*`, `meter.*`,
-`detail.*` in both catalogs.
+for every status, agent text as text nodes. Workflow run card (`add-workflow-runs`): `WorkflowCard` keyed `wf:<run id>`,
+name, status badge, member count, members beneath it (dashed wire when `inferred`), Enter/Space toggles
+them, no motion under reduced motion. Strings are `status.*`, `crew.*`, `card.*`, `meter.*`,
+`detail.*`, `workflow.*` in both catalogs.
 
 ## Accessibility
 

@@ -29,6 +29,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:04.500Z",
       "ended_at": null
     },
@@ -50,6 +52,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:01.000Z",
       "ended_at": null
     },
@@ -71,6 +75,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:01.250Z",
       "ended_at": null
     },
@@ -92,6 +98,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:01.500Z",
       "ended_at": null
     },
@@ -113,6 +121,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:01.750Z",
       "ended_at": null
     },
@@ -134,6 +144,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:02.500Z",
       "ended_at": null
     },
@@ -155,6 +167,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:03.500Z",
       "ended_at": null
     },
@@ -176,6 +190,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:04.000Z",
       "ended_at": null
     },
@@ -197,6 +213,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:00.000Z",
       "ended_at": null
     },
@@ -218,11 +236,14 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T08:00:04.750Z",
       "ended_at": null
     }
   },
   "groups": {},
+  "workflows": {},
   "messages": [],
   "requests": {},
   "cursor": "01JDK3W8Q2M7X4T9B6N5Y0000N",
@@ -230,7 +251,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

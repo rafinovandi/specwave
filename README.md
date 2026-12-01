@@ -28,7 +28,7 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 - **Distribution**: a Claude Code plugin, an npm launcher (`npx @santekno/specwave`), and GitHub Release binaries.
 - **Ingest**: Claude Code hooks over HTTP; `SessionStart` and `SessionEnd` through the `specwave hook` command forwarder.
 - **Stage tracking**: Explore → Propose → Specs → Design → Tasks → Apply → Verify → Archive for each change, detected from skill names and Bash commands and reconciled against `openspec status --all --json`.
-- **Crew**: the orchestrator and every sub-agent as a tree, with who spawned whom, status, current activity, and run count.
+- **Crew**: the orchestrator and every sub-agent as a tree, with who spawned whom, status, current activity, run count, and Claude Code workflow runs as groups.
 - **Messages**: every brief, report, relay, follow-up, resume, and error.
 - **Metering**: peak context tokens per agent, read from transcripts.
 - **Approvals**: approve or deny a permission request from the browser, with fallback to the terminal.

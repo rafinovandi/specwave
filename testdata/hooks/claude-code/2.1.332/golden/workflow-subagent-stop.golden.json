@@ -17,7 +17,12 @@
         "exit": "done",
         "resumed": false,
         "text": "wf-alpha",
-        "transcript_rejected": true
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/subagents/workflows/wf_db8d1c8f-5be/agent-a94394f3f79d9babe.jsonl",
+        "workflow_link": "explicit",
+        "workflow_run_id": "wf_db8d1c8f-5be",
+        "workflow_task_ids": [
+          "w3291yoy5"
+        ]
       },
       "raw_ref": "hook:SubagentStop#29cb3e68123ea461"
     }
@@ -41,7 +46,12 @@
         "resumed": false,
         "text_hash": "edf568e9a42614c47503b5f0f02c2eb7ed85eccfe736be724638200c29b7ed07",
         "text_len": 8,
-        "transcript_rejected": true
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/subagents/workflows/wf_db8d1c8f-5be/agent-a94394f3f79d9babe.jsonl",
+        "workflow_link": "explicit",
+        "workflow_run_id": "wf_db8d1c8f-5be",
+        "workflow_task_ids": [
+          "w3291yoy5"
+        ]
       },
       "raw_ref": "hook:SubagentStop#29cb3e68123ea461"
     }

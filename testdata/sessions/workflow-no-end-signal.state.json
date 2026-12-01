@@ -1,0 +1,106 @@
+{
+  "session": {
+    "id": "00000000-0000-4000-8000-0000000000f4",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/workspace/project",
+    "permission_mode": "",
+    "started_at": "2026-12-02T13:00:00.100Z",
+    "ended_at": "2026-12-02T13:00:00.600Z",
+    "end_reason": "other"
+  },
+  "changes": {},
+  "agents": {
+    "af4000000000000e1": {
+      "id": "af4000000000000e1",
+      "type": "workflow-subagent",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "unknown",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af4000000000000e1",
+      "workflow_run": "wf_f4000001-end",
+      "workflow_link": "inferred",
+      "started_at": "2026-12-02T13:00:00.400Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-02T13:00:00.100Z",
+      "ended_at": "2026-12-02T13:00:00.600Z"
+    }
+  },
+  "groups": {
+    "af4000000000000e1": {
+      "id": "af4000000000000e1",
+      "parent_id": "main",
+      "type": "workflow-subagent",
+      "change_id": "",
+      "agents": [
+        "af4000000000000e1"
+      ],
+      "runs": 1,
+      "latest": "af4000000000000e1"
+    }
+  },
+  "workflows": {
+    "wf_f4000001-end": {
+      "run_id": "wf_f4000001-end",
+      "task_id": "wf4task01",
+      "name": "long-run",
+      "summary": "Workflow long-run",
+      "status": "unknown",
+      "error": "",
+      "agent_id": "main",
+      "members": [
+        "af4000000000000e1"
+      ],
+      "started_at": "2026-12-02T13:00:00.300Z",
+      "ended_at": null
+    }
+  },
+  "messages": [],
+  "requests": {},
+  "cursor": "01M8VDEAPR0000000000000000",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 0,
+    "workflows": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}

@@ -80,6 +80,7 @@ type Correlator struct {
 	calls   *fifo[string, *call]
 	agents  *fifo[string, *agentRec]
 	groups  *fifo[groupKey, bool] // run group → a run of it has reported
+	runs    *fifo[string, *wfRun] // workflow runs by run id (workflow.go)
 	reports []report              // recent reports to the orchestrator, oldest first
 	texts   textBudget            // texts held for messages not yet emitted
 
@@ -147,6 +148,7 @@ func New(opts Options) *Correlator {
 		calls:  newFIFO[string, *call](MaxCalls),
 		agents: newFIFO[string, *agentRec](MaxAgents),
 		groups: newFIFO[groupKey, bool](MaxGroups),
+		runs:   newFIFO[string, *wfRun](MaxWorkflowRuns),
 		texts:  textBudget{max: MaxHeldText},
 	}
 }
@@ -175,6 +177,9 @@ func (c *Correlator) Enrich(e event.Event) []event.Event {
 		c.toolFail(e)
 	case event.KindNote:
 		c.note(e)
+		c.workflowNote(e)
+	case event.KindWorkflowRun:
+		c.workflowRun(e)
 	}
 	res := make([]event.Event, 0, 1+len(c.out)+len(expired))
 	res = append(res, e)
@@ -311,6 +316,9 @@ func (c *Correlator) agentSpawn(e event.Event) event.Event {
 		cl, source = c.match(rec.typ, p, "")
 		if cl == nil {
 			rec.parent, rec.source = event.MainAgentID, event.ParentUnknown
+			// No spawn call explains the agent: it may belong to the one
+			// workflow run in flight (workflow.go).
+			e = c.workflowLink(e)
 		} else {
 			rec.parent, rec.source = cl.parent, source
 		}

@@ -29,13 +29,15 @@ func applySessionStart(s *State, e event.Event, p payload, ag *Agent) {
 // applySessionEnd closes the session and its agent: done, unless it already
 // failed. Other agents keep their status; the log says nothing about them.
 // Every pause of the session lifts: the server drops its pause flags at
-// session end without an event (add-soft-pause).
+// session end without an event (add-soft-pause). Running workflow runs
+// become unknown (endWorkflows).
 func applySessionEnd(s *State, e event.Event, p payload, ag *Agent) {
 	s.Session.EndedAt = Time{e.TS}
 	s.Session.EndReason = p.ident("reason")
 	for _, a := range s.Agents {
 		a.Paused = false
 	}
+	endWorkflows(s)
 	if ag != nil {
 		if ag.Status != AgentFailed {
 			ag.Status = AgentDone
@@ -47,10 +49,11 @@ func applySessionEnd(s *State, e event.Event, p payload, ag *Agent) {
 
 // applyAgentSpawn starts a run: running (blocked while a request is
 // pending), one more run, a fresh start time.
-func applyAgentSpawn(s *State, e event.Event, _ payload, ag *Agent) {
+func applyAgentSpawn(s *State, e event.Event, p payload, ag *Agent) {
 	if ag == nil {
 		return
 	}
+	linkWorkflow(s, p, ag)
 	setLive(s, ag)
 	ag.Runs++
 	ag.StartedAt = Time{e.TS}
@@ -61,10 +64,11 @@ func applyAgentSpawn(s *State, e event.Event, _ payload, ag *Agent) {
 // applyAgentStop ends a run: failed when exit is "error" or "failed",
 // otherwise done. A pause lifts: the server drops the agent's pause flag at
 // its stop without an event (add-soft-pause).
-func applyAgentStop(_ *State, e event.Event, p payload, ag *Agent) {
+func applyAgentStop(s *State, e event.Event, p payload, ag *Agent) {
 	if ag == nil {
 		return
 	}
+	linkWorkflow(s, p, ag)
 	if stopFailed[p.str("exit")] {
 		ag.Status = AgentFailed
 	} else {

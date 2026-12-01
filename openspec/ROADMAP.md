@@ -62,7 +62,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 16 | `add-crew-canvas` | `crew-canvas` | FR-30, FR-33, FR-35, FR-51, FR-85 | frontend | 13, 14, 15 |
 | 17 | `add-message-stream` | `message-stream` | FR-42, FR-43 | frontend | 13, 15 |
 | 39 | `spike-workflow-hooks` — archived 2026-12-01 (#28) | none (`skip_specs`) | Claude Code `Workflow` tool and workflow agents as seen by hooks (`/workflows`): `Workflow` payloads, `SubagentStart` for workflow agents, `background_tasks`, run end signal; recorded fixtures `testdata/hooks/claude-code/<version>/workflow-*.json`; RESEARCH §5.2, TRD §13 risk row (added 2026-11-30 by user request) | harness-adapter | — |
-| 40 | `add-workflow-runs` | `workflow-runs` | New FR-36, FR-37 (P1, user decision 2026-11-30: in v0.1, does not hold the release gate); new event kind `workflow.run` (working name, final after 39, ADR planned); workflow run groups in the projector and crew canvas, agents linked to a run only on evidence (TRD R2); NFR-07 | go-backend + harness-adapter + frontend | 39, 10, 13, 16 |
+| 40 | `add-workflow-runs` | `workflow-runs` | New FR-36, FR-37 (P1, user decision 2026-11-30: in v0.1, does not hold the release gate); new event kind `workflow.run` (final name from 39, ADR-059); workflow run groups in the projector and crew canvas, agents linked to a run only on evidence (TRD R2); NFR-07 | go-backend + harness-adapter + frontend | 39, 10, 13, 16 |
 
 ### Wave 3 — Stages (M3)
 

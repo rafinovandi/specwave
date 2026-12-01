@@ -24,9 +24,9 @@ archive`; statuses `queued running done blocked failed`. Identifiers `harness`, 
 `change_id`, `agent.id`, `agent.parent_id` must pass `event.ValidIdent`:
 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` (`MaxIdentLen` = 128), no `..` (they name paths and CLI args).
 
-Kinds (30, `event.Kinds()`, `event.Known(k)`): `session.start/end`, `stage.enter/exit`,
+Kinds (31, `event.Kinds()`, `event.Known(k)`): `session.start/end`, `stage.enter/exit`,
 `change.sync`, `agent.spawn/stop`, `msg.brief/report/relay/followup/resume/error`,
-`tool.pre/post/fail`, `task.created/completed`, `approval.request/decision`,
+`tool.pre/post/fail`, `workflow.run` (`run_id` and `status` required: `launched|running|done|failed|unknown`; `task_id`, `call_id`, `name`, `summary`, `error`, `script_path`; ADR-059), `task.created/completed`, `approval.request/decision`,
 `steer.queued/delivered/expired/withdrawn`, `agent.pause/resume`, `worktree.create/remove`,
 `usage.tokens`, `note`. Adding a kind is additive (no `v` bump).
 
@@ -35,7 +35,7 @@ chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `
 `child_type`, `child_id`, `background`, `status`, `prompt`, `prompt_hash`, `prompt_len`,
 `request_id` (= event id on `approval.request`; `approval.decision` adds `outcome` `allow`/`deny`/`expired`/`released`,
 `by` `user`/`timeout`/`no_viewer`/`viewer_left`/`cancelled`/`shutdown`/`error`, `duration_ms`), `command`, `task_id`, `subject`, `text`, `exit`,
-`resumed`, `background_count`, `cwd`, `permission_mode`, `source`, `reason`, `transcript_path`,
+`resumed`, `background_count`, `workflow_task_ids`, `workflow_run_id`, `workflow_link` (`explicit|inferred`), `cwd`, `permission_mode`, `source`, `reason`, `transcript_path`,
 `model`. Absent keys are omitted, never empty. With capture off every content key `K` (`input`,
 `output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`) becomes
 `K_hash` + `K_len` in the adapter; `prompt_hash`/`prompt_len` are always present. `note` payloads
@@ -91,8 +91,8 @@ ordinary events back into the pipeline.
 ## Projection
 
 ARCH §6 lists every type and JSON name. `State{session, changes, agents, groups, messages,
-requests, cursor, dropped{agents,changes,requests}, openspec{state,reason,version,notice}}`; also `Session`, `Change`, `Agent` (incl.
-`activity_call_id`, `group`), `Group`, `Note`, `Message` (`truncated`), `Request` (`pending | resolved`), and an
+requests, workflows, cursor, dropped{agents,changes,requests,notes,workflows}, openspec{state,reason,version,notice}}`; also `Session`, `Change`, `Agent` (incl.
+`activity_call_id`, `group`, `workflow_run`, `workflow_link`), `Group`, `WorkflowRun` `{run_id, task_id, name, summary, status, error, agent_id, members, started_at, ended_at}`, `Note`, `Message` (`truncated`), `Request` (`pending | resolved`), and an
 unexported request index (never encoded, rebuilt by `Apply` after decode). API: `New()`,
 `Apply(State, event.Event) State`, `Fold([]event.Event) State`, deep `Clone()`. `Apply` may mutate
 its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
@@ -145,6 +145,13 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   (empty group deleted; a group whose first member left takes `agents[0]`'s id). `runs` = sum of
   members' `runs`, `latest` = latest `started_at` (tie → later member). Sequential runs of a
   role are new agent ids with `runs: 1` each; their group has `runs: 3`.
+- Workflow runs (FR-36, FR-37, ADR-059): `workflow.run` creates or updates `workflows[run_id]` (cap
+  `MaxWorkflows` 256, then `dropped.workflows` + 1); `launched`/`running` → `running`, `done`/`failed`
+  set `ended_at`, `unknown` may later settle; `session.end` turns `running` into `unknown`, never `done`
+  from time. `agent.spawn`/`agent.stop` with `workflow_run_id` + `workflow_link` add the agent to
+  `members` (an `explicit` link is never replaced by `inferred`; an unknown run is ignored). The
+  correlator's rule 6 gives `inferred` only with exactly one run in flight; the adapter gives
+  `explicit` from the workflow transcript path. Members keep their FR-32 group.
 - Usage (FR-50, FR-52): `usage.tokens` with `unavailable: true` → `peak_context` and `context_window`
   0 (hidden); else count `peak_context_tokens` ≥ 1 → `peak_context` = it, `context_window` = count
   `window` (0 if absent or invalid); latest wins. A count is a JSON whole number 0 to 2^53 − 1.
@@ -155,9 +162,9 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (35 sessions;
-  generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
-  `cap-*`, `steering-notes`, `steering-pause` in `internal/project`; `fanout-*`, `correlate-*` in `internal/api`, with
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (40 sessions;
+  22 generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
+  `cap-*`, `steering-notes`, `steering-pause` in `internal/project`; `fanout-*`, `correlate-*`, `workflow-*` in `internal/api`, with
   `-update-correlation`; `reconcile-basic|hazards|precedence` cover `change.sync` and the stage
   events; `utf8-replacement` is hand-written, its log holds raw invalid UTF-8). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
   the port must match; it is the source of truth for `store.ts`.

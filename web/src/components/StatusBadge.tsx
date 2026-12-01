@@ -1,13 +1,17 @@
 import { t, type MessageKey } from '../i18n';
 import { Icon } from './icons';
 
-/** The agent and stage statuses plus `paused` (FR-6C): what the crew canvas shows. */
-export type BadgeStatus = 'queued' | 'running' | 'blocked' | 'done' | 'failed' | 'paused';
+/**
+ * The states a badge shows on the crew canvas: the five agent and stage
+ * statuses, `paused` (FR-6C), and `unknown`, a workflow run with no end
+ * signal (FR-36).
+ */
+export type BadgeStatus = 'queued' | 'running' | 'blocked' | 'done' | 'failed' | 'paused' | 'unknown';
 
-/** Agent, stage, and note statuses (ARCHITECTURE §6, FR-85). */
+/** Agent, stage, workflow run, and note statuses (ARCHITECTURE §6, FR-85). */
 export type Status = BadgeStatus | 'delivered' | 'expired';
 
-export const BADGE_STATUSES: readonly BadgeStatus[] = ['queued', 'running', 'blocked', 'done', 'failed', 'paused'];
+export const BADGE_STATUSES: readonly BadgeStatus[] = ['queued', 'running', 'blocked', 'done', 'failed', 'paused', 'unknown'];
 
 export const STATUSES: readonly Status[] = [...BADGE_STATUSES, 'delivered', 'expired'];
 
@@ -19,10 +23,13 @@ const TONE: Record<Status, 'run' | 'wait' | 'block' | 'done' | 'fail'> = {
   done: 'done',
   failed: 'fail',
   paused: 'wait',
+  unknown: 'wait',
   delivered: 'done',
   expired: 'wait',
 };
 
+// One shape per status (FR-85); `unknown` is a question mark in a circle.
+// Colour is a second cue, never the only one.
 const ICONS: Record<Status, () => preact.JSX.Element> = {
   queued: () => (
     <Icon>
@@ -67,6 +74,12 @@ const ICONS: Record<Status, () => preact.JSX.Element> = {
     <Icon>
       <circle cx="12" cy="12" r="8" />
       <path d="M12 8v4l-2.5 2M5.5 18.5l13-13" />
+    </Icon>
+  ),
+  unknown: () => (
+    <Icon>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 16.6v.1" />
     </Icon>
   ),
 };

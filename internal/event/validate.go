@@ -93,6 +93,8 @@ func (e *ValidationError) Has(field string) bool {
 //   - agent.parent_source, when set, is explicit, inferred or unknown;
 //   - stage, when present, has a known id and status;
 //   - payload, when present, and every Extra value are valid JSON;
+//   - a workflow.run payload is an object with a safe run_id and a status
+//     from WorkflowStatuses (FR-36);
 //   - no Extra key case-folds (strings.EqualFold, Unicode simple folding as
 //     in encoding/json) to a known field name, since a reader would merge it
 //     into that field.
@@ -154,6 +156,8 @@ func (e Event) Validate() error {
 	}
 	if len(e.Payload) > 0 && !json.Valid(e.Payload) {
 		add("payload", "not valid JSON")
+	} else if e.Kind == KindWorkflowRun {
+		validateWorkflowRun(e.Payload, add)
 	}
 	if len(e.Extra) > 0 {
 		keys := make([]string, 0, len(e.Extra))
@@ -175,6 +179,33 @@ func (e Event) Validate() error {
 		return nil
 	}
 	return &ValidationError{Fields: errs}
+}
+
+// validateWorkflowRun checks a KindWorkflowRun payload (FR-36): a JSON
+// object whose run_id is a safe identifier (it keys the projection's run
+// map) and whose status is one of WorkflowStatuses. Other keys are not
+// checked; readers treat them as optional.
+func validateWorkflowRun(payload json.RawMessage, add func(field, format string, args ...any)) {
+	var p struct {
+		RunID  *string `json:"run_id"`
+		Status *string `json:"status"`
+	}
+	if len(payload) == 0 || json.Unmarshal(payload, &p) != nil {
+		add("payload", "a %s payload must be a JSON object with run_id and status", KindWorkflowRun)
+		return
+	}
+	switch {
+	case p.RunID == nil:
+		add("payload.run_id", "required")
+	case !ValidIdent(*p.RunID):
+		add("payload.run_id", identRule)
+	}
+	switch {
+	case p.Status == nil:
+		add("payload.status", "required")
+	case !oneOf(*p.Status, workflowStatuses[:]):
+		add("payload.status", "%q is not one of %s", *p.Status, strings.Join(workflowStatuses[:], ", "))
+	}
 }
 
 func oneOf(s string, set []string) bool {
