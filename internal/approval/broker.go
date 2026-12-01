@@ -183,38 +183,100 @@ func (b *Broker) HoldWindow() time.Duration { return b.hold }
 // empty body: the harness shows its own prompt). It records one
 // approval.decision event for every request it resolves. Hold never panics
 // out of render.
+//
+// Hold registers req itself, so it suits a caller whose approval.request
+// event is not yet visible to any viewer. A caller that submits the event
+// first uses Reserve before submitting, then Reservation.Hold.
 func (b *Broker) Hold(ctx context.Context, req Request, render RenderFunc) []byte {
+	return b.Reserve(req).Hold(ctx, render)
+}
+
+// Reservation is a request registered as pending by Reserve before its
+// approval.request event is submitted. The caller ends it exactly once:
+// Hold when the event was accepted, Cancel when it was not. It is not safe
+// for concurrent use.
+type Reservation struct {
+	b    *Broker
+	req  Request
+	e    *entry // nil when Reserve could not register req
+	err  error  // why Reserve could not register req
+	used bool
+}
+
+// Reserve registers req as pending, so that a decision posted by a viewer
+// who saw its approval.request event finds it (never ErrUnknown) however
+// soon after the event the decision arrives. Call it before the event is
+// submitted, then Hold or Cancel. A request that cannot be registered (the
+// broker is closed, or its id is already known) gives a reservation whose
+// Hold holds nothing.
+func (b *Broker) Reserve(req Request) *Reservation {
+	e, err := b.add(req)
+	return &Reservation{b: b, req: req, e: e, err: err}
+}
+
+// Cancel forgets a reservation whose approval.request event was not
+// accepted: nobody saw the request, so nothing is recorded, a decision
+// already given to it is never sent, and its id becomes unknown again. It
+// does nothing after Hold or a previous Cancel.
+func (r *Reservation) Cancel() {
+	if r.used {
+		return
+	}
+	r.used = true
+	if r.e == nil {
+		return
+	}
+	b := r.b
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.pending[r.req.ID] == r.e {
+		delete(b.pending, r.req.ID)
+	}
+}
+
+// Hold is Broker.Hold for a reserved request whose approval.request event
+// was accepted. A second call, or a call after Cancel, holds nothing and
+// returns nil.
+func (r *Reservation) Hold(ctx context.Context, render RenderFunc) []byte {
+	if r.used {
+		return nil
+	}
+	r.used = true
+	b, req, e := r.b, r.req, r.e
+	if e == nil {
+		// Closed, or a duplicate id (never two holds for one request): no
+		// hold and nothing recorded for a request this call does not own.
+		if errors.Is(r.err, errClosed) {
+			b.record(req, OutcomeReleased, ByShutdown)
+		}
+		return nil
+	}
 	n := 0
 	var changed <-chan struct{}
 	if b.viewers != nil {
 		n, changed = b.viewers.ViewerState()
 	}
-	e, err := b.add(req)
-	if err != nil {
-		// Closed, or a duplicate id (never two holds for one request): no
-		// hold and nothing recorded for a request this call does not own.
-		if errors.Is(err, errClosed) {
-			b.record(req, OutcomeReleased, ByShutdown)
-		}
-		return nil
-	}
 	if n == 0 {
-		b.finish(req.ID)
-		b.record(req, OutcomeReleased, ByNoViewer)
-		return nil
+		if b.finish(req.ID) {
+			b.record(req, OutcomeReleased, ByNoViewer)
+			return nil
+		}
+		// A viewer decided while the request was reserved and has gone
+		// since: the decision still answers the request.
+		return b.decidedFor(ctx, req, <-e.decision, render)
 	}
 	timer, stop := b.newTimer(b.hold)
 	defer stop()
 	for {
 		select {
 		case d := <-e.decision:
-			return b.decided(req, d, render)
+			return b.decidedFor(ctx, req, d, render)
 		case <-timer:
 			if b.finish(req.ID) {
 				b.record(req, OutcomeExpired, ByTimeout)
 				return nil
 			}
-			return b.decided(req, <-e.decision, render)
+			return b.decidedFor(ctx, req, <-e.decision, render)
 		case <-changed:
 			n, changed = b.viewers.ViewerState()
 			if n > 0 {
@@ -230,7 +292,7 @@ func (b *Broker) Hold(ctx context.Context, req Request, render RenderFunc) []byt
 				b.record(req, OutcomeReleased, by)
 				return nil
 			}
-			return b.decided(req, <-e.decision, render)
+			return b.decidedFor(ctx, req, <-e.decision, render)
 		case <-ctx.Done():
 			if b.finish(req.ID) {
 				b.record(req, OutcomeReleased, ByCancelled)
@@ -246,9 +308,20 @@ func (b *Broker) Hold(ctx context.Context, req Request, render RenderFunc) []byt
 				b.record(req, OutcomeReleased, ByShutdown)
 				return nil
 			}
-			return b.decided(req, <-e.decision, render)
+			return b.decidedFor(ctx, req, <-e.decision, render)
 		}
 	}
+}
+
+// decidedFor is decided, unless the harness has already gone (ctx ended):
+// then nobody receives the decision, so it is not sent and the request is
+// recorded released by cancelled.
+func (b *Broker) decidedFor(ctx context.Context, req Request, d Decision, render RenderFunc) []byte {
+	if ctx.Err() != nil {
+		b.record(req, OutcomeReleased, ByCancelled)
+		return nil
+	}
+	return b.decided(req, d, render)
 }
 
 // decided renders and records a human decision. Any failure answers with an

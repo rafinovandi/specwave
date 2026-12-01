@@ -74,6 +74,7 @@ type IngestOptions struct {
 	meter        func(*transcript.Options) // adjusts the tailer's options
 	steerMode    steer.Mode                // delivery mode; the server always uses steer.Direct (internal/steer doc)
 	pauseTick    time.Duration             // pause expiry sweep period; zero means pauseSweepEvery
+	beforeHold   func()                    // runs between submitting a held event and holding it
 }
 
 // Ingest is the hook-ingest composition: the adapters, the pipeline, and
@@ -93,6 +94,8 @@ type Ingest struct {
 	steer      *steering // nil while interaction.steer is false
 	pauseStop  context.CancelFunc
 	pauseDone  chan struct{} // closed when the pause sweep has returned
+
+	beforeHold func() // IngestOptions.beforeHold
 
 	meter     *transcript.Tailer // nil without transcript formats
 	meterStop context.CancelFunc
@@ -188,7 +191,7 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 	// run before redaction and the store. The transcript tailer is not an
 	// enricher: it observes after append (below).
 	var recon *reconciler
-	in := &Ingest{registry: reg, store: opts.Store, log: log, now: now, capture: capture, stage: opts.Stage}
+	in := &Ingest{registry: reg, store: opts.Store, log: log, now: now, capture: capture, stage: opts.Stage, beforeHold: opts.beforeHold}
 	enrichers := make([]func(string) pipeline.Enricher, 0, 3+len(opts.Enrichers))
 	if opts.Stage != nil {
 		det := opts.Stage
