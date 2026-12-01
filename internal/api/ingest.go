@@ -16,7 +16,9 @@ import (
 	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/pipeline"
+	"github.com/santekno/specwave/internal/project"
 	"github.com/santekno/specwave/internal/redact"
+	"github.com/santekno/specwave/internal/steer"
 	"github.com/santekno/specwave/internal/store"
 )
 
@@ -69,6 +71,7 @@ type IngestOptions struct {
 	noRedact     bool                // run without a redaction stage (tests the SEC-06 guard)
 	now          func() time.Time
 	meter        func(*transcript.Options) // adjusts the tailer's options
+	steerMode    steer.Mode                // delivery mode; the server always uses steer.Direct (internal/steer doc)
 }
 
 // Ingest is the hook-ingest composition: the adapters, the pipeline, and
@@ -85,6 +88,7 @@ type Ingest struct {
 	reconStop  context.CancelFunc
 	reconDone  chan struct{}
 	responders atomic.Pointer[[]Responder]
+	steer      *steering // nil while interaction.steer is false
 
 	meter     *transcript.Tailer // nil without transcript formats
 	meterStop context.CancelFunc
@@ -215,11 +219,33 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 		// for events recovered from the log.
 		pub = in.observer(pub)
 	}
+	var recovered func(string, project.State)
+	if opts.Config.Interaction.Steer {
+		// Steering (add-steering-queue, ARCHITECTURE §7.5): the queue and
+		// its hook responder exist only while interaction.steer is true, so
+		// with the flag off no hook response can carry a note (TRD §5.8).
+		// It is built before the pipeline so a session reopened from its log
+		// reconciles the queue (steering.recovered) before its first
+		// snapshot, which every note POST waits for.
+		in.steer = &steering{
+			q:       steer.New(opts.steerMode),
+			rec:     steer.NewRecorder(steer.RecorderOptions{CaptureContent: capture, HashKey: opts.HashKey, Now: now}),
+			holders: steer.NewHolders(),
+			in:      in,
+		}
+		recovered = in.steer.recovered
+		// The holder record sees every event folded into a projection, on
+		// the session goroutine, before the session can be evicted (eviction
+		// drains its inbox first), so a session that leaves memory is
+		// already recorded (notes.go liveAgent, ARCHITECTURE §11).
+		pub = in.steer.publisher(pub)
+	}
 	in.pipe = pipeline.New(pipeline.Options{
 		Store:        opts.Store,
 		Enrichers:    enrichers,
 		Redact:       rf,
 		Publisher:    pub,
+		Recovered:    recovered,
 		QueueSize:    opts.queueSize,
 		SessionQueue: opts.sessionQueue,
 		Now:          now,
@@ -240,6 +266,9 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 			in.reconStop, in.reconDone = cancel, make(chan struct{})
 			go recon.pump(ctx, reqs, in.reconDone)
 		}
+	}
+	if in.steer != nil {
+		in.SetResponders(in.steer)
 	}
 	return in, nil
 }
@@ -287,9 +316,21 @@ func (in *Ingest) CaptureContent() bool { return in.capture }
 
 // SetResponders replaces the responders, in the order they are asked. Call
 // it before serving or at any time; a hook in flight keeps the list it read.
+// With interaction.steer true, NewIngest installs the steering responder;
+// a caller that replaces the list and still wants note delivery includes
+// SteeringResponder.
 func (in *Ingest) SetResponders(rs ...Responder) {
 	cp := append([]Responder(nil), rs...)
 	in.responders.Store(&cp)
+}
+
+// SteeringResponder returns the steering queue's hook responder, or nil
+// while interaction.steer is false.
+func (in *Ingest) SteeringResponder() Responder {
+	if in.steer == nil {
+		return nil
+	}
+	return in.steer
 }
 
 func (in *Ingest) responderList() []Responder {

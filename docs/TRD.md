@@ -164,7 +164,7 @@ The dashboard shows the change entering `apply`, six sub-agent cards appearing u
 1. The user selects an agent card and types a note: "Use the scratch database, not staging."
 2. The note shows as **Queued** on the card.
 3. At that agent's next tool call the note is injected into its context and the card shows **Delivered** with the time.
-4. If the agent finishes before the note is delivered, the note is returned to the orchestrator's queue and the user is told.
+4. If the agent finishes before the note is delivered, the note is marked **Expired** on the card and the user is told; the user can resend it, and a resend goes to the orchestrator (ARCHITECTURE §7.5, ADR-016).
 
 **Pause** works the same way: while an agent is paused, its tool calls are denied with the reason "Paused from Specwave" until the user resumes it. A sub-agent that meets the pause may end its turn instead of waiting (RESEARCH.md §5.8).
 
@@ -258,7 +258,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 ### 5.8 Steering and pause
 
-Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 spike confirmed delivery inside sub-agents on Claude Code 2.1.332 (R7). Changing the default is a separate decision, to be taken once `add-steering-queue` ships.
+Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 spike confirmed delivery inside sub-agents on Claude Code 2.1.332 (R7). Delivery is direct only: there is no `steer.delivery` key (user decision 2026-12-01, ADR-050). `add-steering-queue` ships the queue, the notes routes, and delivery; changing the default is a separate decision.
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
@@ -358,8 +358,8 @@ Every request on every route passes the `Host` check, then the `Origin` check (S
 | `GET` | `/v1/state` | Full projection snapshot of the current session, or `?session=<id>`; `404` for an unknown id. Carries a read-only `settings.ui.language`. Requires the token. |
 | `GET` | `/v1/stream` | Server-Sent Events; resumes from `Last-Event-ID` exactly once and in order, or sends `event: resync` (then refetch `/v1/state`). Requires the token, as a header or `?token=`; the only route that accepts a query token. |
 | `POST` | `/v1/approvals/{id}/decision` | Approve (`{"outcome":"allow"}`) or deny (`{"outcome":"deny","message":"…"}`, message optional). Requires the token. `200`, `400` (malformed body), `401`, `404` (unknown id), `409` (already decided, expired, or released) (ARCHITECTURE §8). |
-| `POST` | `/v1/agents/{id}/notes` | Queue a steering note. Requires the token. |
-| `DELETE` | `/v1/agents/{id}/notes/{note_id}` | Withdraw a note that is still queued. Requires the token. |
+| `POST` | `/v1/agents/{id}/notes` | Queue a steering note for one agent, optionally in the session named by `?session=<id>` (without it, an id live in more than one session gets `409`). `201`, `400`, `401`, `403` (while `interaction.steer` is off), `409` (agent not running, ambiguous without a session, or queue full), `503` (busy: retry) (ARCHITECTURE §8). Requires the token. |
+| `DELETE` | `/v1/agents/{id}/notes/{note_id}` | Withdraw a note that is still queued. `204`, `401`, `403`, `409` (not queued), `503` (busy) (ARCHITECTURE §8). Requires the token. |
 | `PUT` / `DELETE` | `/v1/agents/{id}/pause` | Pause or resume one agent. Requires the token. |
 | `GET` | `/v1/sessions` | List recorded sessions, newest first, with change ids and a `current` flag. Requires the token. |
 | `GET` | `/v1/export` | Download an export. Requires the token. |

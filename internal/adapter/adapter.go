@@ -26,6 +26,14 @@ type Adapter interface {
 	// Decision renders a human decision in the harness's response format.
 	// An empty body means "no decision": the harness shows its own prompt.
 	Decision(d Decision) ([]byte, error)
+	// Note renders a steering note (ARCHITECTURE §7.5) in the response to
+	// the hook that produced an event of kind at: tool.pre and tool.post
+	// carry it as context beside the tool result, agent.stop as a request
+	// to keep working. text is the delivered string, already in its fixed
+	// envelope; the adapter places it and never edits it. It returns false
+	// for any other kind. No rendering may grant a permission, change tool
+	// input, or stop the agent (FR-6D, SEC-12, ADR-013).
+	Note(at event.Kind, text string) ([]byte, bool)
 	// TranscriptPath returns the transcript for an agent, if the harness
 	// has one. hint is the session transcript path from session.start.
 	TranscriptPath(sessionID, agentID, hint string) string

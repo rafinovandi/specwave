@@ -215,6 +215,62 @@ func TestRecoveryIntoProjection(t *testing.T) {
 	}
 }
 
+// Options.Recovered sees the recovered State on reopen, before the event
+// that opened the session, and only when something was recovered; a panic
+// in it is counted and the session goes on. It is the hook the steering
+// queue's restart reconciliation uses (FR-6A undelivered notes expire after
+// a restart, FR-69 the SubagentStop block survives it).
+func TestRecoveredCallback(t *testing.T) {
+	dir := t.TempDir()
+	st1, err := store.Open(store.Options{Dir: dir, Keep: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type call struct {
+		sid    string
+		agents int
+		cursor string
+	}
+	calls := make(chan call, 8)
+	rec := func(sid string, s project.State) { calls <- call{sid, len(s.Agents), s.Cursor} }
+	p1 := New(Options{Store: st1, Recovered: rec})
+	p1.Submit(ev("s1", "main", event.KindSessionStart, ""))
+	p1.Submit(ev("s1", "a1", event.KindAgentSpawn, ""))
+	closeP(t, p1)
+	if err := st1.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case c := <-calls:
+		t.Fatalf("called for a new session: %+v", c)
+	default:
+	}
+	st2 := openStore(t, dir)
+	logged := logOf(t, st2, "s1")
+	p2 := New(Options{Store: st2, Recovered: func(sid string, s project.State) {
+		rec(sid, s)
+		panic("boom")
+	}})
+	defer closeP(t, p2)
+	p2.Submit(ev("s1", "a2", event.KindAgentSpawn, ""))
+	var c call
+	select {
+	case c = <-calls:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Recovered not called on reopen")
+	}
+	if c.sid != "s1" || c.agents != 2 || c.cursor != logged[len(logged)-1].ID {
+		t.Errorf("call = %+v, want s1 with main and a1 at %s", c, logged[len(logged)-1].ID)
+	}
+	waitUntil(t, "event after the panic", func() bool {
+		s, ok := p2.State(context.Background(), "s1")
+		return ok && s.Agents["a2"] != nil
+	})
+	if p2.Stats().Panics != 1 {
+		t.Errorf("Panics = %d, want 1", p2.Stats().Panics)
+	}
+}
+
 // NFR-05: a full queue drops without waiting, counts the drop, and records a
 // queue_full note with the counts in the session that lost the events.
 func TestQueueFullDropsAndNotes(t *testing.T) {

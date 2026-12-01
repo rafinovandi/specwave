@@ -77,7 +77,16 @@
       "worktree": "",
       "branch": "",
       "paused": false,
-      "notes": [],
+      "notes": [
+        {
+          "id": "n-1",
+          "text": "check the tests",
+          "status": "queued",
+          "via": "",
+          "queued_at": "2026-11-28T11:00:03.000Z",
+          "delivered_at": null
+        }
+      ],
       "runs": 0,
       "group": "",
       "started_at": "2026-11-28T11:00:00.000Z",
@@ -115,7 +124,8 @@
   "dropped": {
     "agents": 0,
     "changes": 0,
-    "requests": 0
+    "requests": 0,
+    "notes": 0
   },
   "openspec": {
     "state": "",

@@ -132,6 +132,51 @@ func New(opts Options) *Adapter {
 // Name returns Harness.
 func (a *Adapter) Name() string { return Harness }
 
+// Note renders a steering note for the hook behind an event of kind at
+// (ARCHITECTURE §7.5, hook contract):
+//
+//   - tool.pre, tool.post (PreToolUse, PostToolUse):
+//     {"hookSpecificOutput":{"hookEventName":<event>,"additionalContext":text}}
+//   - agent.stop (SubagentStop): {"decision":"block","reason":text}
+//
+// Every other kind, tool.fail included (PostToolUseFailure takes no
+// additionalContext in the contract), gives false. text is placed as one
+// JSON string, verbatim; the result always passes ResponseAllowed.
+func (a *Adapter) Note(at event.Kind, text string) ([]byte, bool) {
+	var v any
+	switch at {
+	case event.KindToolPre:
+		v = contextResponse{HSO: hookContext{Event: "PreToolUse", Context: text}}
+	case event.KindToolPost:
+		v = contextResponse{HSO: hookContext{Event: "PostToolUse", Context: text}}
+	case event.KindAgentStop:
+		v = blockResponse{Decision: "block", Reason: text}
+	default:
+		return nil, false
+	}
+	body, err := json.Marshal(v)
+	if err != nil {
+		return nil, false
+	}
+	return body, true
+}
+
+// contextResponse and blockResponse are the two note shapes of the hook
+// contract; they have no other fields, so nothing else can be rendered.
+type contextResponse struct {
+	HSO hookContext `json:"hookSpecificOutput"`
+}
+
+type hookContext struct {
+	Event   string `json:"hookEventName"`
+	Context string `json:"additionalContext"`
+}
+
+type blockResponse struct {
+	Decision string `json:"decision"`
+	Reason   string `json:"reason"`
+}
+
 // TranscriptPath returns the transcript of agentID in a session whose main
 // transcript is hint (the session's transcript_path). Claude Code writes a
 // sub-agent's transcript to <session transcript without .jsonl>/subagents/

@@ -159,7 +159,8 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
   `additionalContext` for a sub-agent's `PreToolUse`/`PostToolUse` lands in that sub-agent only
   (foreground and background); the sibling and the orchestrator do not get it. **Delivery decision
   (ARCH §7.5, ADR-016): deliver each note directly to its target agent's own next hook, matched by
-  `agent_id`. Relay through the orchestrator only when the user resends an expired note.**
+  `agent_id`. Relay through the orchestrator only when the user resends an expired note.** Built by
+  `add-steering-queue` with no `steer.delivery` key (ADR-050): direct is hard-wired.
   PreToolUse context arrives with the tool result, not before the call runs. A sub-agent that
   meets the pause `deny` may end its turn rather than wait.
 - R8, resolved on 2.1.332: `continue: false` stops only the issuing sub-agent, silently. The tool

@@ -40,7 +40,7 @@ needs to break one stops and asks the user for an explicit decision. Never work 
    OpenSpec version (FR-26).
 6. **Steering is gated.** `interaction.steer` defaults to `false`. The M0 spike (2026-11-28, Claude Code
    2.1.332) confirmed direct delivery to the target sub-agent (R7, ARCH §7.5); the default stays `false`
-   until the user decides otherwise.
+   until the user decides otherwise. Delivery is hard-wired direct, no `steer.delivery` key (ADR-050).
    Notes come only from the token-gated API, verbatim, in the fixed envelope (SEC-11).
 
 ## Structure

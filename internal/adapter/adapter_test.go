@@ -41,6 +41,7 @@ func (named) Normalize([]byte, adapter.Meta) ([]event.Event, error) {
 }
 func (named) Permission([]byte) (*adapter.PermissionRequest, bool) { return nil, false }
 func (named) Decision(adapter.Decision) ([]byte, error)            { return nil, nil }
+func (named) Note(event.Kind, string) ([]byte, bool)               { return nil, false }
 func (named) TranscriptPath(_, _, _ string) string                 { return "" }
 
 func TestRegistryErrors(t *testing.T) {

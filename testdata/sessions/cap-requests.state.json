@@ -12118,7 +12118,8 @@
   "dropped": {
     "agents": 0,
     "changes": 0,
-    "requests": 3
+    "requests": 3,
+    "notes": 0
   },
   "openspec": {
     "state": "",
