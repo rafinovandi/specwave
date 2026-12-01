@@ -18,16 +18,19 @@
 // - "Brief in English, UI in Indonesian", "Markup in agent text": no view
 //   renders a brief yet (add-message-stream); web/src/components/
 //   LanguageSwitcher.test.tsx › agent text (task 4.3).
-// - "Blocked agent in Bahasa Indonesia": no agent card renders a status yet
-//   (add-crew-canvas); LanguageSwitcher.test.tsx › status badge (task 4.2).
+// - "Blocked agent in Bahasa Indonesia": the status word of a blocked card is
+//   LanguageSwitcher.test.tsx › status badge (task 4.2); the tests below show
+//   running agent cards and the open detail panel in both languages on the
+//   real crew canvas (add-crew-canvas).
 // - "Export opened by another user": no HTML export exists yet
 //   (add-html-export). An export has no server settings, so it resolves as a
 //   page with no snapshot does: web/src/i18n/i18n.test.ts › resolveLang and
 //   LanguageSwitcher.test.tsx › "opens in Indonesian ... (an export, too)".
-// - "Switch during a live session", the selected agent: nothing can be
-//   selected before add-crew-canvas. The switch only notifies useLang()
-//   subscribers and never touches the store (LanguageSwitcher.test.tsx keeps
-//   page state); the test below checks the stream and open state instead.
+// - "Switch during a live session", the selected agent: the test below selects
+//   the orchestrator's card on the crew canvas (its detail panel opens), then
+//   switches language: the card and the panel change language and the
+//   selection stays. The switch only notifies useLang() subscribers and never
+//   touches the store (LanguageSwitcher.test.tsx keeps page state).
 //
 // Beyond the scenarios: the requirement "Initial language from configuration"
 // also says the dashboard starts in the language `ui.language` sets, and its
@@ -117,6 +120,13 @@ async function expectConnected(page: Page, l: Lang): Promise<void> {
   await expect(page.getByTestId('connection-word')).toHaveText(cat[l]['conn.connected']!);
 }
 
+/**
+ * A message with words of its own. A format that is only slots and unit letters ("{s}s", "{m}m {s}s", the
+ * durations) reads the same in every language and would match any text that ends in that letter, such as
+ * "Belum ada aktivitas", so it cannot tell one language from the other.
+ */
+const hasWords = (message: string): boolean => (message.replace(/\{\w+\}/g, '').match(/\p{L}/gu) ?? []).length >= 3;
+
 /** Messages of the other language that read differently in l (`{slot}` matches any text). */
 const foreign: Record<Lang, RegExp[]> = { en: [], id: [] };
 for (const l of ['en', 'id'] as const) {
@@ -124,7 +134,7 @@ for (const l of ['en', 'id'] as const) {
   const theirs = cat[other(l)];
   const own = new Set(Object.values(mine));
   foreign[l] = Object.keys(theirs)
-    .filter((k) => theirs[k] !== mine[k] && !own.has(theirs[k]!))
+    .filter((k) => theirs[k] !== mine[k] && !own.has(theirs[k]!) && hasWords(theirs[k]!))
     .map((k) => new RegExp(`^${theirs[k]!.split(/\{\w+\}/).map(esc).join('.+')}$`));
 }
 /** A text, or one of its "label: value" parts, is a message of the other language. */
@@ -134,7 +144,10 @@ const inOtherLanguage = (text: string, l: Lang): boolean =>
     .filter(Boolean)
     .some((p) => foreign[l].some((re) => re.test(p)));
 
-/** Every text a person sees or hears: rendered text nodes (visually hidden live regions included), aria-labels, the title. */
+/**
+ * Every text a person sees or hears: rendered text nodes (visually hidden live regions included), aria-labels, the title.
+ * Not the agents' own words, which are never translated (a card's current activity, SEC-09): they are not UI messages.
+ */
 const shownTexts = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const out: string[] = [];
@@ -143,6 +156,7 @@ const shownTexts = (page: Page): Promise<string[]> =>
       const s = (n.textContent ?? '').trim();
       const el = n.parentElement;
       if (s === '' || el === null || el.closest('[hidden], [aria-hidden="true"]') !== null || !el.checkVisibility()) continue;
+      if (el.closest('.sw-agent__act:not(.sw-agent__act--none)') !== null) continue;
       out.push(s);
     }
     for (const el of document.querySelectorAll('[aria-label]')) if (el.closest('[hidden]') === null) out.push(el.getAttribute('aria-label') ?? '');
@@ -235,8 +249,10 @@ const watchIndicator = (page: Page) =>
 test.describe('browser prefers Indonesian', () => {
   test.use({ locale: 'id-ID' });
 
-  test('dashboard-i18n › Auto with Indonesian browser', { tag: ['@FR-82'] }, async ({ page, step, scanView, baseURL }) => {
+  test('dashboard-i18n › Auto with Indonesian browser', { tag: ['@FR-82'] }, async ({ page, step, scanView, baseURL }, info) => {
     const token = serverToken();
+    // A live session, so the crew region shows the canvas (agent cards), not its empty state.
+    await postHooks(baseURL!, sessionFor(info, 'auto'), 'session-start', 'pre-tool-use-agent', 'subagent-start');
     await step('WHEN ui.language is auto and the browser prefers id-ID', async () => {
       expect((await serverState(baseURL!, token)).settings.ui.language, 'the server sends "" for auto').toBe('');
       expect(await page.evaluate(() => navigator.languages)).toEqual(['id-ID']);
@@ -245,7 +261,12 @@ test.describe('browser prefers Indonesian', () => {
     await step('THEN the dashboard renders in Bahasa Indonesia, also after the settings arrive', async () => {
       await expectConnected(page, 'id'); // the snapshot, with its settings block, has been applied
       await expectLanguage(page, 'id');
-      for (const k of REGIONS) await expect(page.getByRole('button', { name: `${id['empty.more']}: ${id[`${k}.title`]}` })).toBeVisible();
+      // Regions with nothing to show have their disclosure; the crew canvas shows the agents instead.
+      for (const k of REGIONS.filter((r) => r !== 'crew')) await expect(page.getByRole('button', { name: `${id['empty.more']}: ${id[`${k}.title`]}` })).toBeVisible();
+      await expect(page.getByRole('tree', { name: id['crew.tree'], exact: true })).toBeVisible();
+      const cards = page.getByTestId('agent-card');
+      await expect(cards.first().getByText(id['crew.orchestrator']!, { exact: true })).toBeVisible();
+      await expect(cards.first().getByText(id['status.running']!, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.title)).toBe(id['app.title']);
       expect(await page.evaluate((k) => localStorage.getItem(k), LANG_KEY), 'nothing is stored until the user chooses').toBeNull();
       await expectFits(page, 'id');
@@ -277,7 +298,6 @@ test.describe('browser prefers English', () => {
   test.use({ locale: 'en-US' });
 
   test('dashboard-i18n › Switch during a live session', { tag: ['@FR-82', '@FR-83'] }, async ({ page, step, scanView, baseURL }, info) => {
-    info.annotations.push({ type: 'not in e2e', description: 'the selected agent: nothing can be selected before add-crew-canvas' });
     const server = baseURL!;
     const token = serverToken();
     const session = sessionFor(info, 'live');
@@ -291,8 +311,15 @@ test.describe('browser prefers English', () => {
     await open(page, `/#token=${token}`, 'en');
     await expectConnected(page, 'en');
     await expectLanguage(page, 'en');
-    await page.getByRole('button', { name: `${en['empty.more']}: ${en['crew.title']}` }).click();
-    await expect(page.getByText(en['crew.hint']!, { exact: true })).toBeVisible();
+    // Select the orchestrator on the crew canvas: its detail panel opens beside it.
+    const orchestrator = page.getByTestId('agent-card').first();
+    await expect(orchestrator.getByText(en['crew.orchestrator']!, { exact: true })).toBeVisible();
+    await settle(page);
+    await orchestrator.click();
+    await expect(orchestrator).toHaveAttribute('aria-selected', 'true');
+    const detail = page.getByTestId('agent-detail');
+    await expect(detail).toHaveAccessibleName(en['crew.orchestrator']!);
+    await expect(detail.getByText(en['detail.role']!, { exact: true })).toBeVisible();
     await page.evaluate(() => ((window as unknown as { marker: string }).marker = 'same document'));
     await watchIndicator(page);
     const callsBefore = calls.length;
@@ -313,8 +340,17 @@ test.describe('browser prefers English', () => {
 
     await step('THEN all visible text changes language, the connection indicator stays connected, and the stream keeps delivering', async () => {
       await expectLanguage(page, 'id');
-      await expect(page.getByText(id['crew.hint']!, { exact: true }), 'the open hint stays open').toBeVisible();
-      await expect(page.getByRole('button', { name: `${id['empty.more']}: ${id['crew.title']}` })).toHaveAttribute('aria-expanded', 'true');
+      // The selected agent: its card and the open detail panel change language, and the selection stays.
+      await expect(orchestrator, 'the selection stays').toHaveAttribute('aria-selected', 'true');
+      await expect(orchestrator.getByText(id['crew.orchestrator']!, { exact: true })).toBeVisible();
+      await expect(orchestrator.getByText(id['status.running']!, { exact: true })).toBeVisible();
+      await expect(detail, 'the panel stays open').toBeVisible();
+      await expect(detail).toHaveAccessibleName(id['crew.orchestrator']!);
+      await expect(detail.getByText(id['detail.role']!, { exact: true })).toBeVisible();
+      await expect(detail.getByRole('button', { name: id['detail.close']!, exact: true })).toBeVisible();
+      await expect(detail.getByText(en['detail.role']!, { exact: true }), 'no English left in the panel').toHaveCount(0);
+      // An agent that started while switching shows up in Indonesian, too.
+      await expect(page.getByTestId('agent-card')).toHaveCount(2);
       expect(await page.evaluate(() => (window as unknown as { marker?: string }).marker), 'no reload').toBe('same document');
       await expectConnected(page, 'id');
       const seen = await page.evaluate(() => {
@@ -337,15 +373,18 @@ test.describe('browser prefers English', () => {
       expect(calls.slice(callsBefore), 'no new /v1/state or /v1/stream request: the stream was not reopened').toEqual([]);
       await expectFits(page, 'id');
     });
-    await step('axe: Bahasa Indonesia, live, hint open', () => scanView('id, live after switch'));
+    await step('axe: Bahasa Indonesia, live, detail open', () => scanView('id, live after switch'));
 
     await step('AND switching back restores English on the same connection', async () => {
       await option(page, 'en').click();
       await expectLanguage(page, 'en');
       await expectConnected(page, 'en');
+      await expect(orchestrator).toHaveAttribute('aria-selected', 'true');
+      await expect(detail).toHaveAccessibleName(en['crew.orchestrator']!);
+      await expect(detail.getByText(en['detail.role']!, { exact: true })).toBeVisible();
       expect(calls.slice(callsBefore)).toEqual([]);
     });
-    await step('axe: English, live, hint open', () => scanView('en, live after switch back'));
+    await step('axe: English, live, detail open', () => scanView('en, live after switch back'));
   });
 
   test('dashboard-i18n › Choice remembered', { tag: ['@FR-82'] }, async ({ page, step, scanView }) => {

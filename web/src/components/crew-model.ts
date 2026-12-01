@@ -1,0 +1,260 @@
+// The crew tree as a pure function of the projection (FR-30 to FR-35). The
+// canvas only draws what this returns, so layout rules are testable without a
+// DOM. Nothing here writes state.
+import { compareCodePoints } from '../state/text';
+import { get, has, MAIN_AGENT_ID } from '../state/store';
+import type { Agent, Group, State } from '../state/types';
+import type { BadgeStatus } from './StatusBadge';
+
+/** How a card is joined to its parent: solid wire for `explicit`, dashed for the others (FR-31). */
+export type Link = 'explicit' | 'inferred' | 'unknown';
+
+export interface Card {
+  /** Card key: the run group's id, else the agent's id. */
+  key: string;
+  /** The agent the card shows: the group's latest member, or the agent itself. */
+  agent: Agent;
+  /** Every member of the run group still in the projection, in order of joining (one agent when not grouped). */
+  members: Agent[];
+  /** Total runs (FR-32): the group's, else the agent's. */
+  runs: number;
+  /** Key of the parent card, or null for a root. */
+  parent: string | null;
+  link: Link;
+  /** 0 for the orchestrator (and a parentless card when there is none), parent + 1 below. */
+  depth: number;
+  /** The change the card belongs to; "" is Unassigned (FR-33). The orchestrator has none. */
+  change: string;
+  /** Keys of the child cards, in reading order. */
+  children: string[];
+  /** 1-based position among cards with the same parent, and how many there are. */
+  posinset: number;
+  setsize: number;
+  isRoot: boolean;
+}
+
+export interface Section {
+  /** Change id, "" for Unassigned. */
+  change: string;
+  /** Shown name: the change's title, else its id; "" for Unassigned (the view names it). */
+  name: string;
+  /** Rows by depth, shallowest first; each row lists card keys in reading order. */
+  rows: { depth: number; keys: string[] }[];
+}
+
+export interface Edge {
+  from: string;
+  to: string;
+  link: Link;
+}
+
+export interface CrewModel {
+  cards: Map<string, Card>;
+  /** The orchestrator's card key, or null when the projection has no `main`. */
+  root: string | null;
+  /** Cards that are not the orchestrator, grouped by change. */
+  sections: Section[];
+  edges: Edge[];
+  /** Every card key in reading order: orchestrator, then each section by depth. Keyboard order. */
+  order: string[];
+  /** Layout signature: changes when a card, a parent link, or a section changes, not when text does. */
+  signature: string;
+}
+
+function startedKey(a: Agent): number {
+  return a.started_at === null ? Number.NEGATIVE_INFINITY : Date.parse(a.started_at);
+}
+
+/** The run group an agent belongs to, when the group lists it (FR-32). */
+function groupOf(state: State, agent: Agent): Group | undefined {
+  const g = agent.group === '' ? undefined : get(state.groups, agent.group);
+  return g !== undefined && g.agents.includes(agent.id) ? g : undefined;
+}
+
+function cardKeyOf(state: State, agent: Agent): string {
+  return groupOf(state, agent)?.id ?? agent.id;
+}
+
+/** The status a badge shows: a paused agent that would read queued or running reads paused. */
+export function displayStatus(a: Agent): BadgeStatus {
+  return a.paused && (a.status === 'queued' || a.status === 'running') ? 'paused' : a.status;
+}
+
+/** The link kind for an agent's parent_source; anything but explicit or inferred is unknown. */
+export function linkOf(source: string): Link {
+  return source === 'explicit' ? 'explicit' : source === 'inferred' ? 'inferred' : 'unknown';
+}
+
+export function buildCrew(state: State): CrewModel {
+  const cards = new Map<string, Card>();
+
+  // One card per run group, one per agent that is in none.
+  for (const id of Object.keys(state.agents)) {
+    const agent = state.agents[id]!;
+    const key = cardKeyOf(state, agent);
+    if (cards.has(key)) continue;
+    const g = groupOf(state, agent);
+    const members = g === undefined ? [agent] : g.agents.map((m) => get(state.agents, m)).filter((m): m is Agent => m !== undefined);
+    const latest = g === undefined ? undefined : get(state.agents, g.latest);
+    const rep = latest !== undefined && members.includes(latest) ? latest : (members[0] ?? agent);
+    cards.set(key, {
+      key,
+      agent: rep,
+      members,
+      runs: g === undefined ? rep.runs : g.runs,
+      parent: null,
+      link: 'unknown',
+      depth: 0,
+      change: rep.id === MAIN_AGENT_ID ? '' : rep.change_id,
+      children: [],
+      posinset: 1,
+      setsize: 1,
+      isRoot: rep.id === MAIN_AGENT_ID,
+    });
+  }
+
+  const root = cards.has(MAIN_AGENT_ID) ? MAIN_AGENT_ID : null;
+
+  // Parents. A missing, unknown, or self parent hangs the card under the orchestrator with a dashed wire.
+  for (const c of cards.values()) {
+    if (c.isRoot) continue;
+    const pid = c.agent.parent_id;
+    const parentAgent = pid === '' ? undefined : get(state.agents, pid);
+    const pkey = parentAgent === undefined ? null : cardKeyOf(state, parentAgent);
+    if (pkey !== null && pkey !== c.key && cards.has(pkey)) {
+      c.parent = pkey;
+      c.link = linkOf(c.agent.parent_source);
+    } else if (root !== null) {
+      c.parent = root;
+      c.link = 'unknown';
+    }
+  }
+
+  // A cycle in the links (hand-built state) is cut by hanging its members under the orchestrator.
+  for (const c of cards.values()) {
+    const seen = new Set<string>([c.key]);
+    for (let p = c.parent; p !== null; p = cards.get(p)?.parent ?? null) {
+      if (seen.has(p)) {
+        c.parent = root !== null && root !== c.key ? root : null;
+        c.link = 'unknown';
+        break;
+      }
+      seen.add(p);
+    }
+  }
+
+  // Depth: 0 for a card with no parent, parent + 1 below it. Links are acyclic here.
+  const memo = new Map<string, number>();
+  for (const c of cards.values()) {
+    const chain: Card[] = [];
+    let base = -1;
+    for (let cur: Card | undefined = c; cur !== undefined; cur = cur.parent === null ? undefined : cards.get(cur.parent)) {
+      const known = memo.get(cur.key);
+      if (known !== undefined) {
+        base = known;
+        break;
+      }
+      chain.push(cur);
+    }
+    for (let i = chain.length - 1; i >= 0; i--) {
+      base += 1;
+      memo.set(chain[i]!.key, base);
+      chain[i]!.depth = base;
+    }
+  }
+
+  // Reading order: by depth, then by the parent's place in the row above, then start time, then id.
+  const byDepth = new Map<number, Card[]>();
+  for (const c of cards.values()) {
+    const row = byDepth.get(c.depth);
+    if (row === undefined) byDepth.set(c.depth, [c]);
+    else row.push(c);
+  }
+  const rank = new Map<string, number>();
+  let next = 0;
+  for (const d of [...byDepth.keys()].sort((a, b) => a - b)) {
+    const row = byDepth.get(d)!;
+    row.sort((a, b) => {
+      const pa = a.parent === null ? -1 : (rank.get(a.parent) ?? -1);
+      const pb = b.parent === null ? -1 : (rank.get(b.parent) ?? -1);
+      if (pa !== pb) return pa - pb;
+      const sa = startedKey(a.agent);
+      const sb = startedKey(b.agent);
+      if (sa !== sb) return sa < sb ? -1 : 1;
+      return compareCodePoints(a.key, b.key);
+    });
+    for (const c of row) rank.set(c.key, next++);
+  }
+  const ranked = [...cards.values()].sort((a, b) => rank.get(a.key)! - rank.get(b.key)!);
+
+  // Children and positions among siblings.
+  const siblings = new Map<string | null, Card[]>();
+  for (const c of ranked) {
+    const list = siblings.get(c.parent);
+    if (list === undefined) siblings.set(c.parent, [c]);
+    else list.push(c);
+  }
+  for (const [parent, list] of siblings) {
+    list.forEach((c, i) => {
+      c.posinset = i + 1;
+      c.setsize = list.length;
+    });
+    if (parent !== null) cards.get(parent)!.children = list.map((c) => c.key);
+  }
+
+  // Sections: changes in board order, then ids the projection does not list, then Unassigned.
+  const present = new Set<string>();
+  for (const c of ranked) if (!c.isRoot) present.add(c.change);
+  const known = Object.keys(state.changes)
+    .filter((id) => present.has(id))
+    .sort((a, b) => state.changes[a]!.order - state.changes[b]!.order || compareCodePoints(a, b));
+  const unlisted = [...present].filter((id) => id !== '' && !has(state.changes, id)).sort(compareCodePoints);
+  const changes = [...known, ...unlisted, ...(present.has('') ? [''] : [])];
+  const sections: Section[] = changes.map((change) => {
+    const rows = new Map<number, string[]>();
+    for (const c of ranked) {
+      if (c.isRoot || c.change !== change) continue;
+      const row = rows.get(c.depth);
+      if (row === undefined) rows.set(c.depth, [c.key]);
+      else row.push(c.key);
+    }
+    const ch = get(state.changes, change);
+    return {
+      change,
+      name: change === '' ? '' : ch !== undefined && ch.title !== '' ? ch.title : change,
+      rows: [...rows.keys()].sort((a, b) => a - b).map((depth) => ({ depth, keys: rows.get(depth)! })),
+    };
+  });
+
+  const order: string[] = [];
+  const rootCards = ranked.filter((c) => c.isRoot).map((c) => c.key);
+  order.push(...rootCards);
+  for (const s of sections) for (const r of s.rows) order.push(...r.keys);
+
+  const edges: Edge[] = [];
+  for (const k of order) {
+    const c = cards.get(k)!;
+    if (c.parent !== null) edges.push({ from: c.parent, to: c.key, link: c.link });
+  }
+
+  const signature = order
+    .map((k) => {
+      const c = cards.get(k)!;
+      return `${k}>${c.parent ?? ''}:${c.link}:${c.change}`;
+    })
+    .join('|');
+
+  return { cards, root, sections, edges, order, signature };
+}
+
+/** The accent family for an agent type: a stable hash into the eight `--agent-*` tokens, slate for the orchestrator (decorative; the type is always written). */
+const ACCENTS = ['blue', 'sky', 'teal', 'green', 'amber', 'pink', 'violet'] as const;
+export function accentOf(type: string, isRoot: boolean): string {
+  if (isRoot || type === '') return 'slate';
+  let h = 0x811c9dc5;
+  for (let i = 0; i < type.length; i++) {
+    h ^= type.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return ACCENTS[h % ACCENTS.length]!;
+}

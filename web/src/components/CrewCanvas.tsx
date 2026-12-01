@@ -1,25 +1,369 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
+import { useStoreState } from '../state/hooks';
+import { liveStore } from '../state/live';
+import type { State } from '../state/types';
+import { AgentCard, cardName } from './AgentCard';
+import { AgentDetail } from './AgentDetail';
+import { buildCrew, displayStatus } from './crew-model';
 import { EmptyState } from './EmptyState';
+import { fmt } from './format';
 import { AgentIcon, CrewIcon } from './icons';
 import { Region } from './Region';
+import { statusWord, type BadgeStatus } from './StatusBadge';
+import { type Box, createRouter, polylinePath, ROUTE_MAX_CARDS } from './wire-route';
 
 /**
- * Crew canvas with the agent detail panel beside it (FR-80). Plain DOM; the
- * wires SVG and agent cards arrive with the crew canvas change.
+ * The plain wire from the parent card's bottom edge to the child card's top
+ * edge, in stage coordinates: down from the parent, across in the gap just
+ * above the child, then down into the child, with rounded corners. It ignores
+ * the cards in between, so it is only the fallback for a crew too large to
+ * route (see `ROUTE_MAX_CARDS`) or a layout with no clear route; the wires of
+ * a normal crew come from `createRouter`, which keeps to the gaps between
+ * cards. A child that is not below its parent gets a curve.
  */
-export function CrewCanvas() {
-  const title = t('crew.title');
-  const detail = t('detail.title');
+export function wirePath(x1: number, y1: number, x2: number, y2: number): string {
+  const r = (n: number): number => Math.round(n * 10) / 10;
+  if (y2 - y1 < 24) {
+    const dy = Math.max(20, Math.abs(y2 - y1) / 2);
+    return `M${r(x1)} ${r(y1)}C${r(x1)} ${r(y1 + dy)} ${r(x2)} ${r(y2 - dy)} ${r(x2)} ${r(y2)}`;
+  }
+  if (Math.abs(x2 - x1) < 1) return `M${r(x1)} ${r(y1)}V${r(y2)}`;
+  const ym = y2 - 16;
+  const dir = x2 > x1 ? 1 : -1;
+  const c = Math.min(8, Math.abs(x2 - x1) / 2, ym - y1);
+  return `M${r(x1)} ${r(y1)}V${r(ym - c)}Q${r(x1)} ${r(ym)} ${r(x1 + dir * c)} ${r(ym)}H${r(x2 - dir * c)}Q${r(x2)} ${r(ym)} ${r(x2)} ${r(ym + c)}V${r(y2)}`;
+}
+
+type Paths = Record<string, string>;
+
+/** The x and y translation of a computed `transform` value (`none` or a 2D matrix), 0 and 0 otherwise. */
+function translation(transform: string): [number, number] {
+  const m = /^matrix\(([^)]*)\)$/.exec(transform.trim());
+  if (m === null) return [0, 0];
+  const v = m[1]!.split(',').map((n) => Number.parseFloat(n));
+  const tx = v[4];
+  const ty = v[5];
+  return v.length === 6 && tx !== undefined && ty !== undefined && Number.isFinite(tx) && Number.isFinite(ty) ? [tx, ty] : [0, 0];
+}
+
+const samePaths = (a: Paths, b: Paths): boolean => {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+
+/**
+ * Wire geometry from measured card boxes. Recomputed only when the layout
+ * changes: a card or link added or removed (the signature), or a resize of the
+ * stage or of any card, and batched into one animation frame. A change to
+ * activity text alone moves no box, so it costs no measuring.
+ */
+function useWires(
+  stage: { current: HTMLElement | null },
+  cards: { current: Map<string, HTMLElement> },
+  edges: { from: string; to: string }[],
+  signature: string,
+): Paths {
+  const [paths, setPaths] = useState<Paths>({});
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
+  const frame = useRef(0);
+
+  const measure = useCallback(() => {
+    frame.current = 0;
+    const st = stage.current;
+    if (st === null) return;
+    const base = st.getBoundingClientRect();
+    // Resting boxes: a card's entry animation moves it by a transform, which a
+    // resize observer never reports, so the transform is taken back out here.
+    const boxes = new Map<string, Box>();
+    for (const [key, el] of cards.current) {
+      const r = el.getBoundingClientRect();
+      const [tx, ty] = translation(getComputedStyle(el).transform);
+      boxes.set(key, { left: r.left - tx - base.left, top: r.top - ty - base.top, right: r.right - tx - base.left, bottom: r.bottom - ty - base.top });
+    }
+    const router = boxes.size <= ROUTE_MAX_CARDS ? createRouter(boxes) : null;
+    const next: Paths = {};
+    for (const e of edgesRef.current) {
+      const a = boxes.get(e.from);
+      const b = boxes.get(e.to);
+      if (a === undefined || b === undefined) continue;
+      const pts = router === null ? null : router.route(e.from, e.to);
+      next[e.to] = pts !== null ? polylinePath(pts) : wirePath((a.left + a.right) / 2, a.bottom, (b.left + b.right) / 2, b.top);
+    }
+    setPaths((prev) => (samePaths(prev, next) ? prev : next));
+  }, [stage, cards]);
+
+  const schedule = useCallback(() => {
+    if (frame.current !== 0) return;
+    frame.current = requestAnimationFrame(measure);
+  }, [measure]);
+
+  useLayoutEffect(() => {
+    schedule();
+  }, [signature, schedule]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(schedule);
+    if (stage.current !== null) ro.observe(stage.current);
+    for (const el of cards.current.values()) ro.observe(el);
+    return () => ro.disconnect();
+  }, [signature, schedule, stage, cards]);
+
+  useEffect(
+    () => () => {
+      if (frame.current !== 0) cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    },
+    [],
+  );
+  return paths;
+}
+
+/** At most this many status changes are announced at once, so a burst does not flood a screen reader. */
+const MAX_ANNOUNCED = 3;
+
+/**
+ * The `aria-live` fallback for motion (NFR-09): each card whose status changed
+ * or that appeared is announced as text, so a viewer who prefers reduced motion
+ * (and a screen reader user) still learns of it.
+ */
+function useAnnouncement(model: ReturnType<typeof buildCrew>): string {
+  const seen = useRef(new Map<string, string>());
+  // Kept as the card and its status, not as text, so a change of language re-words what is still announced.
+  const [said, setSaid] = useState<{ key: string; status: BadgeStatus }[]>([]);
+  useEffect(() => {
+    const changed: { key: string; status: BadgeStatus }[] = [];
+    const first = seen.current.size === 0;
+    const now = new Map<string, string>();
+    for (const key of model.order) {
+      const status = displayStatus(model.cards.get(key)!.agent);
+      now.set(key, status);
+      if (!first && seen.current.get(key) !== status) changed.push({ key, status });
+    }
+    seen.current = now;
+    if (changed.length > 0) setSaid(changed.slice(-MAX_ANNOUNCED));
+  }, [model]);
+  return said
+    .flatMap(({ key, status }) => {
+      const card = model.cards.get(key);
+      return card === undefined ? [] : [fmt('crew.announce', { name: cardName(card), status: statusWord(status) })];
+    })
+    .join('. ');
+}
+
+type ViewProps = { state: State };
+
+/**
+ * The crew canvas with the agent detail panel beside it (FR-80, FR-30 to
+ * FR-35): the orchestrator at the root, sub-agent cards beneath their parents
+ * in rows by depth, grouped by change with "Unassigned" last, and one SVG of
+ * wires drawn from the measured card positions. It reads the projection and
+ * writes nothing. The cards form a `tree` (arrow keys, Home, End, Enter).
+ */
+export function CrewCanvasView({ state }: ViewProps) {
+  const crewTitle = t('crew.title');
+  const detailTitle = t('detail.title');
+  const model = useMemo(() => buildCrew(state), [state.agents, state.groups, state.changes]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const stage = useRef<HTMLDivElement | null>(null);
+  const cardEls = useRef(new Map<string, HTMLElement>());
+  const panel = useRef<HTMLDivElement | null>(null);
+  const focusPanel = useRef(false);
+  const edges = model.edges;
+  const paths = useWires(stage, cardEls, edges, model.signature);
+  const announcement = useAnnouncement(model);
+
+  const setEl = useCallback((key: string, el: HTMLElement | null) => {
+    if (el === null) cardEls.current.delete(key);
+    else cardEls.current.set(key, el);
+  }, []);
+
+  // A selection or roving focus on a card that has gone is dropped.
+  const selectedCard = selected === null ? undefined : model.cards.get(selected);
+  useEffect(() => {
+    if (selected !== null && selectedCard === undefined) setSelected(null);
+  }, [selected, selectedCard]);
+  const tabKey = focusKey !== null && model.cards.has(focusKey) ? focusKey : (model.order[0] ?? null);
+
+  useEffect(() => {
+    if (selected !== null && focusPanel.current) {
+      focusPanel.current = false;
+      panel.current?.focus();
+    }
+  }, [selected]);
+
+  const open = useCallback((key: string, viaKeyboard: boolean) => {
+    focusPanel.current = viaKeyboard;
+    setSelected(key);
+    setFocusKey(key);
+    if (viaKeyboard && panel.current !== null) {
+      focusPanel.current = false;
+      panel.current.focus();
+    }
+  }, []);
+
+  const close = useCallback(() => {
+    const key = selected;
+    setSelected(null);
+    if (key !== null) cardEls.current.get(key)?.focus();
+  }, [selected]);
+
+  const move = (key: string | undefined): void => {
+    if (key === undefined) return;
+    setFocusKey(key);
+    cardEls.current.get(key)?.focus();
+  };
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+    const key = el?.dataset.key;
+    if (key === undefined) return;
+    const card = model.cards.get(key);
+    if (card === undefined) return;
+    const i = model.order.indexOf(key);
+    switch (e.key) {
+      case 'ArrowDown':
+        move(model.order[i + 1]);
+        break;
+      case 'ArrowUp':
+        move(model.order[i - 1]);
+        break;
+      case 'ArrowRight':
+        move(card.children[0]);
+        break;
+      case 'ArrowLeft':
+        move(card.parent ?? undefined);
+        break;
+      case 'Home':
+        move(model.order[0]);
+        break;
+      case 'End':
+        move(model.order[model.order.length - 1]);
+        break;
+      case 'Enter':
+      case ' ':
+        open(key, true);
+        break;
+      case 'Escape':
+        if (selected === null) return;
+        close();
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  };
+
+  const parentName = (key: string): string => {
+    const p = model.cards.get(key)?.parent;
+    const pc = p === null || p === undefined ? undefined : model.cards.get(p);
+    return pc === undefined ? '' : cardName(pc);
+  };
+  const renderCard = (key: string) => {
+    const card = model.cards.get(key)!;
+    return (
+      <AgentCard
+        key={key}
+        card={card}
+        parentName={parentName(key)}
+        selected={selected === key}
+        tabbable={tabKey === key}
+        onOpen={(k) => open(k, false)}
+        onFocusCard={setFocusKey}
+        setEl={setEl}
+      />
+    );
+  };
+
+  const rootCard = model.root === null ? null : model.cards.get(model.root)!;
+  const empty = model.order.length === 0;
+
   return (
     <div class="sw-crew">
-      <Region id="crew" index="05" title={title} className="sw-region--crew">
-        <div class="sw-canvas">
-          <EmptyState id="crew" icon={<CrewIcon />} title={t('crew.empty')} hint={t('crew.hint')} region={title} />
+      <Region id="crew" index="05" title={crewTitle} className="sw-region--crew">
+        {empty ? (
+          <div class="sw-canvas">
+            <EmptyState id="crew" icon={<CrewIcon />} title={t('crew.empty')} hint={t('crew.hint')} region={crewTitle} />
+          </div>
+        ) : (
+          <div class="sw-canvas sw-canvas--live">
+            <div class="sw-crew__scroll">
+              <div class="sw-crew__stage" ref={stage} data-testid="crew-canvas">
+                <svg class="sw-wires" aria-hidden="true" focusable="false" data-testid="crew-wires">
+                  {edges.map((e) => (
+                    <path
+                      key={e.to}
+                      class={`sw-wire sw-wire--${e.link}`}
+                      data-testid="wire"
+                      data-from={e.from}
+                      data-to={e.to}
+                      data-link={e.link}
+                      stroke-dasharray={e.link === 'explicit' ? undefined : '6 5'}
+                      d={paths[e.to] ?? ''}
+                    />
+                  ))}
+                </svg>
+                <div class="sw-crew__tree" role="tree" aria-label={t('crew.tree')} onKeyDown={onKeyDown}>
+                  {rootCard !== null && (
+                    <div class="sw-crew__root" role="group" aria-label={t('crew.orchestrator')}>
+                      {renderCard(rootCard.key)}
+                    </div>
+                  )}
+                  <div class="sw-crew__sections">
+                    {model.sections.map((s) => {
+                      const name = s.change === '' ? t('crew.unassigned') : s.name;
+                      const headId = `crew-section-${s.change === '' ? 'unassigned' : s.change}`;
+                      return (
+                        <div
+                          class={s.change === '' ? 'sw-crew__section sw-crew__section--unassigned' : 'sw-crew__section'}
+                          role="group"
+                          aria-labelledby={headId}
+                          data-testid="crew-section"
+                          data-change={s.change}
+                          key={s.change}
+                        >
+                          <div class="sw-crew__section-name" id={headId}>
+                            {s.change === '' ? name : fmt('crew.section', { name })}
+                          </div>
+                          {s.rows.map((r) => (
+                            <div class="sw-crew__row" key={r.depth} data-depth={r.depth}>
+                              {r.keys.map(renderCard)}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        <div class="sw-vh" role="status" aria-atomic="true" data-testid="crew-announce">
+          {announcement}
         </div>
       </Region>
-      <Region id="detail" index="06" title={detail} as="aside" className="sw-region--detail">
-        <EmptyState id="detail" icon={<AgentIcon />} title={t('detail.empty')} hint={t('detail.hint')} region={detail} />
+      <Region id="detail" index="06" title={detailTitle} as="aside" className="sw-region--detail">
+        {selectedCard === undefined ? (
+          <EmptyState id="detail" icon={<AgentIcon />} title={t('detail.empty')} hint={t('detail.hint')} region={detailTitle} />
+        ) : (
+          <AgentDetail
+            card={selectedCard}
+            state={state}
+            parent={selectedCard.parent === null ? null : (model.cards.get(selectedCard.parent) ?? null)}
+            onClose={close}
+            panelRef={panel}
+          />
+        )}
       </Region>
     </div>
   );
+}
+
+/** The canvas wired to the dashboard's live store (main.tsx starts the driver). */
+export function CrewCanvas() {
+  return <CrewCanvasView state={useStoreState(liveStore)} />;
 }
