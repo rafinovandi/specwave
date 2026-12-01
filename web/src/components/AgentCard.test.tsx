@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { agent, group, stateOf } from '../test/crew';
 import { AgentCard } from './AgentCard';
 import { buildCrew } from './crew-model';
+import { AGENT_ATTR, MEMBERS_ATTR } from '../state/wireGeometry';
 
 // crew-canvas › One card per agent, Grouped runs, Agent text rendered as text (FR-30, FR-32, SEC-09), task 3.1.
 function card(state: ReturnType<typeof stateOf>, key: string, parentName = 'Orchestrator') {
@@ -26,6 +27,28 @@ describe('AgentCard', () => {
     card(stateOf({ agents: [agent('main'), agent('r', { type: 'reviewer' })] }), 'r');
     expect(document.querySelector('.sw-agent__meta')).toBeNull();
     expect(screen.getByTestId('agent-activity').textContent).toBe('No activity yet');
+  });
+
+  // message-stream › Hand-off spark: the crew card carries the attribute the spark's default geometry looks for.
+  it('carries the agent id the hand-off spark finds it by', () => {
+    card(stateOf({ agents: [agent('main'), agent('r-1', { type: 'reviewer' })] }), 'r-1');
+    expect(screen.getByTestId('agent-card').getAttribute(AGENT_ATTR)).toBe('r-1');
+  });
+
+  it('lists every member of a run group, so a hand-off from an earlier run finds the card', () => {
+    const st = stateOf({
+      agents: [agent('main'), agent('w1', { type: 'worker', group: 'g' }), agent('w2', { type: 'worker', group: 'g' })],
+      groups: [group('g', ['w1', 'w2'])],
+    });
+    card(st, 'g');
+    const el = screen.getByTestId('agent-card');
+    expect(el.getAttribute(AGENT_ATTR)).toBe('w2');
+    expect(JSON.parse(el.getAttribute(MEMBERS_ATTR)!)).toEqual(['w1', 'w2']);
+  });
+
+  it('lists no members for an ungrouped card', () => {
+    card(stateOf({ agents: [agent('main'), agent('r-1', { type: 'reviewer' })] }), 'r-1');
+    expect(screen.getByTestId('agent-card').hasAttribute(MEMBERS_ATTR)).toBe(false);
   });
 
   it('names the orchestrator and describes its level', () => {

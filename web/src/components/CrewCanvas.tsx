@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { t } from '../i18n';
 import { useStoreState } from '../state/hooks';
 import { liveStore } from '../state/live';
+import { translation } from '../state/wireGeometry';
 import type { State } from '../state/types';
 import { AgentCard, cardName } from './AgentCard';
 import { AgentDetail } from './AgentDetail';
@@ -36,16 +37,6 @@ export function wirePath(x1: number, y1: number, x2: number, y2: number): string
 }
 
 type Paths = Record<string, string>;
-
-/** The x and y translation of a computed `transform` value (`none` or a 2D matrix), 0 and 0 otherwise. */
-function translation(transform: string): [number, number] {
-  const m = /^matrix\(([^)]*)\)$/.exec(transform.trim());
-  if (m === null) return [0, 0];
-  const v = m[1]!.split(',').map((n) => Number.parseFloat(n));
-  const tx = v[4];
-  const ty = v[5];
-  return v.length === 6 && tx !== undefined && ty !== undefined && Number.isFinite(tx) && Number.isFinite(ty) ? [tx, ty] : [0, 0];
-}
 
 const samePaths = (a: Paths, b: Paths): boolean => {
   const ka = Object.keys(a);

@@ -76,6 +76,8 @@ export function AgentCard({ card, parentName, selected, tabbable, onOpen, onFocu
         data-testid="agent-card"
         data-key={card.key}
         data-agent={a.id}
+        data-agent-id={a.id}
+        data-agent-members={card.members.length > 1 ? JSON.stringify(card.members.map((m) => m.id)) : undefined}
         data-status={status}
         ref={(el: HTMLElement | null) => setEl(card.key, el)}
         onClick={() => onOpen(card.key)}
