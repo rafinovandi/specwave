@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import en from '../i18n/en.json';
 import id from '../i18n/id.json';
 import { setLang } from '../i18n';
-import { BADGE_STATUSES, StatusBadge, statusWord } from './StatusBadge';
+import { srcFile } from '../test/dom';
+import { BADGE_STATUSES, REQUEST_KINDS, RequestBadge, StatusBadge, statusWord, type RequestKind } from './StatusBadge';
 
 // crew-canvas › Status shown with word and icon (FR-34, FR-85), task 2.1.
 describe('StatusBadge', () => {
@@ -47,5 +48,64 @@ describe('StatusBadge', () => {
     }
     setLang('id');
     expect(statusWord('blocked')).toBe(id['status.blocked']);
+  });
+});
+
+// approval-inbox › Status as word and icon (FR-85).
+const WORDS: Record<RequestKind, string> = {
+  pending: en['status.pending'],
+  approved: en['status.approved'],
+  denied: en['status.denied'],
+  expired: en['status.requestExpired'],
+  released: en['status.released'],
+  resolved: en['status.resolved'],
+  gone: en['status.gone'],
+  closed: en['status.closed'],
+};
+
+describe('RequestBadge', () => {
+  it('covers every request kind', () => {
+    expect([...REQUEST_KINDS].sort()).toEqual(Object.keys(WORDS).sort());
+  });
+
+  it.each(Object.entries(WORDS) as [RequestKind, string][])('%s shows its word and a decorative icon', (kind, word) => {
+    const { container } = render(<RequestBadge kind={kind} />);
+    const badge = container.querySelector('.sw-status')!;
+    expect(badge.textContent).toBe(word);
+    expect(badge.getAttribute('data-status')).toBe(kind);
+    expect(badge.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('gives every kind its own icon shape, so the status reads without colour', () => {
+    const shapes = new Set<string>();
+    for (const kind of REQUEST_KINDS) {
+      const { container, unmount } = render(<RequestBadge kind={kind} />);
+      shapes.add(container.querySelector('svg')!.innerHTML);
+      unmount();
+    }
+    expect(shapes.size).toBe(REQUEST_KINDS.length);
+  });
+
+  it('says "Expired, sent to terminal" for an expired request, in both languages, apart from an expired note', () => {
+    expect(render(<RequestBadge kind="expired" />).container.textContent).toBe('Expired, sent to terminal');
+    expect(render(<StatusBadge status="expired" />).container.textContent).toBe(en['status.expired']);
+    setLang('id');
+    expect(render(<RequestBadge kind="expired" />).container.textContent).toContain(id['status.requestExpired']);
+  });
+
+  it('has a word for every request kind in both languages', () => {
+    for (const kind of REQUEST_KINDS) {
+      expect(en[`status.${kind === 'expired' ? 'requestExpired' : kind}`].length).toBeGreaterThan(0);
+      expect(id[`status.${kind === 'expired' ? 'requestExpired' : kind}`].length).toBeGreaterThan(0);
+    }
+  });
+
+  it('draws its colours from status tokens only', () => {
+    const css = srcFile('components/i18n.css');
+    for (const s of ['block', 'done', 'fail', 'wait']) {
+      expect(css).toContain(`var(--status-${s})`);
+      expect(css).toContain(`var(--status-${s}-bg)`);
+    }
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
   });
 });

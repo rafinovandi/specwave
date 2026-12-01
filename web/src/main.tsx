@@ -9,6 +9,7 @@ import './components/shell.css';
 import './components/connection.css';
 import './components/i18n.css';
 import './components/crew.css';
+import './components/approval.css';
 import { render } from 'preact';
 import { App } from './components/App';
 import { initLang } from './i18n';

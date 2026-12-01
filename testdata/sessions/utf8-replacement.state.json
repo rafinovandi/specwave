@@ -119,6 +119,7 @@
       "change_id": "add-auth",
       "tool": "Bash",
       "command": "rm � -rf build",
+      "summary": "Bash: rm � -rf build",
       "status": "resolved",
       "outcome": "allow",
       "by": "user�",

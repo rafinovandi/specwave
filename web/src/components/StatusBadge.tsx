@@ -98,3 +98,109 @@ export function StatusBadge({ status, count, id }: Props) {
     </span>
   );
 }
+
+/**
+ * A request's status in the approval inbox: a word and an icon, never colour
+ * alone (FR-85). Each kind has its own icon shape, so the status reads with
+ * colour removed. Kinds follow the inbox vocabulary: pending, approved,
+ * denied, expired (sent to the terminal), released, resolved, gone, closed.
+ */
+export type RequestKind = 'pending' | 'approved' | 'denied' | 'expired' | 'released' | 'resolved' | 'gone' | 'closed';
+
+export const REQUEST_KINDS: readonly RequestKind[] = ['pending', 'approved', 'denied', 'expired', 'released', 'resolved', 'gone', 'closed'];
+
+/** The status colour pair each kind draws from (tokens only). */
+const REQUEST_TONE: Record<RequestKind, 'block' | 'done' | 'fail' | 'wait'> = {
+  pending: 'block',
+  approved: 'done',
+  denied: 'fail',
+  expired: 'wait',
+  released: 'wait',
+  resolved: 'wait',
+  gone: 'wait',
+  closed: 'wait',
+};
+
+// `expired` has its own word here: a request that timed out went to the terminal prompt, which a note that expired did not.
+const REQUEST_WORD: Record<RequestKind, MessageKey> = {
+  pending: 'status.pending',
+  approved: 'status.approved',
+  denied: 'status.denied',
+  expired: 'status.requestExpired',
+  released: 'status.released',
+  resolved: 'status.resolved',
+  gone: 'status.gone',
+  closed: 'status.closed',
+};
+
+/** The word a request kind shows, for announcements that name an outcome. */
+export const requestWord = (kind: RequestKind): string => t(REQUEST_WORD[kind]);
+
+const REQUEST_ICONS: Record<RequestKind, () => preact.JSX.Element> = {
+  // An open circle with clock hands: waiting for you.
+  pending: () => (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </Icon>
+  ),
+  // A check in a circle.
+  approved: () => (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.2 12.4l2.7 2.7 5-5.6" />
+    </Icon>
+  ),
+  // A cross in a circle.
+  denied: () => (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </Icon>
+  ),
+  // An hourglass: time ran out.
+  expired: () => (
+    <Icon>
+      <path d="M7 4h10M7 20h10" />
+      <path d="M8 4c0 4 4 5 4 8s-4 4-4 8M16 4c0 4-4 5-4 8s4 4 4 8" />
+    </Icon>
+  ),
+  // An arrow leaving a box: handed back to the terminal.
+  released: () => (
+    <Icon>
+      <path d="M5 12h10" />
+      <path d="M11 7l5 5-5 5" />
+      <path d="M19 5v14" />
+    </Icon>
+  ),
+  // Two stacked lines: settled somewhere else.
+  resolved: () => (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8 10h8M8 14h8" />
+    </Icon>
+  ),
+  // A dashed circle: no longer held.
+  gone: () => (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3" />
+    </Icon>
+  ),
+  // A dot in a circle: closed with an outcome Specwave does not interpret.
+  closed: () => (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="1.6" />
+    </Icon>
+  ),
+};
+
+export function RequestBadge({ kind }: { kind: RequestKind }) {
+  const Glyph = REQUEST_ICONS[kind];
+  return (
+    <span class={`sw-status sw-status--${REQUEST_TONE[kind]}`} data-status={kind} data-testid="status-badge">
+      <Glyph />
+      <span class="sw-status__word">{requestWord(kind)}</span>
+    </span>
+  );
+}

@@ -81,6 +81,12 @@ func req(id, tool, command string) obj {
 	return obj{"request_id": id, "tool": tool, "command": command}
 }
 
+// withSummary adds the payload summary a request carries when its tool has no command.
+func withSummary(o obj, summary string) obj {
+	o["summary"] = summary
+	return o
+}
+
 func decision(id, outcome string) obj {
 	return obj{"request_id": id, "outcome": outcome, "by": "user", "duration_ms": 500}
 }
@@ -99,15 +105,15 @@ func requestReuseEvents() []event.Event {
 	// then the same agent) are ignored, so a1's tool and command stay on
 	// screen and neither agent is left blocked; the second decision is
 	// ignored, so the outcome stays allow.
-	b.add(event.KindApprovalRequest, a1, "add-auth", req("req-z", "Bash", "git push"))
-	b.add(event.KindApprovalRequest, b1, "", req("req-z", "Bash", "git push --force"))
-	b.add(event.KindApprovalRequest, a1, "add-auth", req("req-z", "Write", "changed"))
+	b.add(event.KindApprovalRequest, a1, "add-auth", withSummary(req("req-z", "Bash", "git push"), "Bash: git push"))
+	b.add(event.KindApprovalRequest, b1, "", withSummary(req("req-z", "Bash", "git push --force"), "Bash: git push --force"))
+	b.add(event.KindApprovalRequest, a1, "add-auth", withSummary(req("req-z", "Write", "changed"), "Write: changed"))
 	b.add(event.KindApprovalDecision, a1, "add-auth", decision("req-z", "allow"))
 	b.add(event.KindApprovalDecision, a1, "add-auth", decision("req-z", "deny"))
 	// req-x: reused after resolution by another agent is a new request for b1.
 	b.add(event.KindApprovalRequest, a1, "add-auth", req("req-x", "Bash", "rm -rf build"))
 	b.add(event.KindApprovalDecision, a1, "add-auth", decision("req-x", "allow"))
-	b.add(event.KindApprovalRequest, b1, "", req("req-x", "Bash", "pnpm install"))
+	b.add(event.KindApprovalRequest, b1, "", withSummary(req("req-x", "Bash", "pnpm install"), "Bash: pnpm install"))
 	b.add(event.KindApprovalDecision, b1, "", decision("req-x", "Allow please")) // unknown outcome
 	// Reused after resolution by the same agent.
 	b.add(event.KindApprovalRequest, a1, "add-auth", req("req-y", "Bash", "go test ./..."))
@@ -127,7 +133,7 @@ func parityHazardEvents() []event.Event {
 	b.add(event.KindAgentSpawn, sub("constructor", "valueOf"), "toString", obj{"transcript_path": "/t/agent-constructor.jsonl"})
 	b.add(event.KindAgentSpawn, sub("hasOwnProperty", "__proto__"), "constructor", obj{"transcript_path": "/t/agent-hop.jsonl"})
 	b.add(event.KindToolPre, ctor, "toString", `{"tool":"Bash","summary":"Bash: echo \ud800 lone high","call_id":"__proto__"}`)
-	b.add(event.KindApprovalRequest, hop, "constructor", `{"request_id":"__proto__","tool":"Bash","command":"rm \udc00 lone low"}`)
+	b.add(event.KindApprovalRequest, hop, "constructor", `{"request_id":"__proto__","tool":"Bash","command":"rm \udc00 lone low","summary":"Bash: rm \udc00 lone low"}`)
 	// A "__proto__" payload key is an own property after JSON.parse; copying
 	// the payload with spread or Object.assign would make it the prototype.
 	b.add(event.KindToolPre, hop, "constructor", `{"__proto__":{"summary":"polluted"},"tool":"Read","call_id":"constructor"}`)
@@ -152,7 +158,7 @@ func fieldLimitEvents() []event.Event {
 	start.HarnessVersion = long("v", 300)
 	b.add(event.KindAgentSpawn, event.Agent{ID: "a1", Type: long("t", 300), ParentID: "main", ParentSource: event.ParentInferred}, "add-auth", nil)
 	b.add(event.KindToolPre, event.Agent{ID: "a1"}, "add-auth", obj{"tool": "Bash", "summary": long("é", 3000), "call_id": long("k", 300)})
-	b.add(event.KindApprovalRequest, event.Agent{ID: "a1"}, "add-auth", req(long("r", 300), long("T", 2100), long("C", 2500)))
+	b.add(event.KindApprovalRequest, event.Agent{ID: "a1"}, "add-auth", withSummary(req(long("r", 300), long("T", 2100), long("C", 2500)), long("S", 2500)))
 	// Matches the request after both ids are cut to 256.
 	b.add(event.KindApprovalDecision, event.Agent{ID: "a1"}, "add-auth",
 		obj{"request_id": long("r", 300) + "zz", "outcome": long("O", 300), "by": long("B", 300)})

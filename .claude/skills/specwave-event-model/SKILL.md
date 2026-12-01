@@ -104,7 +104,7 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   generator (`event.NewID`, `FloorID`, `NewGenerator`); no `go`, `select`, or channel types; times
   only from `event.ts` (`TestProjectorIsPure`, `TestPurityCheckerFindsViolations`;
   `internal/archtest` `EventOnly`).
-- Bounds: code-point limits, content 2,000 (`cwd`, activity, `tool`, `command`, message text) and
+- Bounds: code-point limits, content 2,000 (`cwd`, activity, `tool`, `command`, request `summary`, message text) and
   identifiers 256 (event ids, `type`, `model`, `parent_*`, `harness*`, `permission_mode`,
   `end_reason`, `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`, `openspec.*`); envelope ids cut
   before any rule (cut value is the key); a cut string is a copy, never sharing the input's

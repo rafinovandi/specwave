@@ -2936,6 +2936,7 @@
       "change_id": "",
       "tool": "Bash",
       "command": "make",
+      "summary": "",
       "status": "pending",
       "outcome": "",
       "by": "",
