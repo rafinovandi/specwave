@@ -208,6 +208,11 @@ func TestServeWritesRuntimeFile(t *testing.T) {
 	if err != nil || h.PID != os.Getpid() || h.Version != version {
 		t.Errorf("healthz = %+v, %v", h, err)
 	}
+	// server.json is written before the store opens; the "running at" line
+	// follows the store, so wait for it rather than read stdout at once.
+	waitFor(t, 5*time.Second, "the running-at line", func() bool {
+		return strings.Contains(srv.stdout.String(), s.url())
+	})
 	if out := srv.stdout.String(); !strings.Contains(out, s.url()) || strings.Contains(out, fixedToken) {
 		t.Errorf("stdout = %q", out)
 	}
