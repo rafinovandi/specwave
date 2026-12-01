@@ -46,7 +46,7 @@ switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add
 
 System `prefers-color-scheme` by default; the manual override is stored under `localStorage` key
 `specwave.theme` (`light` or `dark`) and applied as `data-theme` on `<html>` by `main.tsx`, the first
-module in `<head>` (CSP forbids an inline script). That key is the only browser storage the UI uses:
+module in `<head>` (CSP forbids an inline script). With `specwave.lang` it is the only browser storage the UI uses:
 never store the token, session data, or agent text. The toggle's accessible name carries the state
 word ("Theme: Light" / "Theme: Dark").
 
@@ -81,9 +81,16 @@ subsets, OFL, under 300 KB total); `lint` and the build's dist check enforce all
 
 ## i18n
 
-`web/src/i18n/{en,id}.json`. Every user-visible string goes through `t()`, including status words
-and ARIA labels. Runtime switching and `ui.language` = `en | id | auto` arrive with `add-ui-i18n`;
-until then the shell renders English.
+`web/src/i18n/{en,id}.json`, one flat key file per language. Every user-visible string goes through
+`t(key, {slot})` or `tn(base, n)` (plurals `base.one`/`base.other`), including status words and ARIA
+labels; `formatNumber`, `formatDateTime`, `formatRelativeTime` format values in the active language.
+`pnpm --dir web lint` fails on a key in one file only, a `{slot}` mismatch, a literal in JSX text or in
+`alt`/`title`/`aria-label`/`placeholder`, an unknown `t()` key, and `Intl`/`toLocale*String` outside
+`i18n/`. Agent text is never looked up. Start language: stored choice (`localStorage` `specwave.lang`,
+the second storage key after `specwave.theme`), else `ui.language`, else `auto` (first browser language
+that is `en` or `id`), else English. `ui.language` arrives with each `/v1/state` snapshot (`stream.ts` `onSettings`, then `live.ts` calls `setConfiguredLang`). The header `LanguageSwitcher` shows the codes EN and ID with full accessible names ("EN: English") and calls `chooseLang`; `App` calls
+`useLang()`, and a component that skips re-rendering must call it too. `StatusBadge` shows the
+translated status word beside its icon (never colour alone); stage ids stay untranslated. Terblokir, Antre, and Kedaluwarsa await native-speaker review before v0.1.0.
 
 ## Logo
 

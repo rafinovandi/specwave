@@ -101,6 +101,17 @@ async function openShell(page: Page) {
   return res!;
 }
 
+/** Tab past the connection indicator (add-ui-live-state) and the two language buttons (add-ui-i18n) to the theme toggle, checking each stop. */
+async function tabToThemeToggle(page: Page) {
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('connection-indicator')).toBeFocused();
+  for (const code of ['EN', 'ID']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: new RegExp(`^${code}:`) })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+}
+
 /**
  * WCAG 1.4.3 contrast of every text node on the crew canvas against each
  * colour of its background (background-color and every gradient stop).
@@ -371,10 +382,7 @@ test('dashboard-shell › Keyboard-only operation', { tag: ['@FR-84', '@NFR-09']
     await openShell(page);
     initial = (await tokens(page)).prefersDark ? 'dark' : 'light';
     expect(await page.evaluate(() => document.activeElement === document.body), 'focus starts at the top').toBe(true);
-    // The first stop is the connection indicator (add-ui-live-state); the theme toggle is the second.
-    await page.keyboard.press('Tab');
-    await expect(page.getByTestId('connection-indicator')).toBeFocused();
-    await page.keyboard.press('Tab');
+    await tabToThemeToggle(page);
   });
 
   await step('THEN focus reaches the theme toggle and every region\'s empty-state control in reading order with a visible indicator, and Enter or Space toggles the theme', async () => {
@@ -482,8 +490,7 @@ test('dashboard-shell › Toggle announces state', { tag: ['@FR-85'] }, async ({
   await step('WHEN a screen reader focuses the theme toggle', async () => {
     await openShell(page);
     theme = (await tokens(page)).prefersDark ? 'dark' : 'light';
-    await page.keyboard.press('Tab'); // the connection indicator (add-ui-live-state)
-    await page.keyboard.press('Tab');
+    await tabToThemeToggle(page);
     await expect(toggle(page)).toBeFocused();
   });
 

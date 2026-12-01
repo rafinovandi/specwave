@@ -730,7 +730,11 @@ test('dashboard-live-state › Indicator reachable by keyboard', { tag: ['@NFR-0
     await scanView('indicator focused');
   });
 
-  await step('THEN Tab moves on to the theme toggle', async () => {
+  await step('THEN Tab moves on through the language switcher (add-ui-i18n) to the theme toggle', async () => {
+    for (const code of [msg('lang.code.en'), msg('lang.code.id')]) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: new RegExp(`^${code}:`) })).toBeFocused();
+    }
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: new RegExp(`^${msg('theme.label')}:`) })).toBeFocused();
   });

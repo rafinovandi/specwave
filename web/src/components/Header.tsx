@@ -2,6 +2,7 @@ import markDark from '@logo/specwave-mark-dark.svg';
 import mark from '@logo/specwave-mark.svg';
 import { t } from '../i18n';
 import { ConnectionIndicator } from './ConnectionIndicator';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
 /**
@@ -20,6 +21,7 @@ export function Header() {
       </div>
       <div class="sw-top__actions">
         <ConnectionIndicator />
+        <LanguageSwitcher />
         <ThemeToggle />
       </div>
     </header>

@@ -31,7 +31,7 @@ So a project file beats your user file, an environment variable beats both files
 | `store.capture_content` | `true` | `SPECWAVE_STORE_CAPTURE_CONTENT` | `true`, `false` | Store prompts and tool input and output locally. `false` keeps only metadata (hashes and lengths). Either way, known secret patterns in stored content are replaced by `[redacted]` before the event is stored or sent to the dashboard (ARCHITECTURE.md §11). |
 | `store.keep` | `false` | `SPECWAVE_STORE_KEEP` | `true`, `false` | `true` keeps every recorded session; by default a session whose last event is older than 30 days is deleted at start (TRD §8). The age comes from the session's `meta.json`, or from its directory's modification time when that file is missing. `serve` passes it to the event store. |
 | `export.redact` | `true` | `SPECWAVE_EXPORT_REDACT` | `true`, `false` | Redact HTML exports unless a single export overrides it. |
-| `ui.language` | `auto` | `SPECWAVE_UI_LANGUAGE` | `en`, `id`, `auto` | Dashboard language: English, Bahasa Indonesia, or the browser's choice. |
+| `ui.language` | `auto` | `SPECWAVE_UI_LANGUAGE` | `en`, `id`, `auto` | Dashboard language: English, Bahasa Indonesia, or the browser's choice. A language picked in the dashboard header is stored in that browser and wins. |
 
 Environment variable names are `SPECWAVE_` followed by the key in upper case with `.` replaced by `_`.
 

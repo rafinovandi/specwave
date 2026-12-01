@@ -36,7 +36,7 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 - **Change board**: every change grouped by phase, with task progress from the OpenSpec CLI.
 - **Worktrees**: the worktree and branch on each agent card.
 - **Output**: the live server, a redacted HTML export, replay, and a bundled demo session.
-- **UI**: a single page with light and dark themes, in English and Bahasa Indonesia.
+- **UI**: a single page with light and dark themes, in English and Bahasa Indonesia. Switch language from the header (the choice is remembered in that browser); `ui.language` (`en`, `id`, or `auto`, default `auto`) sets the start language.
 
 ## Planned install
 
