@@ -159,8 +159,12 @@ status=$(curl -q -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.
 [ ! -f "$server_json" ] || die "$server_json still present after stop"
 ok "serve and stop worked through the launcher (127.0.0.1:$sport)"
 
-# 6. a tampered cached binary is deleted, never run.
-printf 'x' >>"$cache"
+# 6. a tampered cached binary is deleted, never run. The copy is changed
+# and renamed over the cache: the server stopped in step 5 may still be
+# exiting, and writing to a running executable fails with "Text file busy".
+cp "$cache" "$cache.tamper" || die "could not copy $cache"
+printf 'x' >>"$cache.tamper" || die "could not change the copy of $cache"
+mv -f "$cache.tamper" "$cache" || die "could not rename the copy over $cache"
 if (cd "$work/project" && npx --yes --package "$tar_arg" -- specwave version >"$work/tamper.out" 2>"$work/tamper.err"); then
 	die "the launcher ran a tampered binary"
 fi
