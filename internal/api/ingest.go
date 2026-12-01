@@ -67,6 +67,7 @@ type IngestOptions struct {
 	// Test hooks.
 	queueSize    int
 	sessionQueue int
+	noteInterval time.Duration       // queue_full note period (pipeline.Options.NoteInterval); zero means the default
 	redact       pipeline.RedactFunc // overrides redactorFor
 	noRedact     bool                // run without a redaction stage (tests the SEC-06 guard)
 	now          func() time.Time
@@ -252,6 +253,7 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 		Recovered:    recovered,
 		QueueSize:    opts.queueSize,
 		SessionQueue: opts.sessionQueue,
+		NoteInterval: opts.noteInterval,
 		Now:          now,
 		Logger:       log,
 	})

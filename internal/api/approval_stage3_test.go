@@ -103,8 +103,13 @@ func TestApprovalFullQueue_NFR05_SEC07(t *testing.T) {
 	release := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
+	const queueSize, sessionQueue = 4, 1
 	env := newApprovalEnv(t, approvalOpt{ingest: func(o *IngestOptions) {
-		o.queueSize, o.sessionQueue = 4, 1
+		o.queueSize, o.sessionQueue = queueSize, sessionQueue
+		// No queue_full note while the test runs: the dispatcher routes one
+		// straight into a session inbox, where it would take a place the
+		// fill below counts (the notes are still written at Close).
+		o.noteInterval = time.Hour
 		o.Enrichers = append(o.Enrichers, func(string) pipeline.Enricher {
 			return pipeline.EnricherFunc(func(e event.Event) []event.Event {
 				if stall.Load() {
@@ -119,19 +124,43 @@ func TestApprovalFullQueue_NFR05_SEC07(t *testing.T) {
 	held := env.postPermission(context.Background(), fixture(t, "permission-request.json"))
 	id := c.requestID()
 
-	// Stall the session goroutines and post observational hooks until one is
-	// dropped; each answer is {} at once.
+	// Stall the session goroutines and fill the pipeline with observational
+	// hooks of another session (stop.json); each answer is {} at once.
+	//
+	// A first drop does not prove the queue full for good: the session
+	// goroutine may still be opening its log with its first Stop in the
+	// inbox, or the dispatcher may not yet have moved the queued Stops on,
+	// and either frees a slot later, so the PermissionRequest or the
+	// decision below would be accepted. Only the Stops the pipeline accepted
+	// are counted instead: past the stalled goroutine, its inbox, the event
+	// the dispatcher holds while it waits on that inbox, and the global
+	// queue, none can move, so once that many are in, the queue stays full
+	// until release. Nothing else submits meanwhile (steering is off; the
+	// broker emits only a decision or a release).
 	stall.Store(true)
 	stop := fixture(t, "stop.json")
-	deadline := time.Now().Add(10 * time.Second)
-	for dropped := stats().Dropped; stats().Dropped == dropped; {
+	postStop := func() {
+		t.Helper()
 		r := waitHook(t, env.postPermission(context.Background(), stop), 10*time.Second)
 		if r.err != nil || r.code != http.StatusOK || string(r.body) != "{}" || r.elapsed > notHeld {
 			t.Fatalf("Stop on a filling queue: %d %q after %v (%v), want 200 {} at once", r.code, r.body, r.elapsed, r.err)
 		}
+	}
+	const capacity = 1 + sessionQueue + 1 + queueSize // goroutine, inbox, dispatcher, queue
+	base := stats().Accepted
+	deadline := time.Now().Add(10 * time.Second)
+	for stats().Accepted-base < capacity {
+		postStop()
 		if time.Now().After(deadline) {
 			t.Fatalf("the queue never filled: %+v", stats())
 		}
+	}
+	// The queue is full now: the next Stop is dropped, still answered {} at
+	// once.
+	full := stats()
+	postStop()
+	if stats().Dropped == full.Dropped {
+		t.Fatalf("a Stop past capacity was accepted: %+v, then %+v", full, stats())
 	}
 
 	// A new request is dropped with its approval.request: not held.
