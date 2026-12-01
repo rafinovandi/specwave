@@ -575,3 +575,116 @@ func TestNilSeams(t *testing.T) {
 		t.Fatal("Human()")
 	}
 }
+
+// A reserved request is pending before its Hold starts, so a decision that
+// arrives in between finds it; each way of ending the reservation records
+// exactly what happened to it, and only a decision the harness can still
+// receive is sent.
+func TestReservation(t *testing.T) {
+	cancelled := func() context.Context {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return ctx
+	}
+	for _, tc := range []struct {
+		name    string
+		viewers int
+		decide  Outcome // "" decides nothing before Hold
+		ctx     func() context.Context
+		cancel  bool // the event was not accepted: Cancel, not Hold
+		body    string
+		want    []decisionView // nil: nothing recorded
+		after   error          // Decide on the id afterwards
+	}{
+		{name: "cancelled before hold", viewers: 1, ctx: cancelled,
+			want: []decisionView{{RequestID: "req-1", Outcome: "released", By: ByCancelled}}, after: ErrResolved},
+		{name: "decided before hold", viewers: 1, decide: OutcomeAllow, ctx: context.Background,
+			body: `{"behavior":"allow"}`, want: []decisionView{{RequestID: "req-1", Outcome: "allow", By: ByUser}}, after: ErrResolved},
+		{name: "decided, then the harness left", viewers: 1, decide: OutcomeAllow, ctx: cancelled,
+			want: []decisionView{{RequestID: "req-1", Outcome: "released", By: ByCancelled}}, after: ErrResolved},
+		{name: "decided, then the last viewer left", viewers: 0, decide: OutcomeDeny, ctx: context.Background,
+			body: `{"behavior":"deny"}`, want: []decisionView{{RequestID: "req-1", Outcome: "deny", By: ByUser}}, after: ErrResolved},
+		{name: "no viewer", viewers: 0, ctx: context.Background,
+			want: []decisionView{{RequestID: "req-1", Outcome: "released", By: ByNoViewer}}, after: ErrResolved},
+		{name: "event not accepted", viewers: 1, ctx: context.Background, cancel: true, after: ErrUnknown},
+		{name: "decided, event not accepted", viewers: 1, decide: OutcomeAllow, ctx: context.Background, cancel: true, after: ErrResolved},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(tc.viewers, time.Minute)
+			res := r.b.Reserve(testRequest("req-1"))
+			if p := r.b.Pending(); len(p) != 1 || p[0].ID != "req-1" {
+				t.Fatalf("Pending after Reserve %+v", p)
+			}
+			if tc.decide != "" {
+				if err := r.b.Decide("req-1", tc.decide, ""); err != nil {
+					t.Fatalf("Decide while reserved: %v", err)
+				}
+			}
+			var body []byte
+			if tc.cancel {
+				res.Cancel()
+				res.Cancel() // idempotent
+				if b := res.Hold(context.Background(), okRender); b != nil {
+					t.Fatalf("Hold after Cancel answered %q", b)
+				}
+			} else {
+				body = res.Hold(tc.ctx(), okRender)
+				if b := res.Hold(context.Background(), okRender); b != nil {
+					t.Fatalf("second Hold answered %q", b)
+				}
+				res.Cancel() // no-op after Hold
+			}
+			if string(body) != tc.body {
+				t.Fatalf("body %q, want %q", body, tc.body)
+			}
+			ds := decisions(t, r.rec.all())
+			if len(ds) != len(tc.want) {
+				t.Fatalf("recorded %+v, want %+v", ds, tc.want)
+			}
+			for i := range ds {
+				if ds[i].RequestID != tc.want[i].RequestID || ds[i].Outcome != tc.want[i].Outcome || ds[i].By != tc.want[i].By {
+					t.Fatalf("recorded %+v, want %+v", ds, tc.want)
+				}
+			}
+			if len(r.b.Pending()) != 0 {
+				t.Fatalf("still pending: %+v", r.b.Pending())
+			}
+			if err := r.b.Decide("req-1", OutcomeAllow, ""); !errors.Is(err, tc.after) {
+				t.Fatalf("Decide afterwards: %v, want %v", err, tc.after)
+			}
+		})
+	}
+}
+
+// A reservation that could not register its request holds nothing; only one
+// refused because the broker closed is recorded (released by shutdown, as
+// Hold always did), and a duplicate is never recorded.
+func TestReservationNotRegistered(t *testing.T) {
+	r := newRig(1, time.Minute)
+	first := r.b.Reserve(testRequest("req-1"))
+	if b := r.b.Reserve(testRequest("req-1")).Hold(context.Background(), okRender); b != nil {
+		t.Fatalf("duplicate held: %q", b)
+	}
+	dup := r.b.Reserve(testRequest("req-1"))
+	dup.Cancel() // must not forget the first reservation
+	if p := r.b.Pending(); len(p) != 1 {
+		t.Fatalf("Pending %+v, want the first reservation", p)
+	}
+	r.b.Close()
+	if b := first.Hold(context.Background(), okRender); b != nil {
+		t.Fatalf("hold after Close answered %q", b)
+	}
+	if b := r.b.Reserve(testRequest("req-2")).Hold(context.Background(), okRender); b != nil {
+		t.Fatalf("hold after Close answered %q", b)
+	}
+	r.b.Reserve(testRequest("req-3")).Cancel()
+	ds := decisions(t, r.rec.all())
+	if len(ds) != 2 || ds[0].RequestID != "req-1" || ds[1].RequestID != "req-2" {
+		t.Fatalf("recorded %+v, want req-1 and req-2 released by shutdown", ds)
+	}
+	for _, d := range ds {
+		if d.Outcome != "released" || d.By != ByShutdown {
+			t.Fatalf("recorded %+v", d)
+		}
+	}
+}

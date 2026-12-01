@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/hub"
+	"github.com/santekno/specwave/internal/pipeline"
 	"github.com/santekno/specwave/internal/project"
 	"github.com/santekno/specwave/internal/store"
 )
@@ -524,6 +526,126 @@ func TestApprovalHarnessGoesAway(t *testing.T) {
 	}
 }
 
+// gatedApprovalEnv is an approval env whose hook handler stops between
+// submitting the approval.request event and holding it: entered receives
+// once the handler is in that window, and release lets it go on.
+func gatedApprovalEnv(t *testing.T) (env *approvalEnv, entered <-chan struct{}, release func()) {
+	t.Helper()
+	in, out := make(chan struct{}, 1), make(chan struct{})
+	env = newApprovalEnv(t, approvalOpt{ingest: func(o *IngestOptions) {
+		o.beforeHold = func() {
+			in <- struct{}{}
+			<-out
+		}
+	}})
+	var once sync.Once
+	release = func() { once.Do(func() { close(out) }) }
+	t.Cleanup(release) // runs before the env's shutdown, which waits for the handler
+	return env, in, release
+}
+
+func waitEntered(t *testing.T, entered <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("hook handler never reached the hold")
+	}
+}
+
+// Regression (TestApprovalHarnessGoesAway flake): the harness goes away
+// after the viewer saw the approval.request event but before the handler
+// holds the request. The request is pending from the moment it can be seen,
+// so the decision afterwards gets 409, never 404, and the request is
+// recorded released by cancelled.
+func TestApprovalCancelBeforeHold(t *testing.T) {
+	env, entered, release := gatedApprovalEnv(t)
+	c := env.viewer()
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := env.postPermission(ctx, fixture(t, "permission-request.json"))
+	id := c.requestID()
+	waitEntered(t, entered)
+	if p := env.broker.Pending(); len(p) != 1 || p[0].ID != id {
+		t.Fatalf("Pending %+v after the request was seen, want %s", p, id)
+	}
+	cancel()
+	if r := waitHook(t, ch, 5*time.Second); r.err == nil {
+		t.Fatalf("cancelled request answered: %+v", r)
+	}
+	release()
+	waitFor(t, "hold released", func() bool { return len(env.broker.Pending()) == 0 })
+	if code, _ := env.decide(id, `{"outcome":"allow"}`, true); code != http.StatusConflict {
+		t.Fatalf("decision after the harness left: %d, want 409", code)
+	}
+	if p := decisionOf(t, env.logged(permissionSessionID), id); p["outcome"] != "released" || p["by"] != approval.ByCancelled {
+		t.Fatalf("logged decision %v", p)
+	}
+}
+
+// A viewer who decides as soon as the approval.request event arrives, before
+// the handler holds the request, is answered 200 (not 404) and the decision
+// reaches the harness.
+func TestApprovalDecisionBeforeHold(t *testing.T) {
+	env, entered, release := gatedApprovalEnv(t)
+	c := env.viewer()
+	ch := env.postPermission(context.Background(), fixture(t, "permission-request.json"))
+	id := c.requestID()
+	waitEntered(t, entered)
+	if code, body := env.decide(id, `{"outcome":"allow"}`, true); code != http.StatusOK || body != `{"ok":true}` {
+		t.Fatalf("decision before the hold: %d %s, want 200", code, body)
+	}
+	release()
+	r := waitHook(t, ch, 5*time.Second)
+	auditApproval(t, r, true)
+	if string(r.body) != allowBody {
+		t.Fatalf("hook body %q, want %s", r.body, allowBody)
+	}
+	if p := decisionOf(t, env.logged(permissionSessionID), id); p["outcome"] != "allow" || p["by"] != approval.ByUser {
+		t.Fatalf("logged decision %v", p)
+	}
+}
+
+// permissionPanicAdapter is the Claude Code adapter whose Permission panics.
+type permissionPanicAdapter struct{ adapter.Adapter }
+
+func (permissionPanicAdapter) Permission([]byte) (*adapter.PermissionRequest, bool) {
+	panic("permission")
+}
+
+// The request is reserved before its events are submitted, so an adapter
+// panic while reading the permission must not stop the events from being
+// logged: the request is logged, not held, answered with an empty body, and
+// the panic is a pipeline_error note naming the stage.
+func TestApprovalPermissionPanicStillLogs(t *testing.T) {
+	env := newApprovalEnv(t, approvalOpt{})
+	real, _ := env.in.registry.Lookup("claude-code")
+	reg, err := adapter.NewRegistry(permissionPanicAdapter{real})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.in.registry = reg
+	_ = env.viewer()
+	r := waitHook(t, env.postPermission(context.Background(), fixture(t, "permission-request.json")), 5*time.Second)
+	if r.err != nil || r.code != http.StatusOK || len(r.body) != 0 {
+		t.Fatalf("hook %+v, want 200 with an empty body", r)
+	}
+	if p := env.broker.Pending(); len(p) != 0 {
+		t.Fatalf("Pending %+v", p)
+	}
+	evs := env.logged(permissionSessionID)
+	found := false
+	for _, e := range evs {
+		found = found || e.Kind == event.KindApprovalRequest
+	}
+	if !found {
+		t.Fatal("approval.request not logged")
+	}
+	notes := notesOf(t, env.logged(pipeline.UnknownSession), pipeline.NotePipelineError)
+	if len(notes) != 1 || notes[0]["stage"] != "permission" {
+		t.Fatalf("pipeline_error notes %v, want one with stage permission", notes)
+	}
+}
+
 // Task 4.2: one contract test per status of the decision route, plus 400
 // for a body that is not a decision. A request without the token gets 401
 // and the held request is unchanged.
@@ -655,7 +777,12 @@ func TestHoldPreconditions(t *testing.T) {
 		{"session mismatch", hookHandler{in: in, approvals: broker}, Hook{Harness: "claude-code", Event: "PermissionRequest", Raw: []byte(other), Events: evs, Accepted: true}},
 	} {
 		done := make(chan []byte, 1)
-		go func() { done <- tc.h.hold(context.Background(), ad, tc.hook, contract) }()
+		go func() {
+			// As serve does: reserve, hold, then the deferred cancel.
+			held := tc.h.reserve(ad, tc.hook)
+			defer held.cancel()
+			done <- tc.h.hold(context.Background(), held, tc.hook, contract)
+		}()
 		select {
 		case b := <-done:
 			if b != nil {
@@ -666,7 +793,14 @@ func TestHoldPreconditions(t *testing.T) {
 		}
 	}
 	if len(broker.Pending()) != 0 {
-		t.Fatal("a request was registered")
+		t.Fatal("a request was left registered")
+	}
+	// The dropped request's reservation was cancelled: its id is unknown
+	// again (404), not resolved, and nothing was recorded.
+	if req, ok := approvalRequestOf(evs); !ok {
+		t.Fatal("no approval.request in the fixture")
+	} else if err := broker.Decide(req.ID, approval.OutcomeAllow, ""); !errors.Is(err, approval.ErrUnknown) {
+		t.Fatalf("Decide on the dropped request: %v, want ErrUnknown", err)
 	}
 }
 

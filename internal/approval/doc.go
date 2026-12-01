@@ -37,4 +37,13 @@
 // rest see ErrResolved. The ids of the last ResolvedCapacity resolved
 // requests are kept, so a late decision gets ErrResolved (HTTP 409) rather
 // than ErrUnknown (404).
+//
+// A request must be pending from the moment any viewer can see its
+// approval.request event. The caller therefore registers it with Reserve
+// before submitting the event to the pipeline (which publishes it), then
+// calls Reservation.Hold when the event was accepted, or
+// Reservation.Cancel when it was not (nobody saw it: nothing is recorded
+// and its id is unknown again). A decision that arrives between the two is
+// kept and answers the hold; a decision whose harness has already gone is
+// never sent and is recorded released by cancelled.
 package approval
