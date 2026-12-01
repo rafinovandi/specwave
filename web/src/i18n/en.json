@@ -26,5 +26,13 @@
   "detail.hint": "Select an agent on the canvas to see its brief, tools, context use, and notes.",
   "stream.title": "Message stream",
   "stream.empty": "No messages yet",
-  "stream.hint": "Briefs, reports, relays, and follow-ups between agents, newest last."
+  "stream.hint": "Briefs, reports, relays, and follow-ups between agents, newest last.",
+  "conn.label": "Connection",
+  "conn.connected": "Connected",
+  "conn.reconnecting": "Reconnecting",
+  "conn.offline": "Offline",
+  "conn.hint.no-token": "No session token. Open the dashboard link from your terminal again.",
+  "conn.hint.unauthorized": "The server did not accept this session. Open the dashboard link from your terminal again.",
+  "conn.hint.forbidden": "The server refused this address. Open the dashboard link from your terminal again.",
+  "conn.hint.failures": "The server cannot be reached. Still retrying."
 }

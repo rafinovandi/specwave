@@ -38,8 +38,8 @@ focus ring pairs that must reach 3:1; add a pair there when a component uses a n
 ## Shell
 
 Shipped by `add-web-ui-shell` (`web/src/components/`): `App` (the six FR-80 regions), `Header`
-(mark, name, theme toggle), `Region` (landmark labelled by its heading; `nav` for the change
-switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`. Reuse `Region` and
+(mark, name, connection indicator, theme toggle), `Region` (landmark labelled by its heading; `nav` for the change
+switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add-ui-live-state` adds `ConnectionIndicator`. Reuse `Region` and
 `EmptyState` for new regions rather than new wrappers.
 
 ## Theme
@@ -55,6 +55,12 @@ word ("Theme: Light" / "Theme: Dark").
 Agent: `queued`, `running`, `blocked`, `done`, `failed`. Stage: `queued`, `running`, `done`,
 `blocked`, `failed`. Note: `queued`, `delivered`, `expired`. Every status shows a **word and an
 icon**, never colour alone (FR-85). The word comes from i18n.
+
+Connection (`ConnectionIndicator`, FR-83): `Connected` (check), `Reconnecting` (turning arrows;
+`loading` and `resyncing` also show this), `Offline` (slashed circle; a hint line says what to do).
+It is a focusable `role="status"` with `aria-live="polite"` whose accessible name carries the word
+("Connection: Connected"). Tab order: connection indicator, theme toggle, then the empty-state
+controls in reading order. Strings are `conn.*` in `en.json` and `id.json`.
 
 ## Accessibility
 

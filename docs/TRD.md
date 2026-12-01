@@ -294,7 +294,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | FR-80 | One page with: approval inbox, change switcher with counts, change board, stage pipeline, crew canvas with a note composer in the agent detail panel, message stream. | P0 | — |
 | FR-81 | Light and dark themes following the system setting, with a manual override. | P0 | — |
 | FR-82 | English and Bahasa Indonesia, switchable at runtime. | P1 | — |
-| FR-83 | Live connection indicator with automatic reconnect and state resync. | P0 | Restarting the server recovers without a page reload. |
+| FR-83 | Live connection indicator with automatic reconnect and state resync. | P0 | A dropped connection, or a server that comes back with the same token, recovers without a page reload. A restarted server issues a new per-start token (SEC-02), so the old page shows offline with an instruction to open the new link and stops retrying (ADR-052; amended 2026-11-30 by `add-ui-live-state`, user decision 2026-12-01). |
 | FR-84 | Full keyboard operation and WCAG 2.2 AA contrast, per the Specwave design system. | P0 | Axe reports no serious issues. |
 | FR-85 | Status is never conveyed by colour alone; every status has a word and an icon. | P0 | — |
 

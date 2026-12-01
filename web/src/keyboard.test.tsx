@@ -12,16 +12,19 @@ const ORDER = ['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stre
 const title = (id: (typeof ORDER)[number]) => en[`${id}.title`];
 
 describe('keyboard', () => {
-  it('Tab from the top reaches the theme toggle, then every empty-state control in reading order', async () => {
+  it('Tab from the top reaches the connection indicator and the theme toggle, then every empty-state control in reading order', async () => {
     const user = userEvent.setup();
     render(<App />);
     const seen: string[] = [];
-    for (let i = 0; i < ORDER.length + 1; i++) {
+    for (let i = 0; i < ORDER.length + 2; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
       seen.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
     }
-    expect(seen).toEqual([`${en['theme.label']}: ${en['theme.light']}`, ...ORDER.map((id) => `${en['empty.more']}: ${title(id)}`)]);
+    expect(seen).toEqual([
+      `${en['conn.label']}: ${en['conn.reconnecting']}`,
+      `${en['theme.label']}: ${en['theme.light']}`,
+      ...ORDER.map((id) => `${en['empty.more']}: ${title(id)}`)]);
     await user.tab();
     expect(document.activeElement).toBe(document.body); // nothing else is focusable
   });
@@ -29,6 +32,7 @@ describe('keyboard', () => {
   it('Enter and Space toggle the theme', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await user.tab(); // the connection indicator
     await user.tab();
     await user.keyboard('{Enter}');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
@@ -55,7 +59,12 @@ describe('keyboard', () => {
   it('every interactive element is a native button with a visible focus rule', () => {
     const { container } = render(<App />);
     const focusable = container.querySelectorAll('a, button, input, select, textarea, [tabindex]');
-    for (const el of focusable) expect(el.tagName).toBe('BUTTON');
+    // The one exception is the connection indicator: a status region made focusable so its word is
+    // reachable by keyboard (dashboard-live-state › Indicator reachable by keyboard).
+    for (const el of focusable) {
+      if (el.getAttribute('data-testid') === 'connection-indicator') expect(el.getAttribute('role')).toBe('status');
+      else expect(el.tagName).toBe('BUTTON');
+    }
     // One global :focus-visible outline in the focus token, not removed anywhere.
     expect(globalCss).toMatch(/:focus-visible\s*\{\s*outline:\s*2px solid var\(--focus\);/);
     expect(globalCss).not.toMatch(/outline:\s*(none|0)\b/);

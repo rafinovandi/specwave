@@ -371,6 +371,9 @@ test('dashboard-shell › Keyboard-only operation', { tag: ['@FR-84', '@NFR-09']
     await openShell(page);
     initial = (await tokens(page)).prefersDark ? 'dark' : 'light';
     expect(await page.evaluate(() => document.activeElement === document.body), 'focus starts at the top').toBe(true);
+    // The first stop is the connection indicator (add-ui-live-state); the theme toggle is the second.
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('connection-indicator')).toBeFocused();
     await page.keyboard.press('Tab');
   });
 
@@ -479,6 +482,7 @@ test('dashboard-shell › Toggle announces state', { tag: ['@FR-85'] }, async ({
   await step('WHEN a screen reader focuses the theme toggle', async () => {
     await openShell(page);
     theme = (await tokens(page)).prefersDark ? 'dark' : 'light';
+    await page.keyboard.press('Tab'); // the connection indicator (add-ui-live-state)
     await page.keyboard.press('Tab');
     await expect(toggle(page)).toBeFocused();
   });

@@ -12,8 +12,9 @@
   top: 0;
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-7);
+  gap: var(--space-3) var(--space-7);
   padding: var(--space-4) var(--space-8);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -79,7 +80,10 @@
 .sw-top__actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  max-width: 100%;
   gap: var(--space-3);
 }
 

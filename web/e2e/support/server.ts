@@ -102,7 +102,9 @@ export function makeGlobalSetup(spec: string) {
     const port = await pickPort();
     const baseURL = `http://127.0.0.1:${port}`;
     const log = createWriteStream(join(out, 'server.log'));
-    const child = spawn(bin, ['serve', '--port', String(port)], { cwd: project, stdio: ['ignore', 'pipe', 'pipe'] });
+    // --open=false: a foreground serve otherwise prints the dashboard link with
+    // its token and opens it in the user's default browser (open_browser).
+    const child = spawn(bin, ['serve', '--port', String(port), '--open=false'], { cwd: project, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout?.pipe(log);
     child.stderr?.pipe(log);
     await waitHealthy(baseURL, child, 10_000);

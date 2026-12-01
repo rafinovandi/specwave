@@ -155,17 +155,22 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (34 sessions;
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (35 sessions;
   generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
   `cap-*`, `steering-notes`, `steering-pause` in `internal/project`; `fanout-*`, `correlate-*` in `internal/api`, with
   `-update-correlation`; `reconcile-basic|hazards|precedence` cover `change.sync` and the stage
-  events). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
+  events; `utf8-replacement` is hand-written, its log holds raw invalid UTF-8). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
   the port must match; it is the source of truth for `store.ts`.
+- The TypeScript side is `web/src/state/parity.test.ts` (every golden: fold, one event at a time,
+  restart from a mid-way snapshot, `hydrate` round trip); the Go side is `internal/project`'s
+  `TestGoldenSessions`.
 - Go test and TS test both fold the same events and compare to the same expected JSON, as parsed
   JSON, never bytes. TS hazards: make strings well formed (lone surrogates → U+FFFD) before
   cutting; count with `Array.from`, not `.length`/`.slice`; hold maps in `Map` or
   `Object.create(null)` + `Object.hasOwn` (`__proto__`, `constructor` are ids); never spread a
-  payload.
+  payload; read a `null` time as Go's zero time (year 1, so a year-0000 time sorts before it); a
+  payload byte that is not UTF-8 reads as U+FFFD (per byte in Go, per maximal subpart in a browser;
+  only the single-byte case is in a golden, `utf8-replacement`).
 - Canonical log: TS reads only server-encoded events (SSE, `/v1/state`, export). The HTML export
   inlines events re-encoded via `event.Decode` + `MarshalJSON`, never raw log lines
   (`TestGoldenLogsAreCanonical`).
