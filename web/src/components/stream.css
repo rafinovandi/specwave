@@ -1,0 +1,190 @@
+/* Message stream and hand-off spark (FR-42, FR-43). Tokens only. */
+
+.sw-stream {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* The list scrolls inside the region; its items are focusable, so the
+     scrolling is reachable by keyboard. */
+  max-height: 560px;
+  overflow-y: auto;
+}
+
+.sw-msg {
+  --kind: var(--text-muted);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--kind);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition-property: background-color;
+  transition-duration: 120ms;
+}
+
+.sw-msg:hover {
+  background: var(--bg);
+}
+
+.sw-msg[data-kind='brief'] {
+  --kind: var(--kind-brief);
+}
+
+.sw-msg[data-kind='report'] {
+  --kind: var(--kind-report);
+}
+
+.sw-msg[data-kind='relay'] {
+  --kind: var(--kind-relay);
+}
+
+.sw-msg[data-kind='followup'] {
+  --kind: var(--kind-followup);
+}
+
+.sw-msg[data-kind='resume'] {
+  --kind: var(--kind-resume);
+}
+
+.sw-msg[data-kind='error'] {
+  --kind: var(--kind-error);
+}
+
+.sw-msg__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+.sw-msg__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--kind);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 650;
+}
+
+.sw-msg__route {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-strong);
+}
+
+.sw-msg__agent {
+  overflow-wrap: anywhere;
+}
+
+.sw-msg__route .sw-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+}
+
+.sw-msg__via {
+  color: var(--text-muted);
+}
+
+.sw-msg__time {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* Agent text is shown as written: line breaks kept, markup never interpreted. */
+.sw-msg__body {
+  margin-top: var(--space-3);
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sw-msg__trunc {
+  margin-top: var(--space-2);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* The spark: one element moved by the Web Animations API. */
+.sw-spark-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.sw-spark {
+  --kind: var(--primary);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: var(--radius-full);
+  background: var(--kind);
+  box-shadow: 0 0 0 3px var(--surface), var(--shadow-pop);
+}
+
+.sw-spark[data-kind='brief'] {
+  --kind: var(--kind-brief);
+}
+
+.sw-spark[data-kind='report'] {
+  --kind: var(--kind-report);
+}
+
+.sw-spark[data-kind='relay'] {
+  --kind: var(--kind-relay);
+}
+
+.sw-spark[data-kind='followup'] {
+  --kind: var(--kind-followup);
+}
+
+.sw-spark[data-kind='resume'] {
+  --kind: var(--kind-resume);
+}
+
+.sw-spark[data-kind='error'] {
+  --kind: var(--kind-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-spark-layer {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .sw-stream {
+    max-height: 420px;
+  }
+
+  .sw-msg {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .sw-msg__time {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}

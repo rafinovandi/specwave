@@ -261,8 +261,10 @@ test.describe('browser prefers Indonesian', () => {
     await step('THEN the dashboard renders in Bahasa Indonesia, also after the settings arrive', async () => {
       await expectConnected(page, 'id'); // the snapshot, with its settings block, has been applied
       await expectLanguage(page, 'id');
-      // Regions with nothing to show have their disclosure; the crew canvas shows the agents instead.
-      for (const k of REGIONS.filter((r) => r !== 'crew')) await expect(page.getByRole('button', { name: `${id['empty.more']}: ${id[`${k}.title`]}` })).toBeVisible();
+      // Regions with nothing to show have their disclosure; the crew canvas shows the agents and the message
+      // stream the brief the live session sent (add-message-stream) instead.
+      for (const k of REGIONS.filter((r) => r !== 'crew' && r !== 'stream')) await expect(page.getByRole('button', { name: `${id['empty.more']}: ${id[`${k}.title`]}` })).toBeVisible();
+      await expect(page.getByTestId('message-list')).toHaveAccessibleName(id['stream.list']!);
       await expect(page.getByRole('tree', { name: id['crew.tree'], exact: true })).toBeVisible();
       const cards = page.getByTestId('agent-card');
       await expect(cards.first().getByText(id['crew.orchestrator']!, { exact: true })).toBeVisible();
