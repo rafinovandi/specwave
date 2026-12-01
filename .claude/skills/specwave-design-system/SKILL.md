@@ -52,7 +52,7 @@ word ("Theme: Light" / "Theme: Dark").
 
 ## Status vocabulary
 
-Agent: `queued`, `running`, `blocked`, `done`, `failed`. Stage: `queued`, `running`, `done`,
+Agent: `queued`, `running`, `blocked`, `done`, `failed`, and `paused` (a badge only; no projection rule sets it until `add-soft-pause`). Stage: `queued`, `running`, `done`,
 `blocked`, `failed`. Note: `queued`, `delivered`, `expired`. Every status shows a **word and an
 icon**, never colour alone (FR-85). The word comes from i18n.
 
@@ -61,6 +61,13 @@ Connection (`ConnectionIndicator`, FR-83): `Connected` (check), `Reconnecting` (
 It is a focusable `role="status"` with `aria-live="polite"` whose accessible name carries the word
 ("Connection: Connected"). Tab order: connection indicator, theme toggle, then the empty-state
 controls in reading order. Strings are `conn.*` in `en.json` and `id.json`.
+
+Peak context meter (`ContextMeter`, `meterLevel` in `meter.ts`, FR-51): labelled "Peak context", hidden when
+there is no data; `ok` below 80%, `warning` from 80%, `critical` from 95% (whole-number comparison), and
+`unknown` when the window is 0, which shows the token count without a percentage. Warning and critical
+carry a word and an icon. Crew canvas (`add-crew-canvas`): an ARIA tree, one tab stop, `StatusBadge`
+for every status, agent text as text nodes. Strings are `status.*`, `crew.*`, `card.*`, `meter.*`,
+`detail.*` in both catalogs.
 
 ## Accessibility
 
