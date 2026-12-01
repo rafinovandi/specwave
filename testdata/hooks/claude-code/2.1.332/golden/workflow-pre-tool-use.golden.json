@@ -1,0 +1,49 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "input": {
+          "name": "wf-two-phase"
+        },
+        "input_hash": "6f396194889bc85415007c706317be40933d172684470bc4ba3798e5a098e7b7",
+        "input_len": 23,
+        "summary": "Workflow",
+        "tool": "Workflow"
+      },
+      "raw_ref": "hook:PreToolUse#2b46ba9c47bd2f4a"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "input_hash": "6f396194889bc85415007c706317be40933d172684470bc4ba3798e5a098e7b7",
+        "input_len": 23,
+        "summary": "Workflow",
+        "tool": "Workflow"
+      },
+      "raw_ref": "hook:PreToolUse#2b46ba9c47bd2f4a"
+    }
+  ]
+}

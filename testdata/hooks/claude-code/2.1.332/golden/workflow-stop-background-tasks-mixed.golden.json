@@ -1,0 +1,45 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000010",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "background_count": 2,
+        "resumed": false,
+        "text": "Both launched in the background. I'm waiting for the plain agent and the `wf-one-agent` workflow to finish, and I'll reply with both results on one line once they've come back.",
+        "type": "turn_end"
+      },
+      "raw_ref": "hook:Stop#9c1b12efd42673ef"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000010",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "background_count": 2,
+        "resumed": false,
+        "text_hash": "9d3cb9c741798e74d49f15814dab46d49c03828706b19d8c40f9c19c086551df",
+        "text_len": 176,
+        "type": "turn_end"
+      },
+      "raw_ref": "hook:Stop#9c1b12efd42673ef"
+    }
+  ]
+}

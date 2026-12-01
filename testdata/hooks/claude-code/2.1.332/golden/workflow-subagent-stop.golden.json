@@ -1,0 +1,49 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "a94394f3f79d9babe",
+        "type": "workflow-subagent"
+      },
+      "kind": "agent.stop",
+      "payload": {
+        "background_count": 1,
+        "exit": "done",
+        "resumed": false,
+        "text": "wf-alpha",
+        "transcript_rejected": true
+      },
+      "raw_ref": "hook:SubagentStop#29cb3e68123ea461"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "a94394f3f79d9babe",
+        "type": "workflow-subagent"
+      },
+      "kind": "agent.stop",
+      "payload": {
+        "background_count": 1,
+        "exit": "done",
+        "resumed": false,
+        "text_hash": "edf568e9a42614c47503b5f0f02c2eb7ed85eccfe736be724638200c29b7ed07",
+        "text_len": 8,
+        "transcript_rejected": true
+      },
+      "raw_ref": "hook:SubagentStop#29cb3e68123ea461"
+    }
+  ]
+}

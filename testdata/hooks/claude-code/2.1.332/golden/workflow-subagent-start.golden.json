@@ -1,0 +1,40 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "a94394f3f79d9babe",
+        "type": "workflow-subagent"
+      },
+      "kind": "agent.spawn",
+      "payload": {
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/subagents/agent-a94394f3f79d9babe.jsonl"
+      },
+      "raw_ref": "hook:SubagentStart#07a4b0aab239cb45"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "a94394f3f79d9babe",
+        "type": "workflow-subagent"
+      },
+      "kind": "agent.spawn",
+      "payload": {
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008/subagents/agent-a94394f3f79d9babe.jsonl"
+      },
+      "raw_ref": "hook:SubagentStart#07a4b0aab239cb45"
+    }
+  ]
+}

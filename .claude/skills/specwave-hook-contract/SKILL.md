@@ -59,6 +59,15 @@ string literals elsewhere). `agent.id` = `agent_id`, else `main`; `agent.type` =
 | `Stop` | note `turn_end` | `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
 | `Notification` | note `notification` | `notification_type` → `category`, `message` → `text` |
 
+`Workflow` runs (recorded 2.1.332, `testdata/hooks/claude-code/2.1.332/workflow-*.json`, RESEARCH §5.2,
+TRD R11): `Workflow` fires `PreToolUse`/`PostToolUse` like any tool; the `PostToolUse` `tool_response`
+has `status`, `taskId`, `taskType`, `workflowName`, `runId`, `summary`, `transcriptDir`, `scriptPath`.
+Workflow agents fire `SubagentStart`/`SubagentStop` (`agent_type` `workflow-subagent`, or the script's
+`agentType`) with no run field; the run id is only in the `SubagentStop` `agent_transcript_path`
+(`<session>/subagents/workflows/<runId>/agent-<id>.jsonl`, which the adapter does not yet accept). The
+run end is a `task_notification` (`completed` or `failed`); `background_tasks` entries have `type`
+`workflow`. A syntax-error script fires no hook. Adapter support is `add-workflow-runs`.
+
 Summary keys tried in `tool_input`: `command`, `file_path`, `notebook_path`, `url`, `pattern`,
 `path`, `query`, `description` (Agent: `description`, `subagent_type`); five of these are from the
 reference only, not a fixture. Capture off (`Options.CaptureContent` false, the zero value):

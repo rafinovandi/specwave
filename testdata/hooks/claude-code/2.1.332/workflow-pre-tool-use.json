@@ -1,0 +1,16 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000008",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "e6a7fca2-3f71-4ed0-8481-3d67f48b7bbd",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Workflow",
+  "tool_input": {
+    "name": "wf-two-phase"
+  },
+  "tool_use_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu"
+}

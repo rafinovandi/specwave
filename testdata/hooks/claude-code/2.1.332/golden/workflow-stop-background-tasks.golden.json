@@ -1,0 +1,45 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "background_count": 1,
+        "resumed": false,
+        "text": "The workflow `wf-two-phase` has started (run ID `wf_db8d1c8f-5be`), but it is still running, so I don't have a result yet. It runs in the background and I'll be notified when it finishes; I'll reply with its result then.",
+        "type": "turn_end"
+      },
+      "raw_ref": "hook:Stop#3c3748f7cedeac8f"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000008",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "background_count": 1,
+        "resumed": false,
+        "text_hash": "07948d5b9e354e1a622b72d73a8e34f058e7c41a9e8ab9ababa95bd8b35a117a",
+        "text_len": 220,
+        "type": "turn_end"
+      },
+      "raw_ref": "hook:Stop#3c3748f7cedeac8f"
+    }
+  ]
+}

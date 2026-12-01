@@ -1,0 +1,45 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000009",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "call_id": "toolu_01264PyvT2ov6WGghzWSQDkK",
+        "child_id": "wkoujwsvo",
+        "status": "failed",
+        "summary": "Dynamic workflow \"Spike: parses, runs one agent, then throws\" failed: Error: wf-spike-runtime-error",
+        "type": "task_notification"
+      },
+      "raw_ref": "hook:UserPromptSubmit#55f36881cfe27188"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.332",
+      "session_id": "00000000-0000-4000-8000-000000000009",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "call_id": "toolu_01264PyvT2ov6WGghzWSQDkK",
+        "child_id": "wkoujwsvo",
+        "status": "failed",
+        "type": "task_notification"
+      },
+      "raw_ref": "hook:UserPromptSubmit#55f36881cfe27188"
+    }
+  ]
+}

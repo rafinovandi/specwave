@@ -1,0 +1,23 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000008",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "e6a7fca2-3f71-4ed0-8481-3d67f48b7bbd",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "The workflow `wf-two-phase` has started (run ID `wf_db8d1c8f-5be`), but it is still running, so I don't have a result yet. It runs in the background and I'll be notified when it finishes; I'll reply with its result then.",
+  "background_tasks": [
+    {
+      "id": "w3291yoy5",
+      "type": "workflow",
+      "status": "running",
+      "description": "Spike: two phases, three agents, one parallel and one pipeline",
+      "name": "wf-two-phase"
+    }
+  ],
+  "session_crons": []
+}
