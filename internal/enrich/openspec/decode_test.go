@@ -193,7 +193,7 @@ func FuzzDecode(f *testing.F) {
 
 // Stage 2 contract check (FR-26): every CLI field the decoders read exists
 // in the recorded output of every version. The list is the one in
-// openspec/changes/add-openspec-reconciler/tasks.md 5.2.
+// openspec/changes/archive/2026-12-01-add-openspec-reconciler/tasks.md 5.2.
 func TestEveryReadFieldExistsInEveryFixture_FR26(t *testing.T) {
 	type check struct {
 		file string
