@@ -43,7 +43,7 @@
 //	GET    /v1/stream                       token-required, header or ?token=
 //	GET    /v1/sessions                     token-required, header
 //	GET    /v1/export                       token-required, header  (later: add-html-export)
-//	POST   /v1/approvals/{id}/decision      token-required, header  (later: add-approval-broker)
+//	POST   /v1/approvals/{id}/decision      token-required, header
 //	POST   /v1/agents/{id}/notes            token-required, header  (later: add-steering-queue)
 //	DELETE /v1/agents/{id}/notes/{note_id}  token-required, header  (later: add-steering-queue)
 //	PUT    /v1/agents/{id}/pause            token-required, header  (later: add-soft-pause)
@@ -61,7 +61,10 @@
 // answers. Responses:
 //
 //	every hook, nothing contributed           200 {}
-//	PermissionRequest, nothing contributed    200, empty body
+//	PermissionRequest, not held or released   200, empty body (no viewer, timeout, last viewer
+//	                                          left, shutdown, harness gone, any error; SEC-07)
+//	PermissionRequest, decided by a human     200 with the decision object (approval broker only;
+//	                                          the responders are never asked about it)
 //	a responder's contract-shaped body        200 with that body
 //	a responder body that is not a contract   200 {} (or empty for PermissionRequest), note response_rejected
 //	shape (updatedInput, continue, …)
@@ -97,6 +100,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/santekno/specwave/internal/approval"
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/hub"
 	"github.com/santekno/specwave/internal/store"
@@ -137,6 +141,13 @@ type Options struct {
 	// Live gives GET /v1/state the pipeline's in-memory projection of a
 	// live session. Nil, or a session it does not hold, folds the log.
 	Live LiveStates
+	// Approvals is the approval broker (add-approval-broker, ARCHITECTURE
+	// §7.4): the hook route holds PermissionRequest through it and
+	// POST /v1/approvals/{id}/decision resolves its requests. It must record
+	// into Ingest's pipeline and count Hub's viewers (serve builds it so).
+	// Nil answers every PermissionRequest at once with an empty body, and
+	// every decision with 404.
+	Approvals *approval.Broker
 }
 
 // Health is the body of GET /healthz.
@@ -152,7 +163,7 @@ func NewHandler(opts Options) http.Handler {
 	s := newServer(opts)
 	s.handle("GET /healthz", Public, healthz(opts))
 	// Hooks carry no token (SEC-04 compensates: loopback peer, 1 MiB).
-	s.handle("POST "+HookPathPrefix+"{harness}", Public, hookHandler{in: opts.Ingest})
+	s.handle("POST "+HookPathPrefix+"{harness}", Public, hookHandler{in: opts.Ingest, approvals: opts.Approvals})
 	// The dashboard: "/" and its assets, with the CSP of ARCHITECTURE §11.
 	// Mounted for every method so that web.Handler, not the mux, answers
 	// non-GET requests (405 with the CSP headers, SEC-08). More specific
@@ -161,6 +172,7 @@ func NewHandler(opts Options) http.Handler {
 	// still apply.
 	s.handle("/", Public, web.Handler())
 	newLiveAPI(opts, s.logger).register(s)
+	s.handle("POST "+DecisionPattern, TokenRequired, decisionHandler{approvals: opts.Approvals})
 	return s
 }
 

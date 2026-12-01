@@ -24,7 +24,9 @@ needs to break one stops and asks the user for an explicit decision. Never work 
      and stay silent unless `SPECWAVE_DEBUG=1`. Every hook command ends in `|| true`. Never register
      `WorktreeCreate` (ADR-030): a failed hook on it breaks worktree creation.
 2. **Never decide for the user (SEC-07).** The approval broker never emits `allow`/`deny` by itself.
-   Timeout, shutdown, last viewer leaving, internal error all give an empty body.
+   Timeout, shutdown, last viewer leaving, internal error all give an empty body. Structural (ADR-049):
+   the hook handler never asks a responder about a `PermissionRequest`; only `Broker.Hold` answers it,
+   after a token-gated `Decide`.
 3. **Attach, never own (ADR-011, ADR-012, ADR-013).** No PTY, no launching the agent. Only channels back:
    `additionalContext` (note), `decision: "block"` on `SubagentStop` at most once per agent (note),
    `permissionDecision: "deny"` on `PreToolUse` (soft pause). Never `updatedInput`, never `allow`

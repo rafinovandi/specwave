@@ -72,9 +72,11 @@ func AdapterViolations(module string, pkgs []Package) []Violation {
 // this module, only internal/event (ARCHITECTURE §4: enrich, project and
 // store depend on event only; redact too, from add-secret-redaction, so
 // it stays harness-agnostic; and the SSE hub, which fans out events and
-// knows nothing else, from add-state-stream-api). Each entry covers its
-// subtree, so "internal/enrich" covers internal/enrich/... .
-var EventOnly = []string{"internal/store", "internal/project", "internal/enrich", "internal/redact", "internal/hub"}
+// knows nothing else, from add-state-stream-api; and the approval broker,
+// which renders nothing itself and so needs no adapter, from
+// add-approval-broker). Each entry covers its subtree, so "internal/enrich"
+// covers internal/enrich/... .
+var EventOnly = []string{"internal/store", "internal/project", "internal/enrich", "internal/redact", "internal/hub", "internal/approval"}
 
 // EventOnlyViolations returns every import, by a package in one of the
 // module-relative trees roots, of a module package other than

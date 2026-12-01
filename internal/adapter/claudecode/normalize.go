@@ -132,18 +132,6 @@ func New(opts Options) *Adapter {
 // Name returns Harness.
 func (a *Adapter) Name() string { return Harness }
 
-// Permission is a stub until add-approval-broker: it reports no request.
-func (a *Adapter) Permission(raw []byte) (*adapter.PermissionRequest, bool) {
-	return nil, false
-}
-
-// Decision is a stub until add-approval-broker: it renders an empty body for
-// every decision, so Claude Code shows its own prompt (SEC-07). It never
-// renders updatedInput, continue, or an allow.
-func (a *Adapter) Decision(d adapter.Decision) ([]byte, error) {
-	return nil, nil
-}
-
 // TranscriptPath returns the transcript of agentID in a session whose main
 // transcript is hint (the session's transcript_path). Claude Code writes a
 // sub-agent's transcript to <session transcript without .jsonl>/subagents/

@@ -148,6 +148,7 @@ func TestNewHandlerRoutes(t *testing.T) {
 		{pattern: "GET /v1/state", access: TokenRequired},
 		{pattern: "GET /v1/stream", access: TokenOrQuery},
 		{pattern: "GET /v1/sessions", access: TokenRequired},
+		{pattern: "POST /v1/approvals/{id}/decision", access: TokenRequired},
 	}
 	if len(s.routes) != len(want) {
 		t.Fatalf("routes = %+v, want %+v", s.routes, want)

@@ -354,8 +354,12 @@ func TestHookResponderSeam(t *testing.T) {
 		{name: "not JSON discarded", fixture: "stop.json", responders: []Responder{answer(`ok`)}, want: "{}", rejected: true},
 		{name: "two objects discarded", fixture: "stop.json", responders: []Responder{answer(`{}{}`)}, want: "{}", rejected: true},
 		{name: "wrong event name discarded", fixture: "post-tool-use-bash-subagent.json", responders: []Responder{answer(note)}, want: "{}", rejected: true},
+		// add-approval-broker: responders are never asked about a held event,
+		// so even a contract-shaped allow from one is not sent (SEC-07).
 		{name: "forbidden on held event gives empty", fixture: "permission-request.json",
-			responders: []Responder{answer(`{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"},"updatedPermissions":[]}}`)}, want: "", rejected: true},
+			responders: []Responder{answer(`{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"},"updatedPermissions":[]}}`)}, want: ""},
+		{name: "contract allow from a responder on held event gives empty", fixture: "permission-request.json",
+			responders: []Responder{answer(`{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`)}, want: ""},
 		{name: "panicking responder skipped", fixture: "stop.json", responders: []Responder{ResponderFunc(func(context.Context, Hook) ([]byte, bool) { panic("x") }), answer(`{"decision":"block","reason":"r"}`)}, want: `{"decision":"block","reason":"r"}`, panicNote: true},
 	}
 	for _, tt := range tests {

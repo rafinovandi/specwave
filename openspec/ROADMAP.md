@@ -78,7 +78,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 23 | `add-approval-broker` | `approval-broker` | FR-60…FR-65, SEC-07, ARCH §7.4 — **SEC** | go-backend | 10, 11, 12 |
+| 23 | `add-approval-broker` | `approval-broker` | FR-60…FR-65, SEC-07 (structural: only the broker answers a `PermissionRequest`), ARCH §7.4, `internal/approval` (`event` only), `POST /v1/approvals/{id}/decision` (`200`, `400`, `401`, `404`, `409`), `approval.decision` outcomes `allow`/`deny`/`expired`/`released` with `by` and `duration_ms`, adapter `Permission`/`Decision`, hold window used as given (ADR-024), ADR-049 — **SEC** | go-backend (+ harness-adapter, qa-engineer) | 10, 11, 12 (10 and 12 in flight when applied; stacked on 12) |
 | 24 | `add-approval-inbox-ui` | `approval-inbox` | FR-63, FR-65, FR-66 | frontend | 15, 23 |
 | 25 | `add-steering-queue` | `agent-steering` | FR-67…FR-6B, FR-6D, SEC-11 — **SEC** | go-backend | 03, 10, 11 |
 | 26 | `add-soft-pause` | `agent-pause` | FR-6C, SEC-12 — **SEC** | go-backend | 25 |

@@ -25,11 +25,13 @@ import (
 	"time"
 
 	"github.com/santekno/specwave/internal/adapter/claudecode"
+	"github.com/santekno/specwave/internal/approval"
 	"github.com/santekno/specwave/internal/config"
 	"github.com/santekno/specwave/internal/enrich/correlate"
 	"github.com/santekno/specwave/internal/enrich/stage"
 	"github.com/santekno/specwave/internal/enrich/transcript"
 	"github.com/santekno/specwave/internal/event"
+	"github.com/santekno/specwave/internal/hub"
 	"github.com/santekno/specwave/internal/store"
 )
 
@@ -89,11 +91,25 @@ func TestHookLoadMeter_NFR01(t *testing.T) { runHookLoad(t, loadMode{meter: true
 //	go test -count=1 -v -run TestHookLoadDuringReconcile_NFR01 ./internal/api -args -hook-load=60s
 func TestHookLoadDuringReconcile_NFR01(t *testing.T) { runHookLoad(t, loadMode{reconcile: true}) }
 
+// TestHookLoadApproval_NFR01 is TestHookLoad_NFR01 with the approval broker
+// composed as serve composes it (add-approval-broker task 6.3, FR-61): no
+// dashboard viewer is connected, and every agent's mix also holds the
+// recorded PermissionRequest, which must be answered at once with 200 and
+// an empty body and logged as one approval.request and one approval.decision
+// released by no_viewer. The NFR-01 bounds apply to the whole mix; the
+// PermissionRequest round trips are also logged on their own. Run the spec
+// length with -run 'TestHookLoadApproval_NFR01$' -args -hook-load=60s.
+func TestHookLoadApproval_NFR01(t *testing.T) { runHookLoad(t, loadMode{approvals: true}) }
+
+// permissionEvent marks a PermissionRequest body as loadBodiesWith encodes it.
+var permissionEvent = []byte(`"hook_event_name":"PermissionRequest"`)
+
 // loadMode selects what runs beside the hook load. The stage detector always
 // runs.
 type loadMode struct {
 	meter     bool // the context meter, with growing transcripts
 	reconcile bool // OpenSpec pollers against a slow fake CLI
+	approvals bool // the approval broker on, PermissionRequest in the mix (TestHookLoadApproval_NFR01)
 }
 
 // loadStage is the stage detector of the load runs: the production detector
@@ -126,14 +142,14 @@ func runHookLoad(t *testing.T, mode loadMode) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var skip []string // loadBodies always leaves out permission-request.json
+	var skip []string // permission-request.json is in the mix only with mode.approvals
 	if mode.reconcile {
 		// A session ends once. Replayed every 2.3 s per session, SessionEnd
 		// would stop that session's poller each time, mid-cycle, so no
 		// reconciliation would stay running, which is the scenario's premise.
 		skip = append(skip, "session-end.json")
 	}
-	bodies := loadBodies(t, agents, skip...)
+	bodies := loadBodiesWith(t, agents, mode.approvals, skip...)
 	var transcripts map[string]transcript.Format
 	stopAppend := func() {}
 	if meter {
@@ -164,7 +180,15 @@ func runHookLoad(t *testing.T, mode loadMode) {
 		t.Fatal(err)
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
-	h := NewHandler(Options{Port: port, Ingest: in})
+	hopts := Options{Port: port, Ingest: in}
+	if mode.approvals {
+		// serve's broker: the validated default window, viewers from a hub
+		// no client ever joins, decisions recorded into the pipeline.
+		hopts.Approvals = approval.New(approval.Options{
+			Hold: time.Duration(config.Default().Approval.HoldSeconds) * time.Second, Viewers: hub.New(hub.Options{}), Emit: in.Pipeline().Submit,
+		})
+	}
+	h := NewHandler(hopts)
 	var smu sync.Mutex
 	var server []time.Duration    // handler time, request read to response written
 	var bigServer []time.Duration // the same, 1 MiB bodies only (logged, see the end)
@@ -188,11 +212,12 @@ func runHookLoad(t *testing.T, mode loadMode) {
 	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: agents * 2}, Timeout: 5 * time.Second}
 
 	var (
-		mu        sync.Mutex
-		samples   []time.Duration
-		bigSample []time.Duration
-		bad       atomic.Int64
-		sent      atomic.Int64
+		mu         sync.Mutex
+		samples    []time.Duration
+		bigSample  []time.Duration
+		permSample []time.Duration // PermissionRequest round trips (also in samples)
+		bad        atomic.Int64
+		sent       atomic.Int64
 	)
 	// NFR-02 where measurable (stage 3): the peak of the Go runtime's resident
 	// estimate while the load runs. Partial scale only: 20 agents and 12,000
@@ -237,6 +262,13 @@ func runHookLoad(t *testing.T, mode loadMode) {
 				} else if a == 1 && i%10 == 0 {
 					body = small // one small secret-bearing body per second
 				}
+				// With no viewer a PermissionRequest is answered with an
+				// empty body (FR-61, SEC-07); every other hook with {}.
+				perm := mode.approvals && bytes.Contains(body, permissionEvent)
+				want := "{}"
+				if perm {
+					want = ""
+				}
 				start := time.Now()
 				res, err := client.Post(url, "application/json", bytes.NewReader(body))
 				d := time.Since(start)
@@ -247,7 +279,7 @@ func runHookLoad(t *testing.T, mode loadMode) {
 				}
 				b, _ := io.ReadAll(res.Body)
 				_ = res.Body.Close()
-				if res.StatusCode != http.StatusOK || string(b) != "{}" {
+				if res.StatusCode != http.StatusOK || string(b) != want {
 					bad.Add(1)
 				}
 				mu.Lock()
@@ -255,6 +287,9 @@ func runHookLoad(t *testing.T, mode loadMode) {
 					bigSample = append(bigSample, d)
 				} else {
 					samples = append(samples, d)
+				}
+				if perm {
+					permSample = append(permSample, d)
 				}
 				mu.Unlock()
 			}
@@ -293,7 +328,8 @@ func runHookLoad(t *testing.T, mode loadMode) {
 	// change.sync events from the pollers, which submit them like hook
 	// events, so they count as accepted.
 	var logged, derived, stageDerived, usage, unavailable, zero uint64
-	syncs := map[string]int{} // change.sync events per session (reconcile run)
+	var approvalRequests, approvalReleased uint64 // approval events (mode.approvals)
+	syncs := map[string]int{}                     // change.sync events per session (reconcile run)
 	for _, m := range metas {
 		last := ""
 		err := st2.ReadAfterFunc(m.SessionID, "", func(e event.Event) error {
@@ -313,6 +349,16 @@ func runHookLoad(t *testing.T, mode loadMode) {
 			}
 			if strings.Contains(string(e.Payload), fakeSecret) {
 				return fmt.Errorf("SEC-06: secret in the log: event %s", e.ID)
+			}
+			switch e.Kind {
+			case event.KindApprovalRequest:
+				approvalRequests++
+			case event.KindApprovalDecision:
+				var p struct{ Outcome, By string }
+				if err := json.Unmarshal(e.Payload, &p); err != nil || p.Outcome != string(approval.OutcomeReleased) || p.By != approval.ByNoViewer {
+					return fmt.Errorf("SEC-07: approval.decision %s with no viewer: %s, want released by no_viewer", e.ID, e.Payload)
+				}
+				approvalReleased++
 			}
 			if e.Kind == event.KindUsageTokens {
 				usage++
@@ -356,6 +402,17 @@ func runHookLoad(t *testing.T, mode loadMode) {
 	if stageDerived == 0 {
 		t.Error("the stage detector derived no event during the load: the hooks named no OpenSpec skill or command")
 	}
+	if mode.approvals {
+		sort.Slice(permSample, func(i, j int) bool { return permSample[i] < permSample[j] })
+		t.Logf("PermissionRequest with no viewer: %d round trips, p50 %s, p99 %s, max %s; logged %d approval.request, %d released by no_viewer",
+			len(permSample), pct(permSample, .5), pct(permSample, .99), pct(permSample, 1), approvalRequests, approvalReleased)
+		if len(permSample) == 0 || approvalRequests != uint64(len(permSample)) || approvalReleased != approvalRequests {
+			t.Errorf("FR-61: %d PermissionRequests answered, %d approval.request and %d released by no_viewer logged; want all equal and > 0",
+				len(permSample), approvalRequests, approvalReleased)
+		}
+	} else if approvalRequests != 0 || approvalReleased != 0 {
+		t.Errorf("no PermissionRequest in the mix, yet %d approval.request and %d approval.decision logged", approvalRequests, approvalReleased)
+	}
 	if logged-derived != stats.Accepted {
 		t.Errorf("FR-11: %d events in the logs (%d derived by the correlator and the stage detector), %d accepted", logged, derived, stats.Accepted)
 	}
@@ -380,7 +437,7 @@ func runHookLoad(t *testing.T, mode loadMode) {
 		t.Errorf("SEC-06: %d redaction failures", stats.RedactionFailed)
 	}
 	if bad.Load() != 0 {
-		t.Errorf("NFR-05: %d responses were not 200 {}", bad.Load())
+		t.Errorf("NFR-05: %d responses were not 200 {} (or 200 with an empty body for a PermissionRequest)", bad.Load())
 	}
 	if stats.Dropped != 0 || stats.Appended != stats.Accepted+derived {
 		t.Errorf("FR-11: accepted %d, appended %d (%d derived), dropped %d", stats.Accepted, stats.Appended, derived, stats.Dropped)
@@ -528,9 +585,16 @@ func openspecBodies(t *testing.T) []map[string]any {
 	return []map[string]any{expansion, bash}
 }
 
-// loadBodies gives each agent the recorded fixtures except the skip names,
-// with its own session (4 sessions) and agent id.
+// loadBodies gives each agent the recorded fixtures except the skip names
+// and the PermissionRequest, with its own session (4 sessions) and agent id.
 func loadBodies(t *testing.T, agents int, skip ...string) [][][]byte {
+	t.Helper()
+	return loadBodiesWith(t, agents, false, skip...)
+}
+
+// loadBodiesWith is loadBodies, plus the recorded PermissionRequest when
+// permission is set (held with a viewer; answered at once without one).
+func loadBodiesWith(t *testing.T, agents int, permission bool, skip ...string) [][][]byte {
 	t.Helper()
 	// The OpenSpec hooks come first: an agent posts every body of its list
 	// in turn but a short run (3 s is 30 posts) does not get through a list
@@ -538,7 +602,7 @@ func loadBodies(t *testing.T, agents int, skip ...string) [][][]byte {
 	// ten), so bodies at the end would never be sent.
 	base := openspecBodies(t)
 	for _, name := range fixtureNames(t) {
-		if name == "permission-request.json" || slices.Contains(skip, name) {
+		if (name == "permission-request.json" && !permission) || slices.Contains(skip, name) {
 			continue // a PermissionRequest is held, not observational
 		}
 		var m map[string]any

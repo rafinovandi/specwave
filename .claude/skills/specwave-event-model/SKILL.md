@@ -33,7 +33,8 @@ Kinds (30, `event.Kinds()`, `event.Known(k)`): `session.start/end`, `stage.enter
 Payload keys are harness-neutral (ARCH §5 "Payload keys"): `tool`, `call_id`, `summary` (≤ 200
 chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `duration_ms`,
 `child_type`, `child_id`, `background`, `status`, `prompt`, `prompt_hash`, `prompt_len`,
-`request_id` (= event id on `approval.request`), `command`, `task_id`, `subject`, `text`, `exit`,
+`request_id` (= event id on `approval.request`; `approval.decision` adds `outcome` `allow`/`deny`/`expired`/`released`,
+`by` `user`/`timeout`/`no_viewer`/`viewer_left`/`cancelled`/`shutdown`/`error`, `duration_ms`), `command`, `task_id`, `subject`, `text`, `exit`,
 `resumed`, `background_count`, `cwd`, `permission_mode`, `source`, `reason`, `transcript_path`,
 `model`. Absent keys are omitted, never empty. With capture off every content key `K` (`input`,
 `output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`) becomes
