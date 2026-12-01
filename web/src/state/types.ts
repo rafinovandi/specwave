@@ -19,6 +19,9 @@ export type AgentStatus = 'queued' | 'running' | 'blocked' | 'done' | 'failed';
 export type RequestStatus = 'pending' | 'resolved';
 export type NoteStatus = 'queued' | 'delivered' | 'expired' | 'withdrawn';
 export type StageStatus = 'queued' | 'running' | 'done' | 'blocked' | 'failed';
+/** A workflow run's projected status (FR-36); a launch shows as running. */
+export type WorkflowStatus = 'running' | 'done' | 'failed' | 'unknown';
+export type WorkflowLink = 'explicit' | 'inferred' | '';
 
 export interface Session {
   id: string;
@@ -71,6 +74,10 @@ export interface Agent {
   runs: number;
   /** Id of the agent's run group, "" for none (FR-32). */
   group: string;
+  /** Run id of the agent's workflow run, "" for none (FR-37). */
+  workflow_run: string;
+  /** How the agent was linked to its run: explicit, inferred, or "" (FR-37). */
+  workflow_link: WorkflowLink;
   started_at: Time;
   ended_at: Time;
 }
@@ -91,6 +98,23 @@ export interface Group {
   runs: number;
   /** The member with the latest started_at, ties to the later member. */
   latest: string;
+}
+
+/** A harness workflow run (FR-36): background agents started by one workflow call. */
+export interface WorkflowRun {
+  run_id: string;
+  task_id: string;
+  name: string;
+  summary: string;
+  status: WorkflowStatus;
+  error: string;
+  /** The agent that launched the run. */
+  agent_id: string;
+  /** Linked agent ids, in order of linking (FR-37). */
+  members: string[];
+  started_at: Time;
+  /** Set on done or failed; null otherwise. */
+  ended_at: Time;
 }
 
 export interface Message {
@@ -125,6 +149,7 @@ export interface Dropped {
   changes: number;
   requests: number;
   notes: number;
+  workflows: number;
 }
 
 /**
@@ -145,6 +170,8 @@ export interface State {
   agents: Dict<Agent>;
   /** Run groups by id (FR-32). */
   groups: Dict<Group>;
+  /** Workflow runs by run id (FR-36, FR-37). */
+  workflows: Dict<WorkflowRun>;
   /** Oldest first, newest last; at most 1,000. */
   messages: Message[];
   requests: Dict<Request>;

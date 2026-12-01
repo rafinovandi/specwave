@@ -29,6 +29,8 @@
       "notes": [],
       "runs": 1,
       "group": "am0000000000000a",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:00.300Z",
       "ended_at": "2026-11-30T14:00:00.400Z"
     },
@@ -50,6 +52,8 @@
       "notes": [],
       "runs": 1,
       "group": "am0000000000000b",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:05.700Z",
       "ended_at": "2026-11-30T14:00:05.800Z"
     },
@@ -71,6 +75,8 @@
       "notes": [],
       "runs": 2,
       "group": "am00000000000b01",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:07.900Z",
       "ended_at": "2026-11-30T14:00:08.000Z"
     },
@@ -92,6 +98,8 @@
       "notes": [],
       "runs": 1,
       "group": "am00000000000b02",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:08.300Z",
       "ended_at": null
     },
@@ -113,6 +121,8 @@
       "notes": [],
       "runs": 1,
       "group": "am00000000000r01",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:06.100Z",
       "ended_at": "2026-11-30T14:00:06.200Z"
     },
@@ -134,6 +144,8 @@
       "notes": [],
       "runs": 1,
       "group": "am00000000000r01",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:06.500Z",
       "ended_at": "2026-11-30T14:00:06.600Z"
     },
@@ -155,6 +167,8 @@
       "notes": [],
       "runs": 1,
       "group": "am00000000000r01",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:06.900Z",
       "ended_at": "2026-11-30T14:00:07.000Z"
     },
@@ -176,6 +190,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T14:00:00.100Z",
       "ended_at": "2026-11-30T14:00:08.600Z"
     }
@@ -239,6 +255,7 @@
       "latest": "am00000000000r03"
     }
   },
+  "workflows": {},
   "messages": [
     {
       "id": "01M8PC2R1C0000000000000001",
@@ -434,7 +451,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

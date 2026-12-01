@@ -934,8 +934,8 @@ describe('FR-84: a card that closes under the user is announced', () => {
 describe('FR-82: every inbox string is used', () => {
   it('each inbox.* and status.* key is read by the sources', () => {
     const src = ['components/ApprovalInbox.tsx', 'components/AgentText.tsx', 'components/StatusBadge.tsx'].map(srcFile).join('\n');
-    // The agent and note words (status.queued ... status.expired) are looked up by template in StatusBadge and checked in its tests.
-    const shared = /^status\.(queued|running|blocked|done|failed|paused|delivered|expired)$/;
+    // The agent, workflow run, and note words (status.queued ... status.expired) are looked up by template in StatusBadge and checked in its tests.
+    const shared = /^status\.(queued|running|blocked|done|failed|paused|unknown|delivered|expired)$/;
     const dead = Object.keys(en).filter((k) => /^(inbox|status)\./.test(k) && !shared.test(k) && k !== 'inbox.title' && !src.includes(`'${k}'`));
     expect(dead).toEqual([]);
   });

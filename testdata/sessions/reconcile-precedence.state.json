@@ -69,11 +69,14 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-30T03:00:00.000Z",
       "ended_at": null
     }
   },
   "groups": {},
+  "workflows": {},
   "messages": [],
   "requests": {},
   "cursor": "01JDK3W8Q2M7X4T9B6N5Y00021",
@@ -81,7 +84,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

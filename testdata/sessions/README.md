@@ -53,6 +53,11 @@ Each session is a pair with the same `<name>`:
 | `run-groups-members` | run-group recount rules that only show in the final state when each has its own group (FR-32): two `tester` runs started in the same millisecond (`latest` the later member); a resume of the earlier `worker` run after a later one started (`latest` moves back to it, `runs` 3); a `builder` resume in the same millisecond as the other run's start (tie: `latest` stays the later member, not the resumed one); the latest of three `reviewer` runs, not the first, corrected to another parent (the group keeps its id, `runs` 2, `latest` recounted to the second run) and joining that parent's existing `reviewer` group |
 | `approval-broker` | **generated** (`TestApprovalGolden` in `internal/api/approval_golden_test.go`, add-approval-broker, from the recorded Claude Code 2.1.332 `PermissionRequest` through the `claudecode` adapter and the real `internal/approval` broker; regenerate with `go test ./internal/api -run TestApprovalGolden -update-approval`): the broker's `approval.decision` events for each path, payload `request_id`, `outcome`, `by`, `duration_ms`: approved by `user` after 8 s (`duration_ms` 8000), denied by `user`, `expired` by `timeout` (120000), `released` by `viewer_left`, by `no_viewer` (same millisecond as its request, the next id), and by `shutdown`; requests from two sub-agents and `main`, capture off (`command_hash`/`input_hash` only); every agent `blocked` during its hold and live after |
 | `context-meter` | `usage.tokens` (FR-50, FR-51, FR-52, `add-context-meter`): peak and window set; no `window` (unknown model) gives `context_window` 0; a zero, string, fractional, negative, above 2^53 - 1, or wrong-case `peak_context_tokens` changes nothing; `3000.0` and `2e5` are whole numbers; `unavailable: true` hides the meter (both 0), the string `"true"` does not; a lower later peak replaces the higher one (latest wins); a window of `-5` reads as 0; a payload that is not an object; duplicate keys (last wins); a reading after `agent.stop` still applies; an agent first seen by `usage.tokens` stays `queued`; 2^53 - 1 kept. A later reading for `a1` or `main` overwrites most of those, so each rule also has an agent whose last event it is (the expected state can only show the last one): `r-rejects` (100 / 200,000, then a zero, `"7"`, `2500.5`, `-3`, 2^53, wrong-case, `true`, `[7]` or `null` peak, a non-object payload, and no peak, each with `window` 1: stays 100 / 200,000), `r-whole` (`3000.0` / `2e5` after 100 / 1,000), `r-lower` (9,000 then 8,000: 8,000), `r-nowindow` (no `window`: 0), `r-negwindow` (`-5`: 0), `r-hide` (`unavailable: true`: 0 / 0), `r-hide-numbers` (`unavailable: true` with numbers in the same event: 0 / 0), `r-flag-one` (`unavailable: 1` is not the flag: 110 / 200,000) |
+| `workflow-one-run` | **generated** (`TestWorkflowGoldens` in `internal/api/workflow_golden_test.go`, as are the four below, from the recorded Claude Code 2.1.332 workflow payloads of `spike-workflow-hooks` through the `claudecode` adapter and `internal/enrich/correlate`; regenerate with `go test ./internal/api -run TestWorkflowGoldens -update-workflow`; add-workflow-runs, FR-36, FR-37): a `Workflow` launch (`workflow.run` `launched`), three workflow agents linked `inferred` at `agent.spawn` (one run in flight) and `explicit` at `agent.stop` (the run in the transcript path), the `completed` notification (derived `workflow.run` `done`, `ended_at` set), capture on |
+| `workflow-failed-run` | a launch whose result has an `error` (`failed` at once, `ended_at` = launch, no members); a second run whose agent stops, then the main `turn_end` no longer lists it (`unknown`), then its `failed` notification (`failed`); capture off (`error_hash` only, so `error` stays `""`) |
+| `workflow-two-runs` | two runs in flight: two agents start with no link, each linked `explicit` at its stop to its own run; both `completed` |
+| `workflow-beside-agent` | a run in flight and a foreground `Agent` call: the `general-purpose` agent takes the `Agent` call's parent and no run link; the workflow agent is linked `inferred`; the session ends with the run still listed (`unknown`) |
+| `workflow-no-end-signal` | one run, one agent linked `inferred`, `session.end` with no end signal: `unknown`, `ended_at` `null` |
 | `utf8-replacement` | **hand-written** (its log holds raw invalid UTF-8 bytes `0xFF` and `0x80`, so no Go generator writes it): payload strings read as U+FFFD for an invalid byte and for lone surrogate escapes (`summary`, request `summary`, `command`, `by`, message text, `from`, `via`); a `call_id` and a `request_id` that differ only in which lone surrogate they hold, which match after replacement (the activity is cleared, the request is resolved); a message cut at 2,000 code points right after a U+FFFD from an invalid byte; high-high-low and reversed pairs |
 
 ## Comparing
@@ -116,7 +121,7 @@ Times are UTC with exactly three fractional digits
 (`2026-11-28T03:14:15.100Z`, what `Date.prototype.toISOString` writes);
 sub-millisecond digits are dropped. A time whose UTC year is outside
 0000–9999 is stored and written as `null`. `dropped` is
-`{agents, changes, requests, notes}`, each a count of events (not of distinct
+`{agents, changes, requests, notes, workflows}`, each a count of events (not of distinct
 ids) whose new entry a cap refused. `openspec` is `{state, reason, version, notice}`, four
 strings that stay `""` until a `change.sync` carries a status.
 
@@ -127,6 +132,8 @@ hazards below for how to count):
 |---|---|
 | 2,000 (content) | `session.cwd`, `agent.activity`, `request.tool`, `request.command`, `request.summary`, `message.text` (with `truncated`), note `text` (no flag) |
 | 256 (identifiers) | `openspec.state`, `reason`, `version`, `notice` (payload `openspec.*`); the event's `id` (so `cursor` and `message.id`), `session_id`, `harness`, `harness_version`, `change_id`, `agent.id`, `type`, `model`, `parent_id`, `parent_source`; payload `permission_mode`, `reason` → `end_reason`, `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`, `note_id` |
+| 2,000 (content, workflow) | payload `summary` → `workflows[*].summary`, `error` → `workflows[*].error` |
+| 256 (identifiers, workflow) | payload `run_id`, `task_id`, `name`, `workflow_run_id` |
 
 Envelope identifiers are cut before any rule runs, so the cut value is the map
 key, and two ids equal after the cut are one entry. Payload identifiers are cut
@@ -140,10 +147,11 @@ when read, before they are compared or used as a key.
 | resolved requests | 1,000 | after a decision makes it 1,001, remove the resolved request with the oldest `decided_at` (a `null` `decided_at` is Go's zero time, year 1, so it sorts before every time except one in year 0000, which sorts before `null`), ties broken by the smaller id in code-point order (Go's byte order on UTF-8; in JavaScript compare `Array.from` code points, not `<`, which orders UTF-16 units); computed from the state alone, so a reducer resynchronised from `/v1/state` removes the same one |
 | messages | 1,000 | drop the oldest (below); not counted in `dropped` |
 | notes per agent | 20 | a new note first removes the agent's oldest note that is not `queued` (delivered, expired, or withdrawn); when all 20 are `queued`, the new note adds nothing: `dropped.notes` + 1 |
+| workflow runs | 256 | a `workflow.run` naming a new `run_id` creates no run: `dropped.workflows` + 1; an existing run still updates |
 
 **Every event.** The identifier limits above apply, and `ts` becomes its
 stored form. `cursor` becomes the event's `id`. If the kind is not one of
-the 30 v0 kinds, or is `note`, nothing else changes.
+the 31 v0 kinds, or is `note`, nothing else changes.
 
 **Every other event** (before its kind rule):
 
@@ -184,9 +192,10 @@ out:
 | Kind | Rule |
 |---|---|
 | `session.start` | `cwd`, `permission_mode` set when non-empty; `started_at` set only if `null`; `ended_at` → `null`, `end_reason` → `""`; agent → *live*, `ended_at` → `null` |
-| `session.end` | `session.ended_at` = ts, `end_reason` = payload `reason`; agent → `done` unless `failed`, activity cleared, `ended_at` = ts; **every** agent of the session (not only the event's) → `paused: false` (the server drops the session's pauses here, add-soft-pause) |
-| `agent.spawn` | agent → *live*, `runs` + 1, `started_at` = ts, `ended_at` → `null`, activity cleared |
-| `agent.stop` | agent → `failed` if payload `exit` is exactly `"error"` or `"failed"`, else `done`; activity cleared; `ended_at` = ts; `paused: false` |
+| `session.end` | `session.ended_at` = ts, `end_reason` = payload `reason`; every `workflows[*]` with `status: "running"` → `"unknown"` (no end signal; never `done` from time); agent → `done` unless `failed`, activity cleared, `ended_at` = ts; **every** agent of the session (not only the event's) → `paused: false` (the server drops the session's pauses here, add-soft-pause) |
+| `agent.spawn` | *workflow link* (below); agent → *live*, `runs` + 1, `started_at` = ts, `ended_at` → `null`, activity cleared |
+| `agent.stop` | *workflow link* (below); agent → `failed` if payload `exit` is exactly `"error"` or `"failed"`, else `done`; activity cleared; `ended_at` = ts; `paused: false` |
+| `workflow.run` | `id` = payload `run_id` (identifier), `st` = payload `status`; when `id` is `""` or `st` is not one of `launched running done failed unknown`, nothing. If `workflows[id]` is absent: when 256 runs are held, nothing but `dropped.workflows` + 1; else create `{run_id: id, task_id: "", name: "", summary: "", status: "", error: "", agent_id: agent id or "", members: [], started_at: ts, ended_at: null}`. Then `task_id`, `name` (identifiers), `summary`, `error` (content) are each overwritten when the payload's value is non-empty. `status` = `running` for `launched` or `running` (and `ended_at` → `null`), `done` or `failed` (and `ended_at` = ts), or `unknown` (`ended_at` kept) |
 | `tool.pre` | `activity` = payload `summary`, or `tool` when `summary` is `""`; `activity_call_id` = payload `call_id`; `queued` → *live* |
 | `tool.post`, `tool.fail` | clear `activity` and `activity_call_id` when the agent's `activity_call_id` is `""`, the payload `call_id` is `""`, or they are equal; `queued` → *live* |
 | `approval.request` | `id` = payload `request_id`, or the event id when that is `""`. If `requests[id]` is **pending**, nothing (first wins: its tool, command, and summary never change, and the repeating agent is not blocked). If it is **resolved**, it is removed and the new request takes its place (whichever agent sends it). Then, if 256 requests are pending, nothing but `dropped.requests` + 1. Else `requests[id]` = `{status: "pending", agent_id: agent id or "", change_id: event change_id if in changes else "", tool, command, summary, requested_at: ts}` (`summary` is payload `summary` cut like `command`, `""` when absent; it carries the arguments of a tool with no `command`, such as Write or WebFetch, FR-63; with content capture off the adapter sets it to the tool name); agent → `blocked` |
@@ -204,6 +213,18 @@ out:
 
 All other v0 kinds get only the common rules until the change that owns them
 adds a rule (worktree, tasks).
+
+**Workflow link (FR-37)**, inside the `agent.spawn` and `agent.stop` rules,
+with the agent (skipped when there is none): `id` = payload
+`workflow_run_id` (identifier), `link` = payload `workflow_link`. When
+`workflows[id]` is absent, or `link` is not exactly `explicit` or
+`inferred`, nothing. When the agent's `workflow_link` is `explicit` and
+`link` is `inferred`, nothing (an explicit link is never replaced by an
+inference). Otherwise, when the agent's `workflow_run` is not `id`: remove
+the agent's id from `workflows[agent.workflow_run].members` if that run
+exists (keeping order), and append it to `workflows[id].members` unless it
+is already there. Then `workflow_run` = `id`, `workflow_link` = `link`. A
+link naming a run that is not (yet) in `workflows` is never remembered.
 
 **Run groups (FR-32)**, after the kind rule, for every known non-`note`
 event that has an agent (the capped-out case has none). A run group is the

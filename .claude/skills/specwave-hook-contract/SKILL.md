@@ -64,9 +64,13 @@ TRD R11): `Workflow` fires `PreToolUse`/`PostToolUse` like any tool; the `PostTo
 has `status`, `taskId`, `taskType`, `workflowName`, `runId`, `summary`, `transcriptDir`, `scriptPath`.
 Workflow agents fire `SubagentStart`/`SubagentStop` (`agent_type` `workflow-subagent`, or the script's
 `agentType`) with no run field; the run id is only in the `SubagentStop` `agent_transcript_path`
-(`<session>/subagents/workflows/<runId>/agent-<id>.jsonl`, which the adapter does not yet accept). The
-run end is a `task_notification` (`completed` or `failed`); `background_tasks` entries have `type`
-`workflow`. A syntax-error script fires no hook. Adapter support is `add-workflow-runs`.
+(`<session>/subagents/workflows/<runId>/agent-<id>.jsonl`, which the adapter accepts as a transcript path
+and maps to `workflow_run_id` + `workflow_link: explicit` on `agent.stop`). The `Workflow` `PostToolUse`
+also gives `workflow.run` (`launched`, or `failed` with `error`); `runId`, `taskId`, `workflowName`,
+`summary`, `scriptPath` map to neutral keys and stay in the adapter. The run end is a `task_notification`
+(`completed` or `failed`); `background_tasks` entries have `type` `workflow` and their ids go out as
+`workflow_task_ids` on `Stop`/`SubagentStop`. A syntax-error script fires no hook; a cloud
+`remote_launched` run has no `runId`, so no run card. Hook answers are unchanged (`{}`). ADR-059.
 
 Summary keys tried in `tool_input`: `command`, `file_path`, `notebook_path`, `url`, `pattern`,
 `path`, `query`, `description` (Agent: `description`, `subagent_type`); five of these are from the

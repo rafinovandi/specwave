@@ -35,6 +35,8 @@ const (
 	// note beyond it removes the agent's oldest note that is no longer
 	// queued; when all are queued it is refused (Dropped.Notes + 1).
 	MaxNotesPerAgent = 20
+	// MaxWorkflows caps the workflow runs State holds (FR-36).
+	MaxWorkflows = 256
 	// ResolvedRequestCapacity is the number of resolved requests kept. Beyond
 	// it the resolved request with the oldest decided_at (then the smallest
 	// id) is removed, a rule that needs nothing but State itself.
@@ -70,15 +72,17 @@ const (
 // slices as [] (never null), so the Go and TypeScript reducers produce the
 // same document. Map keys are sorted by encoding/json.
 type State struct {
-	Session  Session             `json:"session"`
-	Changes  map[string]*Change  `json:"changes"`
-	Agents   map[string]*Agent   `json:"agents"`
-	Groups   map[string]*Group   `json:"groups"`   // run groups by id (FR-32)
-	Messages []Message           `json:"messages"` // ring of MessageCapacity, oldest first, newest last
-	Requests map[string]*Request `json:"requests"`
-	Cursor   string              `json:"cursor"` // id of the last applied event (FR-83)
-	Dropped  Dropped             `json:"dropped"`
-	OpenSpec OpenSpecStatus      `json:"openspec"` // OpenSpec availability and version notice (FR-25, FR-26)
+	Session Session            `json:"session"`
+	Changes map[string]*Change `json:"changes"`
+	Agents  map[string]*Agent  `json:"agents"`
+	Groups  map[string]*Group  `json:"groups"` // run groups by id (FR-32)
+	// Workflows holds the harness's workflow runs by run id (FR-36, FR-37).
+	Workflows map[string]*WorkflowRun `json:"workflows"`
+	Messages  []Message               `json:"messages"` // ring of MessageCapacity, oldest first, newest last
+	Requests  map[string]*Request     `json:"requests"`
+	Cursor    string                  `json:"cursor"` // id of the last applied event (FR-83)
+	Dropped   Dropped                 `json:"dropped"`
+	OpenSpec  OpenSpecStatus          `json:"openspec"` // OpenSpec availability and version notice (FR-25, FR-26)
 
 	// idx counts pending and resolved requests so status rules are O(1). It
 	// is derived from Requests, never encoded, and rebuilt by Apply when it
@@ -86,14 +90,15 @@ type State struct {
 	idx *requestIndex
 }
 
-// Dropped counts events whose new agent, change, pending request or note
-// was refused because its cap was reached. It counts events, not distinct
+// Dropped counts events whose new agent, change, pending request, note or
+// workflow run was refused because its cap was reached. It counts events, not distinct
 // ids.
 type Dropped struct {
-	Agents   int `json:"agents"`
-	Changes  int `json:"changes"`
-	Requests int `json:"requests"`
-	Notes    int `json:"notes"`
+	Agents    int `json:"agents"`
+	Changes   int `json:"changes"`
+	Requests  int `json:"requests"`
+	Notes     int `json:"notes"`
+	Workflows int `json:"workflows"`
 }
 
 // requestIndex is derived from State.Requests.
@@ -167,8 +172,40 @@ type Agent struct {
 	Notes          []Note `json:"notes"`
 	Runs           int    `json:"runs"`  // number of agent.spawn events
 	Group          string `json:"group"` // id of its run group, "" for none (FR-32)
-	StartedAt      Time   `json:"started_at"`
-	EndedAt        Time   `json:"ended_at"` // null until agent.stop or session.end
+	// WorkflowRun is the run id of the workflow run the agent belongs to, ""
+	// for none; WorkflowLink is how it was linked: explicit (the harness
+	// named the run) or inferred (one run in flight), "" for none (FR-37).
+	WorkflowRun  string `json:"workflow_run"`
+	WorkflowLink string `json:"workflow_link"`
+	StartedAt    Time   `json:"started_at"`
+	EndedAt      Time   `json:"ended_at"` // null until agent.stop or session.end
+}
+
+// Workflow run statuses in the projection (FR-36). A launch is shown as
+// running.
+const (
+	WorkflowRunning = "running"
+	WorkflowDone    = "done"
+	WorkflowFailed  = "failed"
+	WorkflowUnknown = "unknown"
+)
+
+// WorkflowRun is one harness workflow run (FR-36): a group of background
+// agents started by one workflow tool call.
+type WorkflowRun struct {
+	RunID   string `json:"run_id"`
+	TaskID  string `json:"task_id"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	Status  string `json:"status"` // running | done | failed | unknown
+	Error   string `json:"error"`
+	// AgentID is the agent that launched the run.
+	AgentID string `json:"agent_id"`
+	// Members are the ids of the agents linked to the run, in order of
+	// linking (FR-37).
+	Members   []string `json:"members"`
+	StartedAt Time     `json:"started_at"`
+	EndedAt   Time     `json:"ended_at"` // set on done or failed; null otherwise
 }
 
 // Note is a steering note addressed to an agent (steer.* events, FR-6A),
@@ -214,12 +251,13 @@ type Request struct {
 // form has {} and [] rather than null.
 func New() State {
 	return State{
-		Changes:  map[string]*Change{},
-		Agents:   map[string]*Agent{},
-		Groups:   map[string]*Group{},
-		Messages: []Message{},
-		Requests: map[string]*Request{},
-		idx:      &requestIndex{pending: map[string]int{}},
+		Changes:   map[string]*Change{},
+		Agents:    map[string]*Agent{},
+		Groups:    map[string]*Group{},
+		Workflows: map[string]*WorkflowRun{},
+		Messages:  []Message{},
+		Requests:  map[string]*Request{},
+		idx:       &requestIndex{pending: map[string]int{}},
 	}
 }
 
@@ -261,6 +299,16 @@ func (s State) Clone() State {
 		gc.Agents = append(make([]string, 0, len(g.Agents)), g.Agents...)
 		out.Groups[k] = &gc
 	}
+	out.Workflows = make(map[string]*WorkflowRun, len(s.Workflows))
+	for k, w := range s.Workflows {
+		if w == nil {
+			out.Workflows[k] = nil
+			continue
+		}
+		wc := *w
+		wc.Members = append(make([]string, 0, len(w.Members)), w.Members...)
+		out.Workflows[k] = &wc
+	}
 	out.Messages = append(make([]Message, 0, len(s.Messages)), s.Messages...)
 	out.Requests = make(map[string]*Request, len(s.Requests))
 	for k, r := range s.Requests {
@@ -293,6 +341,9 @@ func (s *State) normalize() {
 	}
 	if s.Groups == nil {
 		s.Groups = map[string]*Group{}
+	}
+	if s.Workflows == nil {
+		s.Workflows = map[string]*WorkflowRun{}
 	}
 	if s.Messages == nil {
 		s.Messages = []Message{}

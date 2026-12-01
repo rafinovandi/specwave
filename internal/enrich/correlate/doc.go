@@ -45,6 +45,15 @@
 //     "inferred";
 //  5. none: parent "main", source "unknown".
 //
+// Then, only for an agent that rule 5 left unmatched (no harness-named
+// parent, no spawn call result naming it):
+//
+//  6. workflow run: with exactly one workflow run in flight in the session,
+//     the agent.spawn payload gains workflow_run_id and workflow_link
+//     "inferred"; with none or several, no link (workflow.go, FR-37, TRD
+//     R2). The explicit link comes from the adapter at agent.stop, where
+//     the harness names the run in the agent's transcript path.
+//
 // Claude Code 2.1.332 puts neither call_id nor prompt_hash on SubagentStart,
 // so links start as rule 3 or 4. The spawn call's tool.post then carries
 // child_id, the harness's own call → agent link, and the link becomes
@@ -61,6 +70,17 @@
 // that call's brief is sent and the call the agent had taken goes back to
 // the pending intents, for its own agent. A brief already sent stays in the
 // log.
+//
+// # Workflow runs
+//
+// The correlator keeps the session's workflow runs from the adapter's
+// workflow.run events and derives a workflow.run status event when a
+// task_notification note names a run (by task id or Workflow call id):
+// completed gives done; failed, killed and cancelled give failed. A
+// running run that the orchestrator's turn_end no longer lists among its
+// background tasks becomes unknown. Each status is emitted once per
+// change, and a done or failed run never changes again. Runs are capped at
+// MaxWorkflowRuns.
 //
 // # Provenance
 //

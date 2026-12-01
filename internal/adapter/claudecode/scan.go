@@ -164,6 +164,36 @@ func arrayLen(d []byte) (int, bool) {
 	return 0, false
 }
 
+// arrayElems calls fn with each element of the JSON array in d (already
+// valid), in order, until fn returns false. It reports whether d is an
+// array.
+func arrayElems(d []byte, fn func(elem []byte) bool) bool {
+	i := skipWS(d, 0)
+	if i >= len(d) || d[i] != '[' {
+		return false
+	}
+	i = skipWS(d, i+1)
+	if i < len(d) && d[i] == ']' {
+		return true
+	}
+	for i < len(d) {
+		ve := valueEnd(d, i)
+		if ve < 0 {
+			return false
+		}
+		if !fn(d[i:ve]) {
+			return true
+		}
+		i = skipWS(d, ve)
+		if i < len(d) && d[i] == ',' {
+			i = skipWS(d, i+1)
+			continue
+		}
+		return i < len(d) && d[i] == ']'
+	}
+	return false
+}
+
 // jsonString decodes the JSON string literal v (with quotes) exactly as
 // encoding/json does: escapes resolved, a surrogate pair combined, a lone
 // surrogate and each invalid UTF-8 byte replaced by U+FFFD

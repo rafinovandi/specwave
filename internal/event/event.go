@@ -45,14 +45,30 @@ const (
 	StatusFailed  = "failed"
 )
 
+// Workflow run status values: the status key of a KindWorkflowRun payload
+// (FR-36). launched is the harness's launch report; the projection shows it
+// as running.
+const (
+	WorkflowLaunched = "launched"
+	WorkflowRunning  = "running"
+	WorkflowDone     = "done"
+	WorkflowFailed   = "failed"
+	WorkflowUnknown  = "unknown"
+)
+
 var (
-	parentSources = [...]string{ParentExplicit, ParentInferred, ParentUnknown}
-	stageIDs      = [...]string{StageExplore, StagePropose, StageSpecs, StageDesign, StageTasks, StageApply, StageVerify, StageArchive}
-	stageStatuses = [...]string{StatusQueued, StatusRunning, StatusDone, StatusBlocked, StatusFailed}
+	workflowStatuses = [...]string{WorkflowLaunched, WorkflowRunning, WorkflowDone, WorkflowFailed, WorkflowUnknown}
+	parentSources    = [...]string{ParentExplicit, ParentInferred, ParentUnknown}
+	stageIDs         = [...]string{StageExplore, StagePropose, StageSpecs, StageDesign, StageTasks, StageApply, StageVerify, StageArchive}
+	stageStatuses    = [...]string{StatusQueued, StatusRunning, StatusDone, StatusBlocked, StatusFailed}
 )
 
 // ParentSources returns the allowed Agent.ParentSource values.
 func ParentSources() []string { return append([]string(nil), parentSources[:]...) }
+
+// WorkflowStatuses returns the allowed status values of a KindWorkflowRun
+// payload.
+func WorkflowStatuses() []string { return append([]string(nil), workflowStatuses[:]...) }
 
 // StageIDs returns the allowed Stage.ID values in workflow order.
 func StageIDs() []string { return append([]string(nil), stageIDs[:]...) }

@@ -3,17 +3,22 @@
 // DOM. Nothing here writes state.
 import { compareCodePoints } from '../state/text';
 import { get, has, MAIN_AGENT_ID } from '../state/store';
-import type { Agent, Group, State } from '../state/types';
+import type { Agent, Group, State, WorkflowRun } from '../state/types';
 import type { BadgeStatus } from './StatusBadge';
 
 /** How a card is joined to its parent: solid wire for `explicit`, dashed for the others (FR-31). */
 export type Link = 'explicit' | 'inferred' | 'unknown';
 
 export interface Card {
-  /** Card key: the run group's id, else the agent's id. */
+  /** Card key: the run group's id, else the agent's id; `wf:<run id>` for a workflow run (FR-36). */
   key: string;
-  /** The agent the card shows: the group's latest member, or the agent itself. */
+  /**
+   * The agent the card shows: the group's latest member, or the agent itself.
+   * For a workflow run card, a stand-in built from the run (id = key, no type).
+   */
   agent: Agent;
+  /** The workflow run a workflow run card shows, null for an agent card (FR-36). */
+  workflow: WorkflowRun | null;
   /** Every member of the run group still in the projection, in order of joining (one agent when not grouped). */
   members: Agent[];
   /** Total runs (FR-32): the group's, else the agent's. */
@@ -65,14 +70,63 @@ function startedKey(a: Agent): number {
   return a.started_at === null ? Number.NEGATIVE_INFINITY : Date.parse(a.started_at);
 }
 
-/** The run group an agent belongs to, when the group lists it (FR-32). */
+/** The key prefix of a workflow run card. Agent ids never hold a colon (event.ValidIdent). */
+export const WORKFLOW_KEY_PREFIX = 'wf:';
+
+/** The card key of a workflow run. */
+export function workflowKey(runId: string): string {
+  return WORKFLOW_KEY_PREFIX + runId;
+}
+
+/** The workflow run an agent is a member of, when the run is in the projection (FR-37). */
+function runOf(state: State, agent: Agent): WorkflowRun | undefined {
+  return agent.workflow_run === '' ? undefined : get(state.workflows, agent.workflow_run);
+}
+
+/**
+ * The run group an agent belongs to, when the group lists it (FR-32). A
+ * workflow run member is drawn under its run instead, never in a run group.
+ */
 function groupOf(state: State, agent: Agent): Group | undefined {
+  if (runOf(state, agent) !== undefined) return undefined;
   const g = agent.group === '' ? undefined : get(state.groups, agent.group);
   return g !== undefined && g.agents.includes(agent.id) ? g : undefined;
 }
 
+/** A group's card key: its id, or its first member outside a workflow run when that id is a run member's. */
+function groupKeyOf(state: State, g: Group): string {
+  const first = get(state.agents, g.id);
+  if (first === undefined || runOf(state, first) === undefined) return g.id;
+  for (const m of g.agents) {
+    const a = get(state.agents, m);
+    if (a !== undefined && runOf(state, a) === undefined) return m;
+  }
+  return g.id;
+}
+
 function cardKeyOf(state: State, agent: Agent): string {
-  return groupOf(state, agent)?.id ?? agent.id;
+  const g = groupOf(state, agent);
+  return g === undefined ? agent.id : groupKeyOf(state, g);
+}
+
+/** The badge a workflow run status shows (FR-36). */
+export function workflowStatus(w: WorkflowRun): BadgeStatus {
+  return w.status;
+}
+
+/** The status a card's badge shows: the run's for a workflow run card, else the agent's. */
+export function cardStatus(card: Card): BadgeStatus {
+  return card.workflow !== null ? workflowStatus(card.workflow) : displayStatus(card.agent);
+}
+
+/** The stand-in agent of a workflow run card: only id, status and started_at are read. */
+function runAgent(key: string, w: WorkflowRun): Agent {
+  return {
+    id: key, type: '', model: '', parent_id: '', parent_source: '', change_id: '',
+    status: w.status === 'unknown' ? 'queued' : w.status, activity: '', activity_call_id: '',
+    peak_context: 0, context_window: 0, worktree: '', branch: '', paused: false, notes: [], runs: 0, group: '',
+    workflow_run: '', workflow_link: '', started_at: w.started_at, ended_at: w.ended_at,
+  };
 }
 
 /** The status a badge shows: a paused agent that would read queued or running reads paused. */
@@ -85,7 +139,11 @@ export function linkOf(source: string): Link {
   return source === 'explicit' ? 'explicit' : source === 'inferred' ? 'inferred' : 'unknown';
 }
 
-export function buildCrew(state: State): CrewModel {
+/**
+ * The crew tree. `collapsed` holds the keys of workflow run cards whose
+ * members (and their sub-trees) are hidden (FR-36: Enter toggles them).
+ */
+export function buildCrew(state: State, collapsed: ReadonlySet<string> = new Set()): CrewModel {
   const cards = new Map<string, Card>();
 
   // One card per run group, one per agent that is in none.
@@ -94,14 +152,17 @@ export function buildCrew(state: State): CrewModel {
     const key = cardKeyOf(state, agent);
     if (cards.has(key)) continue;
     const g = groupOf(state, agent);
-    const members = g === undefined ? [agent] : g.agents.map((m) => get(state.agents, m)).filter((m): m is Agent => m !== undefined);
+    const all = g === undefined ? [agent] : g.agents.map((m) => get(state.agents, m)).filter((m): m is Agent => m !== undefined);
+    // A group's workflow run members are drawn under their run (FR-37).
+    const members = all.filter((m) => m === agent || runOf(state, m) === undefined);
     const latest = g === undefined ? undefined : get(state.agents, g.latest);
     const rep = latest !== undefined && members.includes(latest) ? latest : (members[0] ?? agent);
     cards.set(key, {
       key,
       agent: rep,
+      workflow: null,
       members,
-      runs: g === undefined ? rep.runs : g.runs,
+      runs: g === undefined ? rep.runs : members.length === all.length ? g.runs : members.reduce((n, m) => n + m.runs, 0),
       parent: null,
       link: 'unknown',
       depth: 0,
@@ -113,11 +174,47 @@ export function buildCrew(state: State): CrewModel {
     });
   }
 
+  // One card per workflow run (FR-36), its members beneath it.
+  for (const runId of Object.keys(state.workflows)) {
+    const w = state.workflows[runId]!;
+    const key = workflowKey(runId);
+    const members = w.members
+      .map((m) => get(state.agents, m))
+      .filter((m): m is Agent => m !== undefined && m.workflow_run === runId);
+    const launcher = get(state.agents, w.agent_id);
+    const change =
+      launcher !== undefined && launcher.id !== MAIN_AGENT_ID ? launcher.change_id : (members[0]?.change_id ?? '');
+    cards.set(key, {
+      key, agent: runAgent(key, w), workflow: w, members, runs: 0, parent: null, link: 'unknown', depth: 0,
+      change, children: [], posinset: 1, setsize: 1, isRoot: false,
+    });
+  }
+
   const root = cards.has(MAIN_AGENT_ID) ? MAIN_AGENT_ID : null;
 
   // Parents. A missing, unknown, or self parent hangs the card under the orchestrator with a dashed wire.
+  // A workflow run hangs under the agent that launched it (the harness reported the launch from it), and
+  // a run member under its run, solid when the harness named the run, dashed when inferred (FR-37).
   for (const c of cards.values()) {
     if (c.isRoot) continue;
+    if (c.workflow !== null) {
+      const launcher = get(state.agents, c.workflow.agent_id);
+      const pkey = launcher === undefined ? null : cardKeyOf(state, launcher);
+      if (pkey !== null && cards.has(pkey)) {
+        c.parent = pkey;
+        c.link = 'explicit';
+      } else if (root !== null) {
+        c.parent = root;
+        c.link = 'unknown';
+      }
+      continue;
+    }
+    const run = runOf(state, c.agent);
+    if (run !== undefined && cards.has(workflowKey(run.run_id))) {
+      c.parent = workflowKey(run.run_id);
+      c.link = linkOf(c.agent.workflow_link);
+      continue;
+    }
     const pid = c.agent.parent_id;
     const parentAgent = pid === '' ? undefined : get(state.agents, pid);
     const pkey = parentAgent === undefined ? null : cardKeyOf(state, parentAgent);
@@ -141,6 +238,20 @@ export function buildCrew(state: State): CrewModel {
       }
       seen.add(p);
     }
+  }
+
+  // A collapsed workflow run hides its members and everything below them.
+  if (collapsed.size > 0) {
+    const hidden: string[] = [];
+    for (const c of cards.values()) {
+      for (let p = c.parent; p !== null; p = cards.get(p)?.parent ?? null) {
+        if (collapsed.has(p) && cards.get(p)?.workflow !== null) {
+          hidden.push(c.key);
+          break;
+        }
+      }
+    }
+    for (const k of hidden) cards.delete(k);
   }
 
   // Depth: 0 for a card with no parent, parent + 1 below it. Links are acyclic here.
@@ -240,7 +351,7 @@ export function buildCrew(state: State): CrewModel {
   const signature = order
     .map((k) => {
       const c = cards.get(k)!;
-      return `${k}>${c.parent ?? ''}:${c.link}:${c.change}`;
+      return `${k}>${c.parent ?? ''}:${c.link}:${c.change}${c.workflow !== null ? `:${c.members.length}` : ''}`;
     })
     .join('|');
 

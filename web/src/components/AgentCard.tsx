@@ -4,8 +4,12 @@ import { ContextMeter } from './ContextMeter';
 import { fmt } from './format';
 import { StatusBadge, type BadgeStatus } from './StatusBadge';
 
-/** The name a card goes by: "Orchestrator" for `main`, else the agent type (the id when it has none). */
+/**
+ * The name a card goes by: "Orchestrator" for `main`, else the agent type (the id when it has none);
+ * a workflow run card goes by the workflow's name (its run id when it has none).
+ */
 export function cardName(card: Card): string {
+  if (card.workflow !== null) return card.workflow.name !== '' ? card.workflow.name : card.workflow.run_id;
   return card.isRoot ? t('crew.orchestrator') : card.agent.type !== '' ? card.agent.type : card.agent.id;
 }
 

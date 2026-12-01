@@ -1,0 +1,167 @@
+{
+  "session": {
+    "id": "00000000-0000-4000-8000-0000000000f2",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/workspace/project",
+    "permission_mode": "",
+    "started_at": "2026-12-02T11:00:00.100Z",
+    "ended_at": "2026-12-02T11:00:01.400Z",
+    "end_reason": "other"
+  },
+  "changes": {},
+  "agents": {
+    "af2000000000000c1": {
+      "id": "af2000000000000c1",
+      "type": "workflow-subagent",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "unknown",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af2000000000000c1",
+      "workflow_run": "wf_f2000001-one",
+      "workflow_link": "explicit",
+      "started_at": "2026-12-02T11:00:00.700Z",
+      "ended_at": "2026-12-02T11:00:00.900Z"
+    },
+    "af2000000000000c2": {
+      "id": "af2000000000000c2",
+      "type": "workflow-subagent",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "unknown",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af2000000000000c1",
+      "workflow_run": "wf_f2000002-two",
+      "workflow_link": "explicit",
+      "started_at": "2026-12-02T11:00:00.800Z",
+      "ended_at": "2026-12-02T11:00:01.100Z"
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-02T11:00:00.100Z",
+      "ended_at": "2026-12-02T11:00:01.400Z"
+    }
+  },
+  "groups": {
+    "af2000000000000c1": {
+      "id": "af2000000000000c1",
+      "parent_id": "main",
+      "type": "workflow-subagent",
+      "change_id": "",
+      "agents": [
+        "af2000000000000c1",
+        "af2000000000000c2"
+      ],
+      "runs": 2,
+      "latest": "af2000000000000c2"
+    }
+  },
+  "workflows": {
+    "wf_f2000001-one": {
+      "run_id": "wf_f2000001-one",
+      "task_id": "wf2task01",
+      "name": "scout",
+      "summary": "Workflow scout",
+      "status": "done",
+      "error": "",
+      "agent_id": "main",
+      "members": [
+        "af2000000000000c1"
+      ],
+      "started_at": "2026-12-02T11:00:00.300Z",
+      "ended_at": "2026-12-02T11:00:01.000Z"
+    },
+    "wf_f2000002-two": {
+      "run_id": "wf_f2000002-two",
+      "task_id": "wf2task02",
+      "name": "report",
+      "summary": "Workflow report",
+      "status": "done",
+      "error": "",
+      "agent_id": "main",
+      "members": [
+        "af2000000000000c2"
+      ],
+      "started_at": "2026-12-02T11:00:00.500Z",
+      "ended_at": "2026-12-02T11:00:01.200Z"
+    }
+  },
+  "messages": [
+    {
+      "id": "01M8V6JKV80000000000000001",
+      "kind": "msg.report",
+      "from": "wf2task01",
+      "to": "main",
+      "via": "",
+      "change_id": "",
+      "text": "",
+      "truncated": false,
+      "ts": "2026-12-02T11:00:01.000Z"
+    },
+    {
+      "id": "01M8V6JM1G0000000000000001",
+      "kind": "msg.report",
+      "from": "wf2task02",
+      "to": "main",
+      "via": "",
+      "change_id": "",
+      "text": "",
+      "truncated": false,
+      "ts": "2026-12-02T11:00:01.200Z"
+    }
+  ],
+  "requests": {},
+  "cursor": "01M8V6JM7R0000000000000000",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 0,
+    "workflows": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}

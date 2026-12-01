@@ -1,0 +1,163 @@
+{
+  "session": {
+    "id": "00000000-0000-4000-8000-0000000000f3",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/workspace/project",
+    "permission_mode": "",
+    "started_at": "2026-12-02T12:00:00.100Z",
+    "ended_at": "2026-12-02T12:00:01.300Z",
+    "end_reason": "other"
+  },
+  "changes": {},
+  "agents": {
+    "af3000000000000d1": {
+      "id": "af3000000000000d1",
+      "type": "general-purpose",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "explicit",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af3000000000000d1",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-02T12:00:00.500Z",
+      "ended_at": "2026-12-02T12:00:01.000Z"
+    },
+    "af3000000000000d2": {
+      "id": "af3000000000000d2",
+      "type": "workflow-subagent",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "unknown",
+      "change_id": "",
+      "status": "running",
+      "activity": "Bash",
+      "activity_call_id": "toolu_b_f3_01",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af3000000000000d2",
+      "workflow_run": "wf_f3000001-mix",
+      "workflow_link": "inferred",
+      "started_at": "2026-12-02T12:00:00.600Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-02T12:00:00.100Z",
+      "ended_at": "2026-12-02T12:00:01.300Z"
+    }
+  },
+  "groups": {
+    "af3000000000000d1": {
+      "id": "af3000000000000d1",
+      "parent_id": "main",
+      "type": "general-purpose",
+      "change_id": "",
+      "agents": [
+        "af3000000000000d1"
+      ],
+      "runs": 1,
+      "latest": "af3000000000000d1"
+    },
+    "af3000000000000d2": {
+      "id": "af3000000000000d2",
+      "parent_id": "main",
+      "type": "workflow-subagent",
+      "change_id": "",
+      "agents": [
+        "af3000000000000d2"
+      ],
+      "runs": 1,
+      "latest": "af3000000000000d2"
+    }
+  },
+  "workflows": {
+    "wf_f3000001-mix": {
+      "run_id": "wf_f3000001-mix",
+      "task_id": "wf3task01",
+      "name": "one-agent",
+      "summary": "",
+      "status": "unknown",
+      "error": "",
+      "agent_id": "main",
+      "members": [
+        "af3000000000000d2"
+      ],
+      "started_at": "2026-12-02T12:00:00.300Z",
+      "ended_at": null
+    }
+  },
+  "messages": [
+    {
+      "id": "01M8VA0EZM0000000000000001",
+      "kind": "msg.brief",
+      "from": "main",
+      "to": "af3000000000000d1",
+      "via": "",
+      "change_id": "",
+      "text": "",
+      "truncated": false,
+      "ts": "2026-12-02T12:00:00.500Z"
+    },
+    {
+      "id": "01M8VA0FJC0000000000000001",
+      "kind": "msg.report",
+      "from": "af3000000000000d1",
+      "to": "main",
+      "via": "",
+      "change_id": "",
+      "text": "",
+      "truncated": false,
+      "ts": "2026-12-02T12:00:01.100Z"
+    }
+  ],
+  "requests": {},
+  "cursor": "01M8VA0FRM0000000000000000",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 0,
+    "workflows": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}

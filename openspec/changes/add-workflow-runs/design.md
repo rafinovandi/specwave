@@ -19,6 +19,16 @@ See proposal.md. Today the adapter maps every tool hook to `tool.pre`/`tool.post
 - **Projection.** `State.workflows`: map run id to `{run_id, name, status, started_at, ended_at, error, members, latest}`; `Agent.workflow_run` holds the run id. Status moves only on a `workflow.run` event; `session.end` turns a `running` run into `unknown`. Bounded like other maps (cap and `dropped` counter). Golden sessions: one run, a failed run, two concurrent runs, a run beside an `Agent` call; the README rule table gains the rule for the TypeScript port.
 - **Canvas.** A group card per run above its members, reusing `StatusBadge` and the canvas wire rules (dashed for `inferred`). Members stay ordinary `AgentCard`s. Motion uses the canvas's existing transitions and none under `prefers-reduced-motion`. No new UI dependency.
 
+## Spike result applied (stage 1, 2026-12-01)
+
+`spike-workflow-hooks` (archived 2026-12-01, Claude Code 2.1.332, tasks 3.1–3.7) changed three points of the defaults above; the spec text did not need to change (its requirements already name tool results, background-task entries and task notifications as the signals, and an explicit link as "the harness names the run on the agent's hooks").
+
+- **Kind: final name `workflow.run`, ADR-059.** Payload `run_id` and `status` are required and checked by `event.Validate`; `task_id`, `call_id`, `name`, `summary` (capture on only), `error` (content: `error_hash`/`error_len` with capture off), `script_path` are optional. The adapter emits it only from the `Workflow` `PostToolUse` (`runId`, `taskId`, `workflowName`, `summary`, `scriptPath`, `status`, `error`); `PreToolUse` and `PostToolUseFailure` carry no run id. A script that fails its syntax check never reaches the hooks (spike 3.5), so no fixture exists for `error`; the mapping is tested on a variant of the recorded payload.
+- **Link rule.** Explicit links come from the adapter at `agent.stop`: the transcript path `<session>/subagents/workflows/<runId>/agent-<id>.jsonl` (now accepted as a transcript path) names the run, giving `workflow_run_id` and `workflow_link: explicit`. The correlator's step (rule 6, after rules 1–5) gives `inferred` at `agent.spawn` only when no spawn call explains the agent and exactly one run is running; `agent_type: workflow-subagent` is not used (a script can set any type, spike 3.6).
+- **End signal.** `background_tasks` entries only ever showed `running`, so the end comes from the `<task-notification>` (already a `task_notification` note): the correlator matches its `child_id` to the run's task id or its `call_id` to the `Workflow` call and derives `workflow.run` `done` (`completed`) or `failed` (`failed`, `killed`, `cancelled`). The adapter lists workflow task ids on `Stop`/`SubagentStop` as `workflow_task_ids`; a running run missing from the orchestrator's `turn_end` list becomes `unknown` ("no longer reported", spike 3.7) and a later notification still settles it. Derived events are emitted once per change and `done`/`failed` are final in the correlator.
+- **Projection fields.** `State.workflows[run_id]` = `{run_id, task_id, name, summary, status, error, agent_id, members, started_at, ended_at}` (no `latest`: a run card shows the run, not one member; `agent_id` is the launcher, which the card hangs under). `unknown` may later become `done` or `failed`. `dropped.workflows` counts runs refused at the cap (256).
+- **Canvas.** A run card (`wf:<run id>`) hangs under the launching agent's card; members hang under the run card instead of their parent and never join an FR-32 run group card. Enter, Space or a click toggles the members (view state only); `unknown` gets a badge word and icon (`status.unknown`).
+
 ## Flows
 
 ### HLD
@@ -127,4 +137,4 @@ Rendering: `npx -y @mermaid-js/mermaid-cli` was not run in this planning session
 
 ## Open Questions
 
-- Whether `remote_launched` runs should show anything beyond "launched": answered when the spike or a user report shows such a run in hooks; no spec change for local runs.
+- Whether `remote_launched` runs should show anything beyond "launched": **answered 2026-12-01** (stage 2). The Agent SDK reference says `runId` is absent for a cloud run, so the adapter, which needs `runId`, records only the `tool.post` and shows no run card (RESEARCH §5.2, **[reported]**). No spec change for local runs.

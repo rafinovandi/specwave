@@ -372,8 +372,8 @@ func TestEventInsideOtherJSON(t *testing.T) {
 
 func TestKinds(t *testing.T) {
 	ks := Kinds()
-	if len(ks) != 30 {
-		t.Errorf("len(Kinds()) = %d, want 30 (ARCHITECTURE §5)", len(ks))
+	if len(ks) != 31 {
+		t.Errorf("len(Kinds()) = %d, want 31 (ARCHITECTURE §5)", len(ks))
 	}
 	seen := map[Kind]bool{}
 	for _, k := range ks {

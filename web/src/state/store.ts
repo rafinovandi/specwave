@@ -26,6 +26,9 @@ import type {
   State,
   StageStatus,
   Time,
+  WorkflowLink,
+  WorkflowRun,
+  WorkflowStatus,
 } from './types';
 
 // Caps (internal/project/state.go).
@@ -36,6 +39,8 @@ export const MAX_PENDING_REQUESTS = 256;
 export const MAX_NOTES_PER_AGENT = 20;
 export const RESOLVED_REQUEST_CAPACITY = 1000;
 export const MESSAGE_CAPACITY = 1000;
+/** Go's MaxWorkflows (FR-36). */
+export const MAX_WORKFLOWS = 256;
 /** The largest completedTasks or totalTasks a change.sync is read at (Go's MaxTaskCount). */
 export const MAX_TASK_COUNT = 1_000_000;
 /** The orchestrator, always admitted beyond MAX_AGENTS. */
@@ -55,6 +60,7 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set([
   'agent.pause', 'agent.resume',
   'worktree.create', 'worktree.remove',
   'usage.tokens',
+  'workflow.run',
   'note',
 ]);
 
@@ -95,10 +101,11 @@ export function emptyState(): State {
     changes: newDict(),
     agents: newDict(),
     groups: newDict(),
+    workflows: newDict(),
     messages: [],
     requests: newDict(),
     cursor: '',
-    dropped: { agents: 0, changes: 0, requests: 0, notes: 0 },
+    dropped: { agents: 0, changes: 0, requests: 0, notes: 0, workflows: 0 },
     openspec: { state: '', reason: '', version: '', notice: '' },
   };
 }
@@ -233,6 +240,26 @@ class Draft {
       all[id] = g;
     }
     return g;
+  }
+
+  private workflowsDict(): Dict<WorkflowRun> {
+    if (!this.owned.has(this.s.workflows)) this.s.workflows = this.own(copyDict(this.s.workflows));
+    return this.s.workflows;
+  }
+
+  /** The workflow run for writing (its member list copied too); it must exist. */
+  workflow(id: string): WorkflowRun {
+    const all = this.workflowsDict();
+    let w = all[id] as WorkflowRun;
+    if (!this.owned.has(w)) {
+      w = this.own({ ...w, members: w.members.slice() });
+      all[id] = w;
+    }
+    return w;
+  }
+
+  addWorkflow(w: WorkflowRun): void {
+    this.workflowsDict()[w.run_id] = this.own(w);
   }
 
   private changes(): Dict<Change> {
@@ -511,7 +538,8 @@ class Draft {
       this.agents()[id] = this.own<Agent>({
         id, type: '', model: '', parent_id: '', parent_source: '', change_id: '',
         status: 'queued', activity: '', activity_call_id: '', peak_context: 0, context_window: 0,
-        worktree: '', branch: '', paused: false, notes: [], runs: 0, group: '', started_at: e.ts, ended_at: null,
+        worktree: '', branch: '', paused: false, notes: [], runs: 0, group: '',
+        workflow_run: '', workflow_link: '', started_at: e.ts, ended_at: null,
       });
     }
     // Latest non-empty value wins; change_id only when that change is known.
@@ -589,6 +617,10 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     for (const k of Object.keys(d.s.agents)) {
       if ((d.s.agents[k] as Agent).paused) d.agent(k).paused = false;
     }
+    // Running workflow runs end as unknown: no end signal arrived (FR-36).
+    for (const [rid, w] of Object.entries(d.s.workflows)) {
+      if (w.status === 'running') d.workflow(rid).status = 'unknown';
+    }
     if (id !== null) {
       const a = d.agent(id);
       if (a.status !== 'failed') a.status = 'done';
@@ -599,6 +631,7 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
 
   ['agent.spawn', (d, e, id) => {
     if (id === null) return;
+    linkWorkflow(d, e, id);
     d.setLive(id);
     const a = d.agent(id);
     a.runs++;
@@ -609,6 +642,7 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
 
   ['agent.stop', (d, e, id) => {
     if (id === null) return;
+    linkWorkflow(d, e, id);
     const exit = pstr(e.payload, 'exit');
     const a = d.agent(id);
     a.status = exit === 'error' || exit === 'failed' ? 'failed' : 'done';
@@ -715,6 +749,8 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   ['steer.delivered', steerDelivered],
   ['steer.expired', steerClosed],
   ['steer.withdrawn', steerClosed],
+
+  ['workflow.run', (d, e, id) => workflowRun(d, e, id)],
 
   ['change.sync', (d, e) => changeSync(d, e)],
   ['stage.enter', (d, e) => stageEvent(d, e)],
@@ -858,6 +894,75 @@ function steerClosed(d: Draft, e: Ev, id: string | null): void {
   }
 }
 
+/** workflow.run payload statuses and the projected status each gives (Go's workflowStatus). */
+const WORKFLOW_STATUS: ReadonlyMap<string, WorkflowStatus> = new Map<string, WorkflowStatus>([
+  ['launched', 'running'],
+  ['running', 'running'],
+  ['done', 'done'],
+  ['failed', 'failed'],
+  ['unknown', 'unknown'],
+]);
+
+/**
+ * workflow.run (Go's applyWorkflowRun, FR-36): creates the run named by
+ * run_id (unless MAX_WORKFLOWS is reached), then sets its status; done and
+ * failed set ended_at, running clears it, unknown keeps it.
+ */
+function workflowRun(d: Draft, e: Ev, agentId: string | null): void {
+  const id = pident(e.payload, 'run_id');
+  const status = WORKFLOW_STATUS.get(pstr(e.payload, 'status'));
+  if (id === '' || status === undefined) return;
+  if (!has(d.s.workflows, id)) {
+    if (Object.keys(d.s.workflows).length >= MAX_WORKFLOWS) {
+      d.dropped().workflows++;
+      return;
+    }
+    d.addWorkflow({
+      run_id: id, task_id: '', name: '', summary: '', status: 'running', error: '',
+      agent_id: agentId ?? '', members: [], started_at: e.ts, ended_at: null,
+    });
+  }
+  const w = d.workflow(id);
+  const task = pident(e.payload, 'task_id');
+  if (task !== '') w.task_id = task;
+  const name = pident(e.payload, 'name');
+  if (name !== '') w.name = name;
+  const summary = ptext(e.payload, 'summary');
+  if (summary !== '') w.summary = summary;
+  const error = ptext(e.payload, 'error');
+  if (error !== '') w.error = error;
+  w.status = status;
+  if (status === 'running') w.ended_at = null;
+  else if (status === 'done' || status === 'failed') w.ended_at = e.ts;
+}
+
+/**
+ * The workflow link step of agent.spawn and agent.stop (Go's linkWorkflow,
+ * FR-37): payload workflow_run_id names a run in State and workflow_link is
+ * explicit or inferred. An explicit link is never replaced by an inferred
+ * one; a link to another run moves the agent.
+ */
+function linkWorkflow(d: Draft, e: Ev, agentId: string): void {
+  const id = pident(e.payload, 'workflow_run_id');
+  const link = pstr(e.payload, 'workflow_link');
+  if (!has(d.s.workflows, id) || (link !== 'explicit' && link !== 'inferred')) return;
+  const cur = d.s.agents[agentId] as Agent;
+  if (cur.workflow_link === 'explicit' && link === 'inferred') return;
+  if (cur.workflow_run !== id) {
+    if (has(d.s.workflows, cur.workflow_run)) {
+      const old = d.workflow(cur.workflow_run);
+      old.members = old.members.filter((m) => m !== agentId);
+    }
+    const w = d.workflow(id);
+    if (!w.members.includes(agentId)) w.members.push(agentId);
+  }
+  if (cur.workflow_run !== id || cur.workflow_link !== link) {
+    const a = d.agent(agentId);
+    a.workflow_run = id;
+    a.workflow_link = link as WorkflowLink;
+  }
+}
+
 /** tool.post and tool.fail clear the activity when the call matches, or either side has no call id. */
 function toolEnd(d: Draft, e: Ev, id: string | null): void {
   if (id === null) return;
@@ -961,12 +1066,20 @@ export function hydrate(raw: unknown): State {
           queued_at: time(o.queued_at), delivered_at: time(o.delivered_at),
         }];
       }),
-      runs: num(a.runs), group: str(a.group), started_at: time(a.started_at), ended_at: time(a.ended_at),
+      runs: num(a.runs), group: str(a.group),
+      workflow_run: str(a.workflow_run), workflow_link: linkOf(a.workflow_link),
+      started_at: time(a.started_at), ended_at: time(a.ended_at),
     })),
     groups: dictOf(root.groups, (g): Group => ({
       id: str(g.id), parent_id: str(g.parent_id), type: str(g.type), change_id: str(g.change_id),
       agents: Array.isArray(g.agents) ? g.agents.filter((m): m is string => typeof m === 'string') : [],
       runs: num(g.runs), latest: str(g.latest),
+    })),
+    workflows: dictOf(root.workflows, (w): WorkflowRun => ({
+      run_id: str(w.run_id), task_id: str(w.task_id), name: str(w.name), summary: str(w.summary),
+      status: WORKFLOW_STATUS.get(str(w.status)) ?? 'unknown', error: str(w.error), agent_id: str(w.agent_id),
+      members: Array.isArray(w.members) ? w.members.filter((m): m is string => typeof m === 'string') : [],
+      started_at: time(w.started_at), ended_at: time(w.ended_at),
     })),
     messages: messages.slice(-MESSAGE_CAPACITY).flatMap((m): Message[] => {
       const o = obj(m);
@@ -981,9 +1094,16 @@ export function hydrate(raw: unknown): State {
       outcome: str(r.outcome), by: str(r.by), requested_at: time(r.requested_at), decided_at: time(r.decided_at),
     })),
     cursor: str(root.cursor),
-    dropped: { agents: num(dr.agents), changes: num(dr.changes), requests: num(dr.requests), notes: num(dr.notes) },
+    dropped: {
+      agents: num(dr.agents), changes: num(dr.changes), requests: num(dr.requests),
+      notes: num(dr.notes), workflows: num(dr.workflows),
+    },
     openspec: { state: str(os.state), reason: str(os.reason), version: str(os.version), notice: str(os.notice) },
   };
+}
+
+function linkOf(v: unknown): WorkflowLink {
+  return v === 'explicit' || v === 'inferred' ? v : '';
 }
 
 function stagesOf(raw: unknown): Dict<Change['stages'][string]> {

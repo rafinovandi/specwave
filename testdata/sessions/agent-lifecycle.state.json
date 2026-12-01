@@ -29,6 +29,8 @@
       "notes": [],
       "runs": 2,
       "group": "a1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:01.250Z",
       "ended_at": "2026-11-28T07:00:01.500Z"
     },
@@ -50,6 +52,8 @@
       "notes": [],
       "runs": 1,
       "group": "b1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:01.750Z",
       "ended_at": "2026-11-28T07:00:02.250Z"
     },
@@ -71,6 +75,8 @@
       "notes": [],
       "runs": 1,
       "group": "c1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:02.500Z",
       "ended_at": "2026-11-28T07:00:02.750Z"
     },
@@ -92,6 +98,8 @@
       "notes": [],
       "runs": 1,
       "group": "d1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:03.000Z",
       "ended_at": null
     },
@@ -113,6 +121,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:03.500Z",
       "ended_at": "2026-11-28T07:00:03.500Z"
     },
@@ -134,6 +144,8 @@
       "notes": [],
       "runs": 1,
       "group": "g1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:04.750Z",
       "ended_at": null
     },
@@ -155,6 +167,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:00.000Z",
       "ended_at": "2026-11-28T07:00:05.250Z"
     },
@@ -176,6 +190,8 @@
       "notes": [],
       "runs": 0,
       "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:00.250Z",
       "ended_at": null
     },
@@ -197,6 +213,8 @@
       "notes": [],
       "runs": 2,
       "group": "b1",
+      "workflow_run": "",
+      "workflow_link": "",
       "started_at": "2026-11-28T07:00:04.250Z",
       "ended_at": null
     }
@@ -259,6 +277,7 @@
       "latest": "g1"
     }
   },
+  "workflows": {},
   "messages": [],
   "requests": {},
   "cursor": "01JDK3W8Q2M7X4T9B6N5X0000N",
@@ -266,7 +285,8 @@
     "agents": 0,
     "changes": 0,
     "requests": 0,
-    "notes": 0
+    "notes": 0,
+    "workflows": 0
   },
   "openspec": {
     "state": "",

@@ -401,7 +401,11 @@ var (
 		"source": true, "reason": true, "notification_type": true, "command_name": true, "expansion_type": true,
 		"command_source": true, "task_id": true, "agent_transcript_path": true,
 	}
-	keptNested = map[string]bool{"tool_input.subagent_type": true, "tool_response.agentId": true, "tool_response.status": true}
+	keptNested = map[string]bool{"tool_input.subagent_type": true, "tool_response.agentId": true, "tool_response.status": true,
+		// Workflow run metadata (add-workflow-runs): ids, name, script path,
+		// and background task ids. tool_input.name is the workflow's name.
+		"tool_response.runId": true, "tool_response.taskId": true, "tool_response.workflowName": true,
+		"tool_response.scriptPath": true, "tool_input.name": true, "background_tasks[].id": true, "background_tasks[].type": true}
 )
 
 func collectLeaves(v any, path string, out *[]string) {

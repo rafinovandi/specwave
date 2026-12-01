@@ -1,0 +1,168 @@
+{
+  "session": {
+    "id": "00000000-0000-4000-8000-0000000000f0",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/workspace/project",
+    "permission_mode": "",
+    "started_at": "2026-12-02T09:00:00.100Z",
+    "ended_at": "2026-12-02T09:00:01.600Z",
+    "end_reason": "other"
+  },
+  "changes": {},
+  "agents": {
+    "af0000000000000a1": {
+      "id": "af0000000000000a1",
+      "type": "workflow-subagent",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "unknown",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af0000000000000a1",
+      "workflow_run": "wf_f0000001-aaa",
+      "workflow_link": "explicit",
+      "started_at": "2026-12-02T09:00:00.500Z",
+      "ended_at": "2026-12-02T09:00:01.100Z"
+    },
+    "af0000000000000a2": {
+      "id": "af0000000000000a2",
+      "type": "workflow-subagent",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "unknown",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af0000000000000a1",
+      "workflow_run": "wf_f0000001-aaa",
+      "workflow_link": "explicit",
+      "started_at": "2026-12-02T09:00:00.700Z",
+      "ended_at": "2026-12-02T09:00:01.200Z"
+    },
+    "af0000000000000a3": {
+      "id": "af0000000000000a3",
+      "type": "workflow-subagent",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "unknown",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "af0000000000000a1",
+      "workflow_run": "wf_f0000001-aaa",
+      "workflow_link": "explicit",
+      "started_at": "2026-12-02T09:00:00.900Z",
+      "ended_at": "2026-12-02T09:00:01.300Z"
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-02T09:00:00.100Z",
+      "ended_at": "2026-12-02T09:00:01.600Z"
+    }
+  },
+  "groups": {
+    "af0000000000000a1": {
+      "id": "af0000000000000a1",
+      "parent_id": "main",
+      "type": "workflow-subagent",
+      "change_id": "",
+      "agents": [
+        "af0000000000000a1",
+        "af0000000000000a2",
+        "af0000000000000a3"
+      ],
+      "runs": 3,
+      "latest": "af0000000000000a3"
+    }
+  },
+  "workflows": {
+    "wf_f0000001-aaa": {
+      "run_id": "wf_f0000001-aaa",
+      "task_id": "wf0task01",
+      "name": "review-changes",
+      "summary": "Workflow review-changes",
+      "status": "done",
+      "error": "",
+      "agent_id": "main",
+      "members": [
+        "af0000000000000a1",
+        "af0000000000000a2",
+        "af0000000000000a3"
+      ],
+      "started_at": "2026-12-02T09:00:00.300Z",
+      "ended_at": "2026-12-02T09:00:01.400Z"
+    }
+  },
+  "messages": [
+    {
+      "id": "01M8TZPWZR0000000000000001",
+      "kind": "msg.report",
+      "from": "wf0task01",
+      "to": "main",
+      "via": "",
+      "change_id": "",
+      "text": "",
+      "truncated": false,
+      "ts": "2026-12-02T09:00:01.400Z"
+    }
+  ],
+  "requests": {},
+  "cursor": "01M8TZPX600000000000000000",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 0,
+    "workflows": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}
