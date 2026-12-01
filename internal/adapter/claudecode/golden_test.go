@@ -81,14 +81,34 @@ func TestGoldenFilesHaveFixtures(t *testing.T) {
 	}
 }
 
-// TestFixturesCoverFR10 is task 2.2: every version directory has one
-// recorded fixture per FR-10 event, and every fixture is anonymised.
+// fullFixtureVersion is the version directory that holds one recorded
+// fixture per FR-10 event (TRD §9 tested version). Other directories are
+// partial: they add shapes recorded on a later version (2.1.333:
+// SubagentHandback, add-soft-pause) and list each file in their README.md.
+const fullFixtureVersion = "2.1.332"
+
+// TestFixturesCoverFR10 is task 2.2: the full version directory has one
+// recorded fixture per FR-10 event, every other directory lists its
+// fixtures in its README.md, and every fixture is anonymised.
 func TestFixturesCoverFR10(t *testing.T) {
-	seen := map[string]map[string]bool{}
+	seen := map[string]map[string]bool{fullFixtureVersion: {}}
+	readmes := map[string]string{}
 	for _, f := range versionFixtures(t) {
-		version, _, _ := strings.Cut(f.name, "/")
+		version, file, _ := strings.Cut(f.name, "/")
 		if seen[version] == nil {
 			seen[version] = map[string]bool{}
+		}
+		if version != fullFixtureVersion {
+			if _, ok := readmes[version]; !ok {
+				b, err := os.ReadFile(filepath.Join(hooksRoot, version, "README.md"))
+				if err != nil {
+					t.Errorf("partial fixture directory %s has no README.md: %v", version, err)
+				}
+				readmes[version] = string(b)
+			}
+			if !strings.Contains(readmes[version], "`"+file+"`") {
+				t.Errorf("%s: not listed in %s/README.md", f.name, version)
+			}
 		}
 		seen[version][HookEventName(f.data)] = true
 		for _, bad := range [][]byte{[]byte("/Users/"), []byte("/home/"), []byte("sk-ant-"), []byte("/private/var/"), []byte("/private/tmp/")} {
@@ -100,6 +120,9 @@ func TestFixturesCoverFR10(t *testing.T) {
 	for version, events := range seen {
 		if _, ok := parseVersion(version); !ok {
 			t.Errorf("fixture directory %q is not a Claude Code version", version)
+		}
+		if version != fullFixtureVersion {
+			continue
 		}
 		for _, e := range fr10Events {
 			if !events[e] {

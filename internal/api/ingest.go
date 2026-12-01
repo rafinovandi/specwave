@@ -72,6 +72,7 @@ type IngestOptions struct {
 	now          func() time.Time
 	meter        func(*transcript.Options) // adjusts the tailer's options
 	steerMode    steer.Mode                // delivery mode; the server always uses steer.Direct (internal/steer doc)
+	pauseTick    time.Duration             // pause expiry sweep period; zero means pauseSweepEvery
 }
 
 // Ingest is the hook-ingest composition: the adapters, the pipeline, and
@@ -89,6 +90,8 @@ type Ingest struct {
 	reconDone  chan struct{}
 	responders atomic.Pointer[[]Responder]
 	steer      *steering // nil while interaction.steer is false
+	pauseStop  context.CancelFunc
+	pauseDone  chan struct{} // closed when the pause sweep has returned
 
 	meter     *transcript.Tailer // nil without transcript formats
 	meterStop context.CancelFunc
@@ -229,6 +232,7 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 		// snapshot, which every note POST waits for.
 		in.steer = &steering{
 			q:       steer.New(opts.steerMode),
+			pauses:  steer.NewPauses(time.Duration(opts.Config.Interaction.PauseMaxSeconds) * time.Second),
 			rec:     steer.NewRecorder(steer.RecorderOptions{CaptureContent: capture, HashKey: opts.HashKey, Now: now}),
 			holders: steer.NewHolders(),
 			in:      in,
@@ -269,9 +273,24 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 	}
 	if in.steer != nil {
 		in.SetResponders(in.steer)
+		// The pause expiry sweep (add-soft-pause): a forgotten pause lifts
+		// after interaction.pause_max_seconds even when its agent sends no
+		// more hooks.
+		tick := opts.pauseTick
+		if tick <= 0 {
+			tick = pauseSweepEvery
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		in.pauseStop, in.pauseDone = cancel, make(chan struct{})
+		go in.steer.sweep(ctx, tick, in.pauseDone)
 	}
 	return in, nil
 }
+
+// pauseSweepEvery is how often the pause expiry sweep runs, so a pause
+// lifts at most this long after interaction.pause_max_seconds when its agent
+// sends no hook (one that does lifts at its hook).
+const pauseSweepEvery = time.Second
 
 // observer returns the publisher that hands each appended, projected event
 // to the context meter before next sees it. Observe only queues (no I/O,
@@ -354,6 +373,13 @@ func (in *Ingest) MeterStats() (transcript.Stats, bool) {
 // was queued, then closes the store, which flushes every log.
 func (in *Ingest) Close(ctx context.Context) error {
 	var err error
+	if in.pauseStop != nil {
+		// Stop the pause sweep first, so no agent.resume is submitted to a
+		// closing pipeline. Pauses live in memory only and end with the
+		// server (fail open).
+		in.pauseStop()
+		<-in.pauseDone
+	}
 	if in.recon != nil {
 		// Stop the pollers first: each kills its CLI run in flight, and no
 		// poller event is submitted to a closing pipeline.

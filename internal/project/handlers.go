@@ -28,9 +28,14 @@ func applySessionStart(s *State, e event.Event, p payload, ag *Agent) {
 
 // applySessionEnd closes the session and its agent: done, unless it already
 // failed. Other agents keep their status; the log says nothing about them.
+// Every pause of the session lifts: the server drops its pause flags at
+// session end without an event (add-soft-pause).
 func applySessionEnd(s *State, e event.Event, p payload, ag *Agent) {
 	s.Session.EndedAt = Time{e.TS}
 	s.Session.EndReason = p.ident("reason")
+	for _, a := range s.Agents {
+		a.Paused = false
+	}
 	if ag != nil {
 		if ag.Status != AgentFailed {
 			ag.Status = AgentDone
@@ -54,7 +59,8 @@ func applyAgentSpawn(s *State, e event.Event, _ payload, ag *Agent) {
 }
 
 // applyAgentStop ends a run: failed when exit is "error" or "failed",
-// otherwise done.
+// otherwise done. A pause lifts: the server drops the agent's pause flag at
+// its stop without an event (add-soft-pause).
 func applyAgentStop(_ *State, e event.Event, p payload, ag *Agent) {
 	if ag == nil {
 		return
@@ -66,6 +72,28 @@ func applyAgentStop(_ *State, e event.Event, p payload, ag *Agent) {
 	}
 	clearActivity(ag)
 	ag.EndedAt = Time{e.TS}
+	ag.Paused = false
+}
+
+// applyAgentPause pauses a live agent of an open session (FR-6C). A pause
+// of an agent that has ended, or in a session that has ended, changes
+// nothing: the server refuses those, and one that raced the end was dropped
+// by the server at that end (add-soft-pause).
+func applyAgentPause(s *State, _ event.Event, _ payload, ag *Agent) {
+	if ag == nil || !s.Session.EndedAt.IsZero() {
+		return
+	}
+	switch ag.Status {
+	case AgentQueued, AgentRunning, AgentBlocked:
+		ag.Paused = true
+	}
+}
+
+// applyAgentResume lifts a pause, whatever its reason (user or expired).
+func applyAgentResume(_ *State, _ event.Event, _ payload, ag *Agent) {
+	if ag != nil {
+		ag.Paused = false
+	}
 }
 
 // applyToolPre sets the agent's activity to the call's summary, or the tool

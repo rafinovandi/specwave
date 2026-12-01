@@ -258,7 +258,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 ### 5.8 Steering and pause
 
-Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 spike confirmed delivery inside sub-agents on Claude Code 2.1.332 (R7). Delivery is direct only: there is no `steer.delivery` key (user decision 2026-12-01, ADR-050). `add-steering-queue` ships the queue, the notes routes, and delivery; changing the default is a separate decision.
+Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 spike confirmed delivery inside sub-agents on Claude Code 2.1.332 (R7). Delivery is direct only: there is no `steer.delivery` key (user decision 2026-12-01, ADR-050). `add-steering-queue` ships the queue, the notes routes, and delivery; `add-soft-pause` ships the pause routes and the pause refusal; changing the default is a separate decision.
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
@@ -267,7 +267,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | FR-69 | If an agent reaches `SubagentStop` with notes still queued, respond with `decision: "block"` and the note as `reason` at most once per agent, so the agent handles it before finishing. | P1 | The agent continues, then stops normally on the next attempt. |
 | FR-6A | Show each note's state on the card: `queued`, `delivered` (with time), or `expired`. Notes for an agent that has ended are marked expired and surfaced to the user. | P1 | — |
 | FR-6B | Delivered text is prefixed with a fixed line identifying it as a note from the user via Specwave, so the agent and the transcript show its origin. | P1 | — |
-| FR-6C | Soft pause: while an agent is paused, answer its `PreToolUse` hooks with `permissionDecision: "deny"` and a fixed reason. Resume clears it. A pause expires automatically after 10 minutes. | P2 | A paused agent's tool calls are refused with the reason; after resume its hooks get normal responses again. A paused sub-agent may end its turn instead of waiting (RESEARCH.md §5.8), so resume does not guarantee it continues. |
+| FR-6C | Soft pause: while an agent is paused, answer its `PreToolUse` hooks with `permissionDecision: "deny"` and a fixed reason. Resume clears it. A pause expires automatically after 10 minutes. | P2 | A paused agent's tool calls are refused with the reason; after resume its hooks get normal responses again. A paused sub-agent may end its turn instead of waiting (RESEARCH.md §5.8), so resume does not guarantee it continues. The report hand-back of an auto-mode sub-agent (Claude Code's `SubagentHandback` tool) is never denied, so a paused sub-agent's report still arrives (user decision 2026-12-01, ARCHITECTURE §7.5). |
 | FR-6D | Steering never changes a tool's input and never approves anything. `updatedInput` is not used. | P0 | Code review check; no code path sets it. |
 
 ### 5.9 Change board and worktrees
@@ -360,7 +360,7 @@ Every request on every route passes the `Host` check, then the `Origin` check (S
 | `POST` | `/v1/approvals/{id}/decision` | Approve (`{"outcome":"allow"}`) or deny (`{"outcome":"deny","message":"…"}`, message optional). Requires the token. `200`, `400` (malformed body), `401`, `404` (unknown id), `409` (already decided, expired, or released) (ARCHITECTURE §8). |
 | `POST` | `/v1/agents/{id}/notes` | Queue a steering note for one agent, optionally in the session named by `?session=<id>` (without it, an id live in more than one session gets `409`). `201`, `400`, `401`, `403` (while `interaction.steer` is off), `409` (agent not running, ambiguous without a session, or queue full), `503` (busy: retry) (ARCHITECTURE §8). Requires the token. |
 | `DELETE` | `/v1/agents/{id}/notes/{note_id}` | Withdraw a note that is still queued. `204`, `401`, `403`, `409` (not queued), `503` (busy) (ARCHITECTURE §8). Requires the token. |
-| `PUT` / `DELETE` | `/v1/agents/{id}/pause` | Pause or resume one agent. Requires the token. |
+| `PUT` / `DELETE` | `/v1/agents/{id}/pause` | Pause or resume one agent, optionally in the session named by `?session=<id>` (as for notes; a resume without it lifts the agent's pauses in every session). `204`, `400`, `401`, `403` (while `interaction.steer` is off), `409` (pause only: agent not running, ambiguous without a session, or 4,096 agents paused), `503` (busy: retry) (ARCHITECTURE §8). Requires the token. |
 | `GET` | `/v1/sessions` | List recorded sessions, newest first, with change ids and a `current` flag. Requires the token. |
 | `GET` | `/v1/export` | Download an export. Requires the token. |
 | `GET` | `/healthz` | Liveness and version. No token. |

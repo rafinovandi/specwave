@@ -161,6 +161,62 @@ func (a *Adapter) Note(at event.Kind, text string) ([]byte, bool) {
 	return body, true
 }
 
+// Pause renders the soft-pause refusal for the hook behind e (ARCHITECTURE
+// §7.5, FR-6C): for a tool.pre (PreToolUse) only,
+// {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":adapter.PauseReason}}.
+// Every other kind gives false, and so does a tool.pre of the
+// SubagentHandback tool (pauseExempt). The decision is the constant "deny"
+// and the reason the constant adapter.PauseReason; the result always passes
+// ResponseAllowed.
+func (a *Adapter) Pause(e event.Event) ([]byte, bool) {
+	if e.Kind != event.KindToolPre || pauseExempt(e.Payload) {
+		return nil, false
+	}
+	body, err := json.Marshal(denyResponse{HSO: hookDeny{Event: "PreToolUse", Decision: permissionDeny, Reason: adapter.PauseReason}})
+	if err != nil {
+		return nil, false
+	}
+	return body, true
+}
+
+// toolSubagentHandback is the tool through which a Claude Code sub-agent in
+// auto mode (2.1.271+) delivers its report. A PreToolUse deny on it tells
+// the sub-agent up to three times to call it again, then ends the sub-agent
+// without delivering the report (hooks reference, read 2026-12-01; observed
+// on 2.1.333, RESEARCH §5.8). Recorded in
+// testdata/hooks/claude-code/2.1.333/pre-tool-use-subagent-handback.json.
+const toolSubagentHandback = "SubagentHandback"
+
+// pauseExempt reports whether a tool.pre payload names a tool the soft pause
+// never denies: SubagentHandback, so a paused sub-agent still hands back its
+// report (user decision 2026-12-01, add-soft-pause). It reads the neutral
+// payload key "tool", which the adapter keeps with capture on and off; an
+// unreadable payload is not exempt.
+func pauseExempt(payload json.RawMessage) bool {
+	var p struct {
+		Tool string `json:"tool"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return false
+	}
+	return p.Tool == toolSubagentHandback
+}
+
+// permissionDeny is the only permissionDecision Specwave ever sends.
+const permissionDeny = "deny"
+
+// denyResponse is the pause shape of the hook contract; it has no other
+// fields, so nothing else can be rendered.
+type denyResponse struct {
+	HSO hookDeny `json:"hookSpecificOutput"`
+}
+
+type hookDeny struct {
+	Event    string `json:"hookEventName"`
+	Decision string `json:"permissionDecision"`
+	Reason   string `json:"permissionDecisionReason"`
+}
+
 // contextResponse and blockResponse are the two note shapes of the hook
 // contract; they have no other fields, so nothing else can be rendered.
 type contextResponse struct {

@@ -75,7 +75,8 @@ func (h *Holders) Observe(e event.Event) {
 // meter's usage.tokens, the OpenSpec poller's change.sync (its poller stops
 // after the session ends, a cycle in flight may still report), the approval
 // broker's approval.decision (a request released after its session ended),
-// and the steering queue's steer.* events.
+// the steering queue's steer.* events, and the pause events (agent.pause,
+// and agent.resume from the expiry sweep, which may run after the end).
 var afterTheFact = map[event.Kind]bool{
 	event.KindUsageTokens:      true,
 	event.KindChangeSync:       true,
@@ -84,6 +85,8 @@ var afterTheFact = map[event.Kind]bool{
 	event.KindSteerDelivered:   true,
 	event.KindSteerExpired:     true,
 	event.KindSteerWithdrawn:   true,
+	event.KindAgentPause:       true,
+	event.KindAgentResume:      true,
 }
 
 // Reset replaces what is recorded for sessionID with what its recovered

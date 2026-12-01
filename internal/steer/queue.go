@@ -466,6 +466,48 @@ func (q *Queue) Return(d Delivery) {
 	q.byID[n.ID] = &n
 }
 
+// Ended reports whether the queue knows agentID or its session in
+// sessionID to have ended (a stop or session end it answered, and no spawn
+// or session start since). A pause is refused for it (add-soft-pause).
+func (q *Queue) Ended(sessionID, agentID string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := q.sessions[sessionID]
+	if s == nil {
+		return false
+	}
+	if s.ended {
+		return true
+	}
+	a := s.agents[agentID]
+	return a != nil && a.ended
+}
+
+// EndAgent ends agentID without blocking its stop: the notes still queued
+// expire and are returned, as from a Stop that does not block. The stop of
+// a paused agent ends it this way, since a paused agent is sent no new
+// instruction (add-soft-pause).
+func (q *Queue) EndAgent(sessionID, agentID string) []Note {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	a := q.sessions[sessionID].agentOrNil(agentID)
+	if a == nil {
+		if a = q.entry(sessionID, agentID, false); a == nil {
+			return nil
+		}
+	}
+	a.ended = true
+	return q.drain(a)
+}
+
+// agentOrNil returns the entry of agentID, or nil (also for a nil s).
+func (s *sessionQ) agentOrNil(agentID string) *agentQ {
+	if s == nil {
+		return nil
+	}
+	return s.agents[agentID]
+}
+
 // Queued returns the ids of the notes queued for agentID, oldest first.
 func (q *Queue) Queued(sessionID, agentID string) []string {
 	q.mu.Lock()

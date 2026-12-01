@@ -55,7 +55,7 @@
       "context_window": 200000,
       "worktree": "",
       "branch": "",
-      "paused": false,
+      "paused": true,
       "notes": [],
       "runs": 1,
       "group": "a1",

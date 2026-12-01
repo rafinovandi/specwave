@@ -29,7 +29,8 @@ type RecorderOptions struct {
 	NewID func() string
 }
 
-// Recorder builds the steer.* events (ARCHITECTURE §5). Each event names
+// Recorder builds the steer.* events and the pause events agent.pause and
+// agent.resume (ARCHITECTURE §5). Each event names
 // the note's session, harness, and target agent; the payload holds
 // note_id, and per kind text (queued), via (delivered, expired), and to
 // (delivered in Relay mode, the agent whose hook carried it).
@@ -97,18 +98,41 @@ func (r Recorder) Withdrawn(n Note) event.Event {
 	return r.build(event.KindSteerWithdrawn, n, map[string]any{"note_id": n.ID})
 }
 
+// Paused is the agent.pause event of p, reason user (FR-6C).
+func (r Recorder) Paused(p Pause) event.Event {
+	return r.pauseEvent(event.KindAgentPause, p, ReasonUser)
+}
+
+// Resumed is the agent.resume event of p with reason ReasonUser or
+// ReasonExpired (FR-6C).
+func (r Recorder) Resumed(p Pause, reason string) event.Event {
+	return r.pauseEvent(event.KindAgentResume, p, reason)
+}
+
+func (r Recorder) pauseEvent(k event.Kind, p Pause, reason string) event.Event {
+	data, err := json.Marshal(map[string]string{"reason": reason})
+	if err != nil { // a string map: cannot happen
+		data = []byte(`{}`)
+	}
+	return r.event(k, p.SessionID, p.Harness, p.AgentID, data)
+}
+
 func (r Recorder) build(k event.Kind, n Note, p map[string]any) event.Event {
 	data, err := json.Marshal(p)
 	if err != nil { // only strings and ints: cannot happen
 		data = []byte(`{"note_id":` + strconv.Quote(n.ID) + `}`)
 	}
+	return r.event(k, n.SessionID, n.Harness, n.AgentID, data)
+}
+
+func (r Recorder) event(k event.Kind, sessionID, harness, agentID string, data []byte) event.Event {
 	return event.Event{
 		V:         event.SchemaVersion,
 		ID:        r.newID(),
 		TS:        r.now().UTC().Truncate(time.Millisecond),
-		Harness:   n.Harness,
-		SessionID: n.SessionID,
-		Agent:     event.Agent{ID: n.AgentID},
+		Harness:   harness,
+		SessionID: sessionID,
+		Agent:     event.Agent{ID: agentID},
 		Kind:      k,
 		Payload:   data,
 	}

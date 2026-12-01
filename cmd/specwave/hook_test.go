@@ -231,6 +231,8 @@ func TestHookResponsePassThrough(t *testing.T) {
 		{name: "additionalContext PreToolUse", payload: preToolUse, body: respPreNote, want: respPreNote},
 		{name: "SubagentStop block", payload: subagentStop, body: respBlock, want: respBlock},
 		{name: "pause deny", payload: preToolUse, body: respPause, want: respPause},
+		// add-soft-pause stage 3 (SEC-12, FR-6D): a deny passes only with the fixed pause reason.
+		{name: "deny with another reason", payload: preToolUse, body: `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Use the scratch database."}}`, want: ""},
 		{name: "decision allow", payload: permissionRq, body: respAllow, want: respAllow},
 		{name: "decision deny", payload: permissionRq, body: respDeny, want: respDeny},
 		{name: "object with trailing newline", body: respNote + "\n", want: respNote + "\n"},

@@ -88,7 +88,8 @@ body (`add-approval-broker`, ADR-049).
 | Malformed JSON / internal error / full queue / oversize body / unknown harness | `{}` (and a `note` event: `decode_error`, `pipeline_error`, `queue_full`, `hook_oversize`, `unknown_harness`); an empty body for `PermissionRequest` |
 | Note queued, `PreToolUse`/`PostToolUse` | `{"hookSpecificOutput":{"hookEventName":"<event>","additionalContext":"Note from the user, sent through Specwave:\n<note verbatim>"}}` |
 | Note queued, `SubagentStop` (first time for this agent) or `Stop` (orchestrator) | `{"decision":"block","reason":"Note from the user, sent through Specwave:\n<note>"}` |
-| Paused agent, `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Paused from Specwave. Wait for the user to resume."}}` |
+| Paused agent, `PreToolUse`, any tool but `SubagentHandback` (wins over a queued note, which stays queued; a paused agent's `PostToolUse` gets `{}` and its `SubagentStop` is never blocked) | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Paused from Specwave. Wait for the user to resume."}}`: the reason is the constant `adapter.PauseReason`; `Adapter.Pause(e)` takes no text, and the output guard and forwarder (`claudecode.ResponseAllowed`) refuse a deny with any other reason |
+| Paused agent, `PreToolUse` of `SubagentHandback` (an auto-mode sub-agent delivering its report, 2.1.271+; a repeated deny ends it without the report) | `{}`, no note; the agent stays paused and its notes stay queued (user decision 2026-12-01; the tool name is checked only in `internal/adapter/claudecode`, `pauseExempt`, fixture `2.1.333/pre-tool-use-subagent-handback.json`) |
 | `PermissionRequest`, user decided | `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` or `{"behavior":"deny","message":"…"}` — `decision` is an **object** |
 | `PermissionRequest`, no viewer / timeout / last viewer left / harness gone / shutdown / error | empty body (recorded as `approval.decision` `expired` or `released`) |
 
@@ -173,3 +174,9 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
   `Stop`). A background Agent's result arrives as a `UserPromptSubmit` whose `prompt` is a
   `<task-notification>` block, which is not user input (RESEARCH §5.8). `Notification` fires only in
   interactive sessions, not under `claude -p`.
+- `testdata/hooks/claude-code/2.1.333/` is partial (listed in its `README.md`; `TestFixturesCoverFR10`
+  requires the full FR-10 set only in `2.1.332/`): `pre-`/`post-tool-use-subagent-handback.json`,
+  recorded in auto mode (`permission_mode: "auto"`), `tool_input.message` = the report,
+  `tool_response` `{"success": true, "message": "Report delivered to your caller."}`. On 2.1.333 a
+  repeated deny gave four attempts, a `SubagentStop` after each, then a task notification saying no
+  report was delivered (RESEARCH §5.8).
