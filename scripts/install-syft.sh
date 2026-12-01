@@ -64,7 +64,10 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'rm -rf "$tmp"; exit 1' HUP INT TERM
 
 for f in "$sums" "$bundle" "$archive"; do
+	# GitHub's release download host sometimes answers a transient error
+	# (seen as HTTP 618 in CI); retry for up to two minutes before failing.
 	curl -q -fsSL --proto "$proto" --proto-redir "$proto" --connect-timeout 10 --max-time 300 \
+		--retry 5 --retry-delay 5 --retry-all-errors --retry-max-time 120 \
 		--max-filesize 104857600 -o "$tmp/$f" "$url/$f" || die "cannot download $url/$f"
 done
 
