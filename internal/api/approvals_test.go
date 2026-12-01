@@ -778,10 +778,14 @@ func TestHoldPreconditions(t *testing.T) {
 	} {
 		done := make(chan []byte, 1)
 		go func() {
-			// As serve does: reserve, hold, then the deferred cancel.
-			held := tc.h.reserve(ad, tc.hook)
-			defer held.cancel()
-			done <- tc.h.hold(context.Background(), held, tc.hook, contract)
+			// As serve does: reserve, hold, then the deferred cancel. The
+			// body is sent only after the cancel has run, so the Pending
+			// check below cannot see a reservation still being undone.
+			done <- func() []byte {
+				held := tc.h.reserve(ad, tc.hook)
+				defer held.cancel()
+				return tc.h.hold(context.Background(), held, tc.hook, contract)
+			}()
 		}()
 		select {
 		case b := <-done:
