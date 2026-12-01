@@ -47,7 +47,7 @@ func TestStartIngestUnsafeKeyWritesNoHashes(t *testing.T) {
 		t.Fatalf("serve would refuse to start on a group-readable key: %v", err)
 	}
 	var logBuf bytes.Buffer
-	in := startIngest(dir, p, config.Default(), nil, slog.New(slog.NewTextHandler(&logBuf, nil)))
+	in, _ := startIngest(dir, p, config.Default(), nil, slog.New(slog.NewTextHandler(&logBuf, nil)), nil)
 	h := api.NewHandler(api.Options{Port: 4777, Ingest: in})
 	fx := loadHookFixtures(t)
 	for _, name := range []string{"session-start.json", "user-prompt-submit.json", "pre-tool-use-bash-subagent.json"} {

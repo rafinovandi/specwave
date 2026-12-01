@@ -39,9 +39,9 @@
 //	GET    /healthz                         public
 //	POST   /v1/hooks/{harness}              public; hooks carry no token, SEC-04 compensates (loopback peer, 1 MiB)
 //	*      / and static UI assets           public; the UI reads the token from the URL fragment; non-GET gets 405 from internal/web
-//	GET    /v1/state                        token-required, header  (later: add-state-stream-api)
-//	GET    /v1/stream                       token-required, header or ?token=  (later: add-state-stream-api)
-//	GET    /v1/sessions                     token-required, header  (later: add-state-stream-api)
+//	GET    /v1/state                        token-required, header
+//	GET    /v1/stream                       token-required, header or ?token=
+//	GET    /v1/sessions                     token-required, header
 //	GET    /v1/export                       token-required, header  (later: add-html-export)
 //	POST   /v1/approvals/{id}/decision      token-required, header  (later: add-approval-broker)
 //	POST   /v1/agents/{id}/notes            token-required, header  (later: add-steering-queue)
@@ -78,6 +78,15 @@
 // hook traffic comes from 127.0.0.1 with Host 127.0.0.1:<port> and no
 // Origin. The forwarder's X-Specwave-Harness-Version header becomes
 // adapter.Meta.HarnessVersion (FR-14).
+//
+// # Session data
+//
+// GET /v1/state serves the current session's projection (?session=<id> for
+// a recorded one, 404 when unknown); GET /v1/sessions lists the recorded
+// sessions; GET /v1/stream is the Server-Sent Events feed with
+// Last-Event-ID resume. The stream format, resume rules and resync message
+// are documented in package hub. The routes read Options.Store, Options.Hub
+// and Options.Live; the hook ingest pipeline publishes into the same hub.
 package api
 
 import (
@@ -89,6 +98,8 @@ import (
 	"time"
 
 	"github.com/santekno/specwave/internal/config"
+	"github.com/santekno/specwave/internal/hub"
+	"github.com/santekno/specwave/internal/store"
 	"github.com/santekno/specwave/internal/web"
 )
 
@@ -115,6 +126,17 @@ type Options struct {
 	// Ingest serves POST /v1/hooks/{harness}. Nil answers every hook as an
 	// idle server would ({} or an empty body) and records nothing.
 	Ingest *Ingest
+	// Hub fans events out to GET /v1/stream. The ingest pipeline must
+	// publish into this same hub after it appends and projects each event:
+	// pass it as IngestOptions.Publisher (serve does). Nil gives the handler
+	// a private hub that nothing publishes into.
+	Hub *hub.Hub
+	// Store is the event store GET /v1/state, /v1/sessions and the stream
+	// resume read. Nil means no session is recorded.
+	Store *store.Store
+	// Live gives GET /v1/state the pipeline's in-memory projection of a
+	// live session. Nil, or a session it does not hold, folds the log.
+	Live LiveStates
 }
 
 // Health is the body of GET /healthz.
@@ -138,6 +160,7 @@ func NewHandler(opts Options) http.Handler {
 	// must load to read the token from the URL fragment; Host and Origin
 	// still apply.
 	s.handle("/", Public, web.Handler())
+	newLiveAPI(opts, s.logger).register(s)
 	return s
 }
 

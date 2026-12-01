@@ -22,8 +22,11 @@ import (
 // §9). Nothing here stops the server: an unusable store runs in memory
 // (degraded), an unusable key means no hashes, and both are logged without
 // the key itself. transcripts are the context meter's formats (meterFormats;
-// nil runs no meter). It never returns nil.
-func startIngest(projectDir string, paths runtimePaths, cfg config.Config, transcripts map[string]transcript.Format, logger *slog.Logger) *api.Ingest {
+// nil runs no meter). pub receives every appended, projected event (the SSE
+// hub, add-state-stream-api); nil discards. It never returns a nil Ingest;
+// the store it returns is the one the pipeline writes (owned by the Ingest,
+// closed by its Close), or nil when the pipeline runs without one.
+func startIngest(projectDir string, paths runtimePaths, cfg config.Config, transcripts map[string]transcript.Format, logger *slog.Logger, pub pipeline.Publisher) (*api.Ingest, *store.Store) {
 	key, replaced, err := loadHashKey(paths.hashKey)
 	if err != nil {
 		logger.Warn("content hashes disabled: no usable hash key", "err", err)
@@ -36,16 +39,16 @@ func startIngest(projectDir string, paths runtimePaths, cfg config.Config, trans
 	if err != nil {
 		logger.Warn("event store unusable; sessions run in memory only", "dir", dir, "err", err)
 	}
-	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Transcripts: transcripts, Logger: logger, Stage: stage.New(stage.Options{ProjectDirs: projectDirNames(projectDir)})})
+	in, err := api.NewIngest(api.IngestOptions{Config: cfg, HashKey: key, Store: st, Transcripts: transcripts, Publisher: pub, Logger: logger, Stage: stage.New(stage.Options{ProjectDirs: projectDirNames(projectDir)})})
 	if err != nil {
 		// Only a broken adapter registry gets here; keep hooks failing open.
 		logger.Error("hook ingest not started", "err", err)
 		_ = st.Close()
-		in, _ = api.NewIngest(api.IngestOptions{Config: cfg, Logger: logger})
-		return in
+		in, _ = api.NewIngest(api.IngestOptions{Config: cfg, Publisher: pub, Logger: logger})
+		return in, nil
 	}
 	warmLatest(in.Pipeline(), st, logger)
-	return in
+	return in, st
 }
 
 // meterFormats returns the context meter's transcript formats for the user

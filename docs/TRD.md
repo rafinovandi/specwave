@@ -355,13 +355,13 @@ Every request on every route passes the `Host` check, then the `Origin` check (S
 |---|---|---|
 | `POST` | `/v1/hooks/{harness}` | Ingest a hook payload. No token (SEC-04 compensates); loopback peer only, body ≤ 1 MiB. Always `200` with an empty body or a JSON object, except `403` for a foreign `Host`/`Origin` or a non-loopback peer (ARCHITECTURE §8). |
 | `GET` | `/` and static assets | The embedded dashboard and its static assets, with the CSP (SEC-08). No token; `Host` and `Origin` are still checked. |
-| `GET` | `/v1/state` | Full projection snapshot. Requires the token. |
-| `GET` | `/v1/stream` | Server-Sent Events; supports `Last-Event-ID`. Requires the token, as a header or `?token=`; the only route that accepts a query token. |
+| `GET` | `/v1/state` | Full projection snapshot of the current session, or `?session=<id>`; `404` for an unknown id. Carries a read-only `settings.ui.language`. Requires the token. |
+| `GET` | `/v1/stream` | Server-Sent Events; resumes from `Last-Event-ID` exactly once and in order, or sends `event: resync` (then refetch `/v1/state`). Requires the token, as a header or `?token=`; the only route that accepts a query token. |
 | `POST` | `/v1/approvals/{id}/decision` | Approve or deny. Requires the token. |
 | `POST` | `/v1/agents/{id}/notes` | Queue a steering note. Requires the token. |
 | `DELETE` | `/v1/agents/{id}/notes/{note_id}` | Withdraw a note that is still queued. Requires the token. |
 | `PUT` / `DELETE` | `/v1/agents/{id}/pause` | Pause or resume one agent. Requires the token. |
-| `GET` | `/v1/sessions` | List recorded sessions. Requires the token. |
+| `GET` | `/v1/sessions` | List recorded sessions, newest first, with change ids and a `current` flag. Requires the token. |
 | `GET` | `/v1/export` | Download an export. Requires the token. |
 | `GET` | `/healthz` | Liveness and version. No token. |
 

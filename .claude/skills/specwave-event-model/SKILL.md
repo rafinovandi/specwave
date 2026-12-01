@@ -80,7 +80,10 @@ before its first new event; `serve` warms the latest session. `Append` writes th
 the OS at once (a process crash loses nothing acknowledged); fsync is batched per session: durable
 within 100 ms (adaptive timer armed at `FlushInterval − (overhead estimate + 10 ms)`) or at 256
 pending events, never blocking `Append` (ADR-035). Hub client
-buffer 256; slow client dropped and resyncs from `/v1/state`. Full channel: still 200, count drop
+buffer 256; a slow client is disconnected and resumes from the log with `Last-Event-ID` (`event: resync`
+only past 10,000 events, an id not in the log, or a changed current session; an id not in the log that
+is the pipeline's cursor of a memory-only session goes live without replay, as does a stream without
+`Last-Event-ID` on a memory-only session whose log cannot be read; ADR-048). Full channel: still 200, count drop
 in a `queue_full` `note` (one per session per second). I/O enrichers (transcript tailer, OpenSpec poller) run in own goroutines and emit
 ordinary events back into the pipeline.
 
@@ -172,12 +175,14 @@ Recovery: `OpenSessionFunc` streams events to a callback in log order (productio
 (`TestCollectingOpenSessionTestOnly_NFR02`). Torn tail truncated; over-long, corrupt, `v` ≠ 0,
 foreign-session, and bad-id lines skipped, counted (`Recovery.Skipped`), kept in the file. Then
 `event.FloorID` with the last id; `ErrFloorAhead` is logged and ignored. `ReadAfterFunc(session, id, fn)`
-streams events after `id`, all when empty or unknown (FR-83); `ReadAfter` collects them.
+streams events after `id`, all when empty or unknown (FR-83); `ReadAfter` collects them; `Has(session, id)`
+tells the stream an id is unknown. `meta.json` also caches `change_ids` (first-seen, at most 256) for `/v1/sessions`.
 Retention at `store.Open`: last event older than 30 days (`meta.json` `last_ts`, else dir mtime)
 is removed unless `store.keep: true`, decided under the store lock. Dirs `0700`, files `0600` (set exactly); symlinks,
 foreign-owned, hard-linked, non-regular entries refused (`ErrUnsafePath`, `O_NOFOLLOW`).
 Degraded: a failed open, write, or fsync sets `Degraded()`; `Append` then returns `ErrDegraded`
-at once; the server keeps going in memory, banner on, export off, until restart.
+at once; the server keeps going in memory, banner on, export off, until restart. `/v1/sessions`
+lists recorded sessions only (`{"sessions":[]}` for a store unusable since open).
 `.specwave/run/server.json` holds pid, host, port,
 `token_hash`, started_at, version (`0600`); `.specwave/run/token` holds this start's token for
 `serve --open` (`0600`, removed on stop). `store.capture_content: false` keeps only

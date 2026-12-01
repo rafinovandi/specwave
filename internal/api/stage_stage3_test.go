@@ -120,14 +120,14 @@ func TestStageSlowDiscoveryKeepsHooksAndClose(t *testing.T) {
 	}()
 	select {
 	case err := <-closed:
-		closedIngests.Store(it, true)
+		it.closed.Store(true)
 		if err != nil {
 			t.Errorf("Ingest.Close: %v", err)
 		}
 	case <-time.After(10 * time.Second):
 		unblock() // let the test finish; the failure stands
 		<-closed
-		closedIngests.Store(it, true)
+		it.closed.Store(true)
 		t.Fatal("Ingest.Close waited for the hung skill directory past its context")
 	}
 	unblock()

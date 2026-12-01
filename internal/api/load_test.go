@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"runtime/metrics"
 	"sort"
 	"strconv"
@@ -134,6 +136,7 @@ func runHookLoad(t *testing.T, meter bool) {
 	// estimate while the load runs. Partial scale only: 20 agents and 12,000
 	// events here, not 50 agents, 100k events per session, and 10 SSE clients.
 	var peak atomic.Uint64
+	baseline := settleHeap()
 	stopSampler, samplerDone := make(chan struct{}), make(chan struct{})
 	stopSampling := sync.OnceFunc(func() { close(stopSampler); <-samplerDone })
 	defer stopSampling()
@@ -272,12 +275,12 @@ func runHookLoad(t *testing.T, meter bool) {
 	}
 	t.Logf("NFR-01 load: %s, %d agents, %d requests (%d of 1 MiB), %.0f/s; p50 %s, p95 %s, p99 %s, max %s; 1 MiB p99 %s; handler p50 %s, p99 %s, max %s; "+
 		"1 MiB handler p99 %s, max %s; accepted %d, dropped %d, appended %d, logged %d (derived %d), redacted %d; "+
-		"meter %v: usage.tokens logged %d (unavailable %d, zero %d), tails %d, emitted %d, dropped ops %d; Go resident peak %.1f MB; strict %v",
+		"meter %v: usage.tokens logged %d (unavailable %d, zero %d), tails %d, emitted %d, dropped ops %d; Go resident baseline %.1f MB, peak %.1f MB; strict %v",
 		*hookLoad, agents, sent.Load(), len(bigSample), float64(sent.Load())/hookLoad.Seconds(),
 		pct(all, .5), pct(all, .95), pct(all, .99), pct(all, 1), pct(bigSample, .99), pct(server, .5), pct(server, .99), pct(server, 1),
 		pct(bigServer, .99), pct(bigServer, 1), stats.Accepted, stats.Dropped, stats.Appended, logged, derived, redacted.Load(),
 		meter, usage, unavailable, zero, meterStats.Tails, meterStats.Emitted, meterStats.DroppedOps,
-		float64(peak.Load())/1e6, strictTiming())
+		float64(baseline)/1e6, float64(peak.Load())/1e6, strictTiming())
 
 	if logged-derived != stats.Accepted {
 		t.Errorf("FR-11: %d events in the logs (%d derived by the correlator), %d accepted", logged, derived, stats.Accepted)
@@ -440,6 +443,18 @@ func goResident() uint64 {
 		return 0
 	}
 	return s[0].Value.Uint64() - s[1].Value.Uint64()
+}
+
+// settleHeap collects garbage and returns freed heap to the OS, so that a
+// load test's goResident peak starts from what is live, not from what the
+// package's earlier tests allocated and freed but the runtime had not yet
+// scavenged (CI measured 209 to 227 MB in a full package run against about
+// 31 MB for the test alone; the server process runs only its own load). It
+// returns goResident after settling, the baseline the test logs.
+func settleHeap() uint64 {
+	runtime.GC()
+	debug.FreeOSMemory()
+	return goResident()
 }
 
 // countingRedactor wraps the real redaction stage and counts the

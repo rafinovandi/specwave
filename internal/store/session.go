@@ -381,7 +381,7 @@ func (sess *Session) Degraded() bool { return sess.degraded.Load() }
 func (sess *Session) Meta() Meta {
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
-	return sess.meta
+	return sess.meta.clone()
 }
 
 // failure is the first error that degraded a session.
@@ -552,7 +552,7 @@ func (sess *Session) sync() error {
 		sess.timer.Stop()
 		sess.timer = nil
 	}
-	f, meta, dirty := sess.f, sess.meta, sess.metaDirty
+	f, meta, dirty := sess.f, sess.meta.clone(), sess.metaDirty
 	firstAt, delay := sess.firstAt, sess.delayUsed
 	sess.metaDirty = false
 	sess.mu.Unlock()
@@ -645,6 +645,16 @@ func (sess *Session) ReadAfterFunc(afterID string, fn func(event.Event) error) e
 		return ErrClosed
 	}
 	return err
+}
+
+// has reports whether id is in the session's index.
+func (sess *Session) has(id string) (bool, error) {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	if sess.closed {
+		return false, ErrClosed
+	}
+	return sess.index.offsetAfter(id) > 0, nil
 }
 
 // Close syncs pending appends, writes meta.json, closes the log, and
