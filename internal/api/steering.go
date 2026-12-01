@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/santekno/specwave/internal/event"
 	"github.com/santekno/specwave/internal/pipeline"
@@ -16,8 +17,10 @@ import (
 // interaction.steer is true. It reads only the normalized events of a hook,
 // never the raw body, so no hook can enqueue or alter a note (SEC-11).
 type steering struct {
-	q   *steer.Queue
-	rec steer.Recorder
+	q *steer.Queue
+	// pauses holds the soft-pause flags (add-soft-pause, FR-6C).
+	pauses *steer.Pauses
+	rec    steer.Recorder
 	// holders records the open sessions and the agent ids that may be live
 	// in each, for the notes route's count of a session no longer in
 	// memory (liveAgent).
@@ -51,17 +54,29 @@ func (s *steering) Respond(ctx context.Context, h Hook) ([]byte, bool) {
 
 // RespondSettle answers one hook (O(1), no I/O; NFR-01):
 //
+//   - tool.pre of a paused agent: the pause refusal, rendered by the
+//     harness adapter with its fixed reason (FR-6C); a tool the harness
+//     exempts (Claude Code's SubagentHandback, which delivers a sub-agent's
+//     report) passes with no body, and the adapter reads the event's
+//     payload once to decide. Pause wins over notes: they stay queued, and
+//     a paused agent's tool.post carries none either. A pause past its
+//     expiry lifts here instead (agent.resume, expired).
 //   - tool.pre, tool.post: the oldest note queued for the hook's agent (in
 //     Relay mode, for any agent of the session at the orchestrator's hook),
 //     rendered by the harness adapter as context (FR-68).
 //   - agent.stop: the oldest note as a block, once per agent (FR-69);
-//     otherwise the agent ends and its queued notes expire (FR-6A).
-//   - session.end: every note of the session expires.
+//     otherwise the agent ends and its queued notes expire (FR-6A). A paused
+//     agent is never blocked (it is sent no new instruction): it ends. Its
+//     pause is dropped either way; the projection lifts it at agent.stop.
+//   - session.end: every note of the session expires, and every pause of
+//     the session is dropped (the projection lifts them at session.end).
 //   - session.start, agent.spawn: the session or agent takes notes again.
 //
 // It passes on every other hook, and delivers nothing when the pipeline
 // refused one of the hook's events (a full queue would drop the delivery
-// event too, and every delivery must be logged, SEC-11). settle(true)
+// event too, and every delivery must be logged, SEC-11); a pause still
+// denies then, and is dropped at a stop or session end only when the
+// pipeline took that event, so the projection drops it too. settle(true)
 // submits steer.delivered; settle(false) returns the note to the head of
 // its queue.
 func (s *steering) RespondSettle(_ context.Context, h Hook) ([]byte, func(bool), bool) {
@@ -76,7 +91,16 @@ func (s *steering) RespondSettle(_ context.Context, h Hook) ([]byte, func(bool),
 		s.q.Spawn(e.SessionID, e.Agent.ID)
 	case event.KindSessionEnd:
 		s.expire(s.q.EndSession(e.SessionID), steer.ViaSessionEnd)
+		if h.Accepted {
+			s.pauses.DropSession(e.SessionID)
+		}
 	case event.KindToolPre, event.KindToolPost:
+		if s.paused(e) {
+			if e.Kind == event.KindToolPre {
+				return s.renderPause(h.Harness, e)
+			}
+			return nil, nil, false // notes wait for the resume
+		}
 		if !h.Accepted {
 			return nil, nil, false
 		}
@@ -91,6 +115,12 @@ func (s *steering) RespondSettle(_ context.Context, h Hook) ([]byte, func(bool),
 			// queued for its next hook or stop.
 			return nil, nil, false
 		}
+		if s.paused(e) {
+			s.pauses.Drop(e.SessionID, e.Agent.ID)
+			s.expire(s.q.EndAgent(e.SessionID, e.Agent.ID), steer.ViaAgentStop)
+			return nil, nil, false
+		}
+		s.pauses.Drop(e.SessionID, e.Agent.ID) // an owed resume: agent.stop lifts it
 		d, block, expired := s.q.Stop(e.SessionID, e.Agent.ID)
 		s.expire(expired, steer.ViaAgentStop)
 		if !block {
@@ -99,6 +129,61 @@ func (s *steering) RespondSettle(_ context.Context, h Hook) ([]byte, func(bool),
 		return s.render(h.Harness, e.Kind, d)
 	}
 	return nil, nil, false
+}
+
+// paused reports whether the agent of e is paused now. A pause past its
+// expiry lifts here, logging agent.resume with reason expired.
+func (s *steering) paused(e event.Event) bool {
+	return s.pauses.Check(e.SessionID, e.Agent.ID, s.in.now(), s.resumed(steer.ReasonExpired))
+}
+
+// resumed returns the commit that submits agent.resume with reason.
+func (s *steering) resumed(reason string) func(steer.Pause) bool {
+	return func(p steer.Pause) bool { return s.in.pipe.Submit(s.rec.Resumed(p, reason)) }
+}
+
+// renderPause asks the harness adapter for the pause refusal of the
+// PreToolUse behind e. Nothing is logged for a refusal: the pause's
+// agent.pause event already says the agent's tool calls are refused. A
+// harness that cannot render it, or a tool call the harness exempts from
+// the pause (Claude Code's SubagentHandback, which carries a sub-agent's
+// report; user decision 2026-12-01), gets no answer and no note: the call
+// passes and the notes wait for the resume.
+func (s *steering) renderPause(harness string, e event.Event) ([]byte, func(bool), bool) {
+	ad, ok := s.in.registry.Lookup(harness)
+	if !ok {
+		return nil, nil, false
+	}
+	body, ok := ad.Pause(e)
+	if !ok {
+		return nil, nil, false
+	}
+	return body, nil, true
+}
+
+// sweep lifts the expired pauses every tick until ctx ends, logging
+// agent.resume with reason expired for each (interaction.pause_max_seconds,
+// FR-6C), and retries the resumes that could not be submitted before. It
+// runs on its own goroutine, off the hook path.
+func (s *steering) sweep(ctx context.Context, every time.Duration, done chan<- struct{}) {
+	defer close(done)
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			func() {
+				defer func() {
+					if v := recover(); v != nil {
+						s.in.log.Warn("pause sweep panicked")
+					}
+				}()
+				s.pauses.Expire(s.in.now(), s.resumed(steer.ReasonExpired))
+			}()
+		}
+	}
 }
 
 // render asks the harness adapter for the note body. A harness that cannot
@@ -158,6 +243,20 @@ func (s *steering) recovered(sessionID string, st project.State) {
 		}
 	}
 	s.holders.Reset(sessionID, !st.Session.EndedAt.IsZero(), live)
+	harness := st.Session.Harness
+	if !event.ValidIdent(harness) {
+		harness = ""
+	}
+	// A pause the log shows that this server does not hold (a restart
+	// cleared it, fail open) has ended: log it as expired so the
+	// projection, and a replay, show the agent resumed (add-soft-pause).
+	for _, id := range ids {
+		if !st.Agents[id].Paused {
+			continue
+		}
+		p := steer.Pause{SessionID: sessionID, AgentID: id, Harness: harness}
+		s.pauses.ResumeUnheld(sessionID, id, func() bool { return s.in.pipe.Submit(s.rec.Resumed(p, steer.ReasonExpired)) })
+	}
 	var agents []steer.RecoveredAgent
 	for _, id := range ids {
 		ag := st.Agents[id]
@@ -177,10 +276,6 @@ func (s *steering) recovered(sessionID string, st project.State) {
 	}
 	if len(agents) == 0 {
 		return
-	}
-	harness := st.Session.Harness
-	if !event.ValidIdent(harness) {
-		harness = ""
 	}
 	s.expire(s.q.Recover(sessionID, harness, agents), "")
 }

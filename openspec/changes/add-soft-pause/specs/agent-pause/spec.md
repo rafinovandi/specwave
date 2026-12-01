@@ -18,11 +18,15 @@ The system SHALL accept `PUT /v1/agents/{id}/pause` and `DELETE /v1/agents/{id}/
 - **THEN** the response is 403 and the agent is not paused
 
 ### Requirement: Paused agents have tool calls denied
-While an agent is paused, the system SHALL answer each of its `PreToolUse` hooks with `hookSpecificOutput.permissionDecision: "deny"` and `permissionDecisionReason: "Paused from Specwave. Wait for the user to resume."` (FR-6C).
+While an agent is paused, the system SHALL answer each of its `PreToolUse` hooks except `SubagentHandback` with `hookSpecificOutput.permissionDecision: "deny"` and `permissionDecisionReason: "Paused from Specwave. Wait for the user to resume."` (FR-6C). The `PreToolUse` of the `SubagentHandback` tool, through which a sub-agent in auto mode delivers its report, SHALL pass with an empty body or `{}` and no note, so a paused sub-agent still hands back its report (user decision 2026-12-01).
 
 #### Scenario: Tool call while paused
 - **WHEN** a paused agent sends `PreToolUse`
 - **THEN** the response denies the call with the fixed reason
+
+#### Scenario: Report hand-back passes
+- **WHEN** a paused sub-agent sends `PreToolUse` for the `SubagentHandback` tool
+- **THEN** the response is `{}` (no deny, no note), the agent stays paused, and its queued notes stay `queued`
 
 #### Scenario: Other agents unaffected
 - **WHEN** agent A is paused and agent B sends `PreToolUse`

@@ -6,6 +6,7 @@ each (ARCHITECTURE.md §13, TRD §11 "Normalizers").
 ```text
 testdata/hooks/
 └── claude-code/
+    ├── 2.1.333/                         # partial: shapes 2.1.332 has no fixture for (README.md lists them)
     └── 2.1.332/
         ├── <event>[-<variant>].json         # one recorded payload, anonymised
         ├── golden/<same name>.golden.json   # expected events, capture on and off
@@ -16,8 +17,9 @@ Who reads them:
 
 - `internal/adapter/claudecode` golden tests normalize every `*.json` in every version directory
   with `store.capture_content` on and off and compare the result, as parsed JSON, to
-  `golden/<name>.golden.json`. `TestFixturesCoverFR10` requires one fixture per FR-10 event and
-  checks anonymisation; `TestGoldenFilesHaveFixtures` fails on a golden whose fixture is gone.
+  `golden/<name>.golden.json`. `TestFixturesCoverFR10` requires one fixture per FR-10 event in
+  `2.1.332/` (the full set), requires every fixture of another (partial) version directory to be
+  listed in its `README.md`, and checks anonymisation; `TestGoldenFilesHaveFixtures` fails on a golden whose fixture is gone.
 - `internal/adapter/claudecode` forwarder tests and `cmd/specwave` hook tests read
   `claude-code/2.1.332/*.json`.
 
@@ -47,7 +49,7 @@ Before committing, rewrite in every fixture:
 
 - **Session ids** to `00000000-0000-4000-8000-0000000000NN`, numbered by recording session
   (2.1.332 uses `…0001` to `…0011`; `…0008` to `…0011` are the `workflow-*` recordings, see
-  `claude-code/2.1.332/README.md`). Use the same replacement inside `transcript_path`,
+  `claude-code/2.1.332/README.md`; 2.1.333 uses `…0012`, see `claude-code/2.1.333/README.md`). Use the same replacement inside `transcript_path`,
   `agent_transcript_path`, and `scratchpad_dir`.
 - **Paths** to `/workspace`: `cwd` becomes `/workspace/project`, transcripts
   `/workspace/.claude/projects/-workspace-project/<session>.jsonl`, the scratchpad

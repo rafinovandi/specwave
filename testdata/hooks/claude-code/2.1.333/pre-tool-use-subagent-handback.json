@@ -1,0 +1,18 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000012",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000012.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "09141b00-e151-4436-b6b4-74bc4ced1612",
+  "permission_mode": "auto",
+  "agent_id": "a163b261ae589aa64",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "SubagentHandback",
+  "tool_input": {
+    "message": "handback-ok"
+  },
+  "tool_use_id": "toolu_01M7RqbUCpjPjGUcnxB6snH8"
+}

@@ -1,0 +1,51 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.333",
+      "session_id": "00000000-0000-4000-8000-000000000012",
+      "agent": {
+        "id": "a163b261ae589aa64",
+        "type": "general-purpose"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_01M7RqbUCpjPjGUcnxB6snH8",
+        "input": {
+          "message": "handback-ok"
+        },
+        "input_hash": "65a88295eb14e2e2ba0a884439cfe8f76aac83c7f72b5cac51ebe84097324873",
+        "input_len": 25,
+        "summary": "SubagentHandback",
+        "tool": "SubagentHandback"
+      },
+      "raw_ref": "hook:PreToolUse#56e451e12507b617"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.333",
+      "session_id": "00000000-0000-4000-8000-000000000012",
+      "agent": {
+        "id": "a163b261ae589aa64",
+        "type": "general-purpose"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_01M7RqbUCpjPjGUcnxB6snH8",
+        "input_hash": "65a88295eb14e2e2ba0a884439cfe8f76aac83c7f72b5cac51ebe84097324873",
+        "input_len": 25,
+        "summary": "SubagentHandback",
+        "tool": "SubagentHandback"
+      },
+      "raw_ref": "hook:PreToolUse#56e451e12507b617"
+    }
+  ]
+}

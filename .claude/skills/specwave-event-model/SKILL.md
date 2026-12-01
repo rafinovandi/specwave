@@ -120,6 +120,11 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   timeout. `session.start`/`agent.spawn` → live; tool events on `queued` → live; accepted request →
   `blocked`; decision → live; `agent.stop` → `failed` iff `exit` is `"error"`/`"failed"`, else
   `done`; `session.end` → its agent `done` unless `failed`. `runs` counts `agent.spawn`.
+- Pause (FR-6C, `add-soft-pause`): `agent.pause` → `paused: true` only for a live agent
+  (`queued`/`running`/`blocked`) while `session.ended_at` is `null`; `agent.resume` (`reason`
+  `user` or `expired`) → `false`; `agent.stop` → that agent `false`; `session.end` → **every**
+  agent `false` (the server drops pauses there without an event; a restart logs `agent.resume`
+  `expired` for a pause the reopened log shows).
 - `change.sync` (`sync.go`): each member read only when valid. `openspec` object replaces
   `State.openspec` (four strings cut to 256; non-object ignored). `completedTasks`/`totalTasks`:
   JSON integer 0..1,000,000 (`3.0` is 3). `stages`: the eight ids by name, five statuses, `queued`
@@ -150,9 +155,9 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (30 sessions;
-  14 generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
-  `cap-*` in `internal/project`; `fanout-*`, `correlate-*` in `internal/api`, with
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (34 sessions;
+  generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
+  `cap-*`, `steering-notes`, `steering-pause` in `internal/project`; `fanout-*`, `correlate-*` in `internal/api`, with
   `-update-correlation`; `reconcile-basic|hazards|precedence` cover `change.sync` and the stage
   events). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
   the port must match; it is the source of truth for `store.ts`.

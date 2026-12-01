@@ -34,10 +34,25 @@ type Adapter interface {
 	// for any other kind. No rendering may grant a permission, change tool
 	// input, or stop the agent (FR-6D, SEC-12, ADR-013).
 	Note(at event.Kind, text string) ([]byte, bool)
+	// Pause renders the soft-pause refusal (ARCHITECTURE §7.5, FR-6C) in
+	// the response to the hook that produced e: only a tool.pre, as a
+	// denial of that tool call whose reason is PauseReason, fixed. It
+	// returns false for any other kind, and for a tool.pre the harness
+	// exempts from the pause (Claude Code: the SubagentHandback tool, which
+	// carries a sub-agent's report; user decision 2026-12-01), which then
+	// passes with no body. It takes no text, so a pause can carry nothing
+	// but PauseReason, and it can only deny: never allow, never change tool
+	// input, never stop the agent (FR-6D, SEC-12, ADR-013).
+	Pause(e event.Event) ([]byte, bool)
 	// TranscriptPath returns the transcript for an agent, if the harness
 	// has one. hint is the session transcript path from session.start.
 	TranscriptPath(sessionID, agentID, hint string) string
 }
+
+// PauseReason is the fixed reason of every soft-pause refusal (FR-6C,
+// ARCHITECTURE §7.5). It is the same in every UI language, so transcripts
+// can be searched for it.
+const PauseReason = "Paused from Specwave. Wait for the user to resume."
 
 // Meta is what the caller knows about a payload beyond its bytes.
 type Meta struct {

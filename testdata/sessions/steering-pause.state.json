@@ -1,0 +1,168 @@
+{
+  "session": {
+    "id": "7d2e9b40-3c1a-4e5f-8b6d-a20000000c01",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/work/demo",
+    "permission_mode": "default",
+    "started_at": "2026-11-29T17:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false
+    }
+  },
+  "agents": {
+    "a1": {
+      "id": "a1",
+      "type": "backend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "done",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [
+        {
+          "id": "n-1",
+          "text": "Use the scratch database.",
+          "status": "delivered",
+          "via": "tool.pre",
+          "queued_at": "2026-11-29T17:00:00.050Z",
+          "delivered_at": "2026-11-29T17:00:00.090Z"
+        }
+      ],
+      "runs": 1,
+      "group": "a1",
+      "started_at": "2026-11-29T17:00:00.010Z",
+      "ended_at": "2026-11-29T17:00:00.150Z"
+    },
+    "b1": {
+      "id": "b1",
+      "type": "frontend-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": true,
+      "notes": [],
+      "runs": 1,
+      "group": "b1",
+      "started_at": "2026-11-29T17:00:00.020Z",
+      "ended_at": null
+    },
+    "c1": {
+      "id": "c1",
+      "type": "qa-engineer",
+      "model": "claude-sonnet",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "c1",
+      "started_at": "2026-11-29T17:00:00.030Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-opus",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "started_at": "2026-11-29T17:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "add-auth",
+      "agents": [
+        "a1"
+      ],
+      "runs": 1,
+      "latest": "a1"
+    },
+    "b1": {
+      "id": "b1",
+      "parent_id": "main",
+      "type": "frontend-engineer",
+      "change_id": "",
+      "agents": [
+        "b1"
+      ],
+      "runs": 1,
+      "latest": "b1"
+    },
+    "c1": {
+      "id": "c1",
+      "parent_id": "main",
+      "type": "qa-engineer",
+      "change_id": "",
+      "agents": [
+        "c1"
+      ],
+      "runs": 1,
+      "latest": "c1"
+    }
+  },
+  "messages": [],
+  "requests": {},
+  "cursor": "01JDK3W8Q2M7X4T9B6N5J0000N",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}

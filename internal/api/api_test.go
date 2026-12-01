@@ -146,6 +146,8 @@ func TestNewHandlerRoutes(t *testing.T) {
 		{pattern: "POST /v1/hooks/{harness}", access: Public},
 		{pattern: "POST /v1/agents/{id}/notes", access: TokenRequired},
 		{pattern: "DELETE /v1/agents/{id}/notes/{note_id}", access: TokenRequired},
+		{pattern: "PUT /v1/agents/{id}/pause", access: TokenRequired},
+		{pattern: "DELETE /v1/agents/{id}/pause", access: TokenRequired},
 		{pattern: "/", access: Public},
 		{pattern: "GET /v1/state", access: TokenRequired},
 		{pattern: "GET /v1/stream", access: TokenOrQuery},

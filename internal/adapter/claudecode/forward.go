@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strconv"
+
+	"github.com/santekno/specwave/internal/adapter"
 )
 
 // Harness is the {harness} path segment of POST /v1/hooks/{harness} for
@@ -317,13 +319,15 @@ func HeldEvent(payload []byte) bool { return Held(HookEventName(payload)) }
 //
 //   - every event: {}
 //   - PreToolUse, PostToolUse: {"hookSpecificOutput":{"hookEventName":<event>,"additionalContext":<string>}}
-//   - PreToolUse: {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":<string>}}
+//   - PreToolUse: {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":adapter.PauseReason}}
+//     (the soft pause; the fixed reason only, add-soft-pause)
 //   - SubagentStop, Stop: {"decision":"block","reason":<string>}
 //   - PermissionRequest: {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}
 //     or the same with {"behavior":"deny"} and an optional "message" string
 //
 // Anything else is refused: continue, updatedInput, updatedPermissions,
-// permissionDecision "allow" or "ask", the legacy decision "approve",
+// permissionDecision "allow" or "ask", a deny with any other reason, the
+// legacy decision "approve",
 // a decision object outside PermissionRequest, extra keys, or a
 // hookEventName that does not match event. Keys are matched exactly and a
 // duplicate key's last value wins, which is how JavaScript's JSON.parse
@@ -347,7 +351,7 @@ func ResponseAllowed(event string, body []byte) bool {
 		}
 		return event == "PreToolUse" &&
 			hasExactly(hso, "hookEventName", "permissionDecision", "permissionDecisionReason") &&
-			stringIs(hso["permissionDecision"], "deny") && isString(hso["permissionDecisionReason"])
+			stringIs(hso["permissionDecision"], permissionDeny) && stringIs(hso["permissionDecisionReason"], adapter.PauseReason)
 	case "SubagentStop", "Stop":
 		return hasExactly(top, "decision", "reason") && stringIs(top["decision"], "block") && isString(top["reason"])
 	case eventPermissionRequest:

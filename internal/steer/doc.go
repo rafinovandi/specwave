@@ -1,5 +1,6 @@
 // Package steer queues the notes a token holder types for one agent and
-// hands them to the hook path for delivery (ARCHITECTURE §7.5, TRD §5.8).
+// hands them to the hook path for delivery, and holds the agents the token
+// holder paused (ARCHITECTURE §7.5, TRD §5.8).
 //
 // A note is created only by the token-gated notes API (SEC-11): no hook
 // payload, agent output, tool result, or file can enqueue, compose, or
@@ -70,10 +71,23 @@
 // (SEC-11, ARCHITECTURE §7.5, §11). Every error is on the side of more
 // holders.
 //
+// # Pauses
+//
+// Pauses holds the soft-pause flags (FR-6C, add-soft-pause): one per paused
+// agent, keyed by session id and agent id, with the time it lifts by itself
+// (interaction.pause_max_seconds). The hook path asks Check, O(1); a pause
+// past its expiry lifts there or in the periodic Expire sweep. A pause only
+// ever makes the server refuse the agent's tool calls with a fixed reason
+// rendered by the harness adapter (adapter.PauseReason): nothing here can
+// grant a permission, change tool input, or stop an agent (FR-6D, SEC-12,
+// ADR-013). Flags live in memory only, so a restart lifts every pause (fail
+// open).
+//
 // # Events
 //
 // Recorder builds the steer.queued, steer.delivered, steer.expired, and
-// steer.withdrawn events (ARCHITECTURE §5). steer.queued carries the note
-// text; with store.capture_content off it carries only text_hash and
-// text_len, like every other content key.
+// steer.withdrawn events, and agent.pause and agent.resume with their reason
+// (ReasonUser, ReasonExpired) (ARCHITECTURE §5). steer.queued carries the
+// note text; with store.capture_content off it carries only text_hash and
+// text_len, like every other content key. The pause events carry no content.
 package steer
