@@ -43,12 +43,14 @@ Three findings change the original plan:
 | License | **MIT** | verified |
 | Popularity | ~75.9k GitHub stars, ~5.2k forks | reported |
 | Built-in dashboard | `openspec view`: a one-shot terminal summary that prints and exits. Shows task progress and artifact status per change | verified |
-| Machine-readable state | `openspec status --change <id> --json` (artifact graph with `done / ready / blocked`, `requires`, `missingDeps`); `openspec status --all --json` (since 1.11.0); `openspec list --json` (`totalTasks`, `completedTasks`, `status`) | verified |
+| Machine-readable state | `openspec status --change <id> --json` (artifact graph with `done / ready / blocked`, `requires`, `missingDeps`); `openspec status --all --json` (since 1.11.0); `openspec list --json` (`totalTasks`, `completedTasks`, `status`). Output recorded 30 Nov 2026 from CLI 1.11.0, 1.17.0, and 2.2.0 (`testdata/openspec/<version>/cli/`, `add-openspec-reconciler`): `status --all --json` is identical across the three once `nextSteps` is ignored, and `list --json` differs only in `lastModified`. `openspec --version` prints plain text | verified |
 | Extension points | Custom schemas in `openspec/schemas/`, `openspec schema fork`, profiles, user skills in `.agents/skills/` | verified |
 | Official UI roadmap | **None.** Issue #1525 (a local `openspec dashboard` server) is open without a maintainer reply | verified |
 
 **Implications**
 
+- Outside an OpenSpec project `list --json` exits 1 with a `status[].code` of `no_openspec_root`, and `status --all --json` exits 0 with no changes (all three versions, recorded 30 Nov 2026). **[verified]**
+- `openspec archive` moves a change to `openspec/changes/archive/YYYY-MM-DD-<id>` (all three versions, recorded 30 Nov 2026). **[verified]**
 - OpenSpec's own skills call `openspec status --json` and `openspec list --json` at each step. Every stage transition is therefore already visible as a Bash tool event in a `PostToolUse` hook. This is a free and accurate stage signal. **[inference from verified behaviour]**
 - Maintainers are pushing UI into the ecosystem rather than core. The risk of upstream absorbing an *agent orchestration layer* is low. The risk for a plain *artifact viewer* is high because that space is already crowded. **[inference]**
 
@@ -213,7 +215,7 @@ The relay animation through the orchestrator can be derived from these two event
 1. `UserPromptExpansion` or the `Skill` tool with an OpenSpec skill name (`openspec-explore`, `-propose`, `-apply-change`, `-verify-change`, `-archive-change`, …). Names are read from the installed skill directories, with a fallback table. Recorded 2026-11-30 with `openspec init --tools claude`: OpenSpec 1.17.0 installs 12 skills in `.claude/skills` (`openspec-explore`, `-propose`, `-new-change`, `-continue-change`, `-ff-change`, `-apply-change`, `-verify-change`, `-archive-change`, `-bulk-archive-change`, `-sync-specs`, `-update-change`, `-onboard`) and 12 `/opsx:*` commands; 2.2.0 installs the same 12 skills plus the `openspec` router in `.agents/skills`, linked from `.claude/skills`, and no commands (`testdata/openspec/<version>/skills/layout.json`). **[verified]** The `Skill` tool's input field names (`skill`, `args`) are not yet recorded. **[reported]**
 2. `PostToolUse` Bash events running `openspec new change | status | instructions | validate | archive`.
 3. Polling `openspec status --all --json` and `openspec list --json` for ground truth.
-4. A change folder moving to `changes/archive/YYYY-MM-DD-<name>` marks Archive as done.
+4. A change folder moving to `changes/archive/YYYY-MM-DD-<name>` marks Archive as done, read by directory name only after the change leaves `openspec list` (ADR-009, `add-openspec-reconciler`).
 
 ### 5.6 Two-way approvals
 

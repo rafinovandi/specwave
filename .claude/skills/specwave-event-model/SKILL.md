@@ -90,7 +90,7 @@ ordinary events back into the pipeline.
 ## Projection
 
 ARCH §6 lists every type and JSON name. `State{session, changes, agents, groups, messages,
-requests, cursor, dropped{agents,changes,requests}}`; also `Session`, `Change`, `Agent` (incl.
+requests, cursor, dropped{agents,changes,requests}, openspec{state,reason,version,notice}}`; also `Session`, `Change`, `Agent` (incl.
 `activity_call_id`, `group`), `Group`, `Note`, `Message` (`truncated`), `Request` (`pending | resolved`), and an
 unexported request index (never encoded, rebuilt by `Apply` after decode). API: `New()`,
 `Apply(State, event.Event) State`, `Fold([]event.Event) State`, deep `Clone()`. `Apply` may mutate
@@ -105,7 +105,7 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   `internal/archtest` `EventOnly`).
 - Bounds: code-point limits, content 2,000 (`cwd`, activity, `tool`, `command`, message text) and
   identifiers 256 (event ids, `type`, `model`, `parent_*`, `harness*`, `permission_mode`,
-  `end_reason`, `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`); envelope ids cut
+  `end_reason`, `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`, `openspec.*`); envelope ids cut
   before any rule (cut value is the key); a cut string is a copy, never sharing the input's
   memory (`TestCutFieldsDoNotRetainInput`). Caps `MaxAgents` 512 (`event.MainAgentID` always
   admitted beyond it, so at most 513), `MaxChanges` 256, `MaxPendingRequests` 256 (refusal →
@@ -113,12 +113,19 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   sorts first), tie → smaller id by code point. No field names a change not in `changes`.
 - Dispatch: `cursor` = event id; unknown kind (`!event.Known`) and `note` stop there (NFR-07);
   else common step (first session id/harness, latest harness_version; change created with 0-based
-  `order`; agent created `queued`, latest non-empty identity and `change_id` win, `""` = Unassigned)
+  `order`; agent created `queued`, latest non-empty identity and `change_id` win, `""` = Unassigned; `change.sync` skips the agent part)
   then the kind's handler from a `map[event.Kind]handler` table.
 - Status (FR-34): *live* = `blocked` while the agent has any pending request, else `running`; no
   timeout. `session.start`/`agent.spawn` → live; tool events on `queued` → live; accepted request →
   `blocked`; decision → live; `agent.stop` → `failed` iff `exit` is `"error"`/`"failed"`, else
   `done`; `session.end` → its agent `done` unless `failed`. `runs` counts `agent.spawn`.
+- `change.sync` (`sync.go`): each member read only when valid. `openspec` object replaces
+  `State.openspec` (four strings cut to 256; non-object ignored). `completedTasks`/`totalTasks`:
+  JSON integer 0..1,000,000 (`3.0` is 3). `stages`: the eight ids by name, five statuses, `queued`
+  never replaces `running`. `archived` boolean; `true` also sets stage `archive` `done`. With no
+  `change_id` only `openspec` applies. Precedence (orchestrator 2026-11-30): `stage.enter/exit`
+  (inferred) replace a stage only while unset, `queued` or `running`; `done`, `blocked`, `failed`
+  change only by a later `change.sync`. Needs a change already in `changes`; no source is stored.
 - Requests: keyed by `request_id` (else event id). Repeat while pending → ignored (first wins,
   command never changes, repeater not blocked); repeat after resolution → replaces it, from any
   agent; first decision wins; `outcome` kept as text, never interpreted.
@@ -142,10 +149,11 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (27 sessions;
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (30 sessions;
   14 generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
   `cap-*` in `internal/project`; `fanout-*`, `correlate-*` in `internal/api`, with
-  `-update-correlation`). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
+  `-update-correlation`; `reconcile-basic|hazards|precedence` cover `change.sync` and the stage
+  events). `testdata/sessions/README.md` holds the rule table and the TypeScript parity hazards
   the port must match; it is the source of truth for `store.ts`.
 - Go test and TS test both fold the same events and compare to the same expected JSON, as parsed
   JSON, never bytes. TS hazards: make strings well formed (lone surrogates → U+FFFD) before

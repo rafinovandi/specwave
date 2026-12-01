@@ -14,9 +14,11 @@
       "id": "add-auth",
       "title": "",
       "order": 0,
-      "stages": {},
-      "completed_tasks": 0,
-      "total_tasks": 0,
+      "stages": {
+        "verify": "running"
+      },
+      "completed_tasks": 3,
+      "total_tasks": 5,
       "archived": false
     },
     "add-billing": {
@@ -114,5 +116,11 @@
     "agents": 0,
     "changes": 0,
     "requests": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
   }
 }

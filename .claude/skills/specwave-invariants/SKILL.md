@@ -33,7 +33,7 @@ needs to break one stops and asks the user for an explicit decision. Never work 
    over the append-only JSONL log. Live view, replay, export share one code path. TS reducer mirrors
    Go projector; `testdata/sessions` golden files run against both, and its `README.md` rule table
    is what the port follows.
-5. **OpenSpec through its CLI only (ADR-009).** `openspec … --json` only. No markdown parsing. CLI output
+5. **OpenSpec through its CLI only (ADR-009).** `openspec … --json` only (plus `openspec --version`, read once per session as metadata for a notice, ADR-047). No markdown parsing. CLI output
    wins over inference. Skill names discovered at session start. Never refuse to start on an
    OpenSpec version (FR-26).
 6. **Steering is gated.** `interaction.steer` defaults to `false`. The M0 spike (2026-11-28, Claude Code

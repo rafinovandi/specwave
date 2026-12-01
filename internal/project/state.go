@@ -66,6 +66,7 @@ type State struct {
 	Requests map[string]*Request `json:"requests"`
 	Cursor   string              `json:"cursor"` // id of the last applied event (FR-83)
 	Dropped  Dropped             `json:"dropped"`
+	OpenSpec OpenSpecStatus      `json:"openspec"` // OpenSpec availability and version notice (FR-25, FR-26)
 
 	// idx counts pending and resolved requests so status rules are O(1). It
 	// is derived from Requests, never encoded, and rebuilt by Apply when it
@@ -117,7 +118,7 @@ type Session struct {
 }
 
 // StageStatus is one of the event package's stage statuses (queued, running,
-// done, blocked, failed). add-openspec-reconciler fills Change.Stages.
+// done, blocked, failed). change.sync fills Change.Stages (sync.go).
 type StageStatus string
 
 // Change is one OpenSpec change seen in the session.

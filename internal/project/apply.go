@@ -28,6 +28,9 @@ var handlers = map[event.Kind]handler{
 	event.KindMsgResume:        applyMessage,
 	event.KindMsgError:         applyMessage,
 	event.KindUsageTokens:      applyUsageTokens,
+	event.KindChangeSync:       applyChangeSync,
+	event.KindStageEnter:       applyStage,
+	event.KindStageExit:        applyStage,
 }
 
 // Apply folds one event into s and returns the result. It is pure: the result
@@ -96,6 +99,10 @@ func limitEvent(e event.Event) event.Event {
 //     MaxAgents sub-agents plus main. type, model,
 //     parent_id and parent_source follow the latest event that sets them;
 //     change_id too, when that change is in State (FR-33).
+//   - change.sync is the OpenSpec poller's result, not agent activity: it
+//     takes only the session and change parts above. It creates no agent and
+//     sets no agent field, so the orchestrator is not moved to the change
+//     synced last (FR-33).
 func applyCommon(s *State, e event.Event) *Agent {
 	if s.Session.ID == "" {
 		s.Session.ID = e.SessionID
@@ -117,7 +124,7 @@ func applyCommon(s *State, e event.Event) *Agent {
 			}
 		}
 	}
-	if e.Agent.ID == "" {
+	if e.Agent.ID == "" || e.Kind == event.KindChangeSync {
 		return nil
 	}
 	ag := s.Agents[e.Agent.ID]

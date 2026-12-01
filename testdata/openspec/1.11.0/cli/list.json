@@ -1,0 +1,29 @@
+{
+  "changes": [
+    {
+      "name": "add-search",
+      "completedTasks": 0,
+      "totalTasks": 0,
+      "lastModified": "2026-11-29T23:23:28.460Z",
+      "status": "no-tasks"
+    },
+    {
+      "name": "add-auth",
+      "completedTasks": 3,
+      "totalTasks": 8,
+      "lastModified": "2026-11-29T23:23:28.441Z",
+      "status": "in-progress"
+    },
+    {
+      "name": "add-billing",
+      "completedTasks": 0,
+      "totalTasks": 0,
+      "lastModified": "2026-11-29T23:23:28.423Z",
+      "status": "no-tasks"
+    }
+  ],
+  "root": {
+    "path": "/work/demo",
+    "source": "nearest"
+  }
+}

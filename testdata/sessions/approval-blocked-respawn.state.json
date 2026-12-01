@@ -153,5 +153,11 @@
     "agents": 0,
     "changes": 0,
     "requests": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
   }
 }

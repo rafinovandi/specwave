@@ -13,6 +13,7 @@
 - [ ] 2.1 Define `State`, `Agent`, `Change`, `Message`, `Request` types in `web/src/state/types.ts` matching the Go projection JSON; verify with a type-check against a recorded `/v1/state` fixture
 - [ ] 2.2 Implement pure `apply(state, event)` in `web/src/state/store.ts` covering every kind the Go projector handles; verify unit tests per kind pass
 - [ ] 2.3 Add `web/test/parity.test.ts` that folds every `testdata/sessions/*.events.jsonl` and compares to the Go golden output; verify it passes and fails when one golden value is altered
+- [ ] 2.4 Mirror the `change.sync` and `stage.enter` / `stage.exit` folds and the session `openspec` field (`state`, `reason`, `version`, `notice`) in `web/src/state/store.ts` from the `testdata/sessions/README.md` rule table (null members ignored, `change.sync` skips the agent step, CLI over inference); moved here from `add-openspec-reconciler` 4.1a on 2026-12-01; verify the parity test of 2.3 passes on the `reconcile-basic`, `reconcile-hazards` and `reconcile-precedence` goldens and on every other golden, which now carry `openspec`
 
 ## 3. Stream client
 

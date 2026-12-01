@@ -54,6 +54,11 @@ type IngestOptions struct {
 	// stage events it derives follow their trigger. Nil turns stage
 	// detection off.
 	Stage *stage.Detector
+	// OpenSpec turns on the OpenSpec reconciler (add-openspec-reconciler,
+	// ARCHITECTURE §7.1): a poller per live session whose change.sync events
+	// enter the pipeline, triggered at once by the stage detector's
+	// requests. Nil turns it off.
+	OpenSpec *OpenSpecOptions
 	// Logger receives warnings. It never receives event content or the key.
 	Logger *slog.Logger
 
@@ -76,6 +81,9 @@ type Ingest struct {
 	now        func() time.Time
 	capture    bool
 	stage      *stage.Detector
+	recon      *reconciler
+	reconStop  context.CancelFunc
+	reconDone  chan struct{}
 	responders atomic.Pointer[[]Responder]
 
 	meter     *transcript.Tailer // nil without transcript formats
@@ -163,14 +171,17 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 	if now == nil {
 		now = time.Now
 	}
+	// Enricher order: the stage detector, then the OpenSpec reconciler, then
+	// the parent correlator, then opts.Enrichers. The detector runs first so
+	// the stage events it derives (which carry the change id) pass through
+	// the reconciler, which reconciles at once after them, and the
+	// correlator, whose run-group key and derived messages then see the
+	// agent's change (ARCHITECTURE §7.2); the reconciler only observes. All
+	// run before redaction and the store. The transcript tailer is not an
+	// enricher: it observes after append (below).
+	var recon *reconciler
 	in := &Ingest{registry: reg, store: opts.Store, log: log, now: now, capture: capture, stage: opts.Stage}
-	// Enricher order: the stage detector, then the parent correlator, then
-	// opts.Enrichers. The detector runs first so the stage events it derives
-	// (which carry the change id) pass through the correlator, whose run-group
-	// key and derived messages then see the agent's change (ARCHITECTURE
-	// §7.2); both run before redaction and the store. The transcript tailer
-	// is not an enricher: it observes after append (below).
-	enrichers := make([]func(string) pipeline.Enricher, 0, 2+len(opts.Enrichers))
+	enrichers := make([]func(string) pipeline.Enricher, 0, 3+len(opts.Enrichers))
 	if opts.Stage != nil {
 		det := opts.Stage
 		// The detector copies change ids out of skill arguments and command
@@ -178,6 +189,11 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 		// the redactor's own rules first (SEC-06).
 		det.SetSecret(secretText)
 		enrichers = append(enrichers, func(string) pipeline.Enricher { return stageEnricher(det) })
+	}
+	if opts.OpenSpec != nil {
+		recon = newReconciler(*opts.OpenSpec, log)
+		in.recon = recon
+		enrichers = append(enrichers, func(string) pipeline.Enricher { return recon.enricher() })
 	}
 	enrichers = append(enrichers, correlatorFor)
 	enrichers = append(enrichers, opts.Enrichers...)
@@ -217,6 +233,14 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 			in.meter.Run(ctx)
 		}()
 	}
+	if recon != nil {
+		recon.pipe.Store(in.pipe)
+		if reqs := in.StageRequests(); reqs != nil {
+			ctx, cancel := context.WithCancel(context.Background())
+			in.reconStop, in.reconDone = cancel, make(chan struct{})
+			go recon.pump(ctx, reqs, in.reconDone)
+		}
+	}
 	return in, nil
 }
 
@@ -247,9 +271,9 @@ func (in *Ingest) Pipeline() *pipeline.Pipeline { return in.pipe }
 
 // StageRequests returns the coalesced reconcile requests of the stage
 // detector, or nil when stage detection is off. The OpenSpec reconciler
-// (add-openspec-reconciler) reads it: on each Ready, Take the requests and
-// trigger its own cycle for each session. Nothing reads it before that
-// change; unread requests are bounded and coalesced.
+// (OpenSpecOptions) is its only reader: on each Ready it takes the requests
+// and triggers a cycle of the session's poller. With the reconciler off,
+// unread requests are bounded and coalesced.
 func (in *Ingest) StageRequests() *stage.Requests {
 	if in.stage == nil {
 		return nil
@@ -289,6 +313,15 @@ func (in *Ingest) MeterStats() (transcript.Stats, bool) {
 // was queued, then closes the store, which flushes every log.
 func (in *Ingest) Close(ctx context.Context) error {
 	var err error
+	if in.recon != nil {
+		// Stop the pollers first: each kills its CLI run in flight, and no
+		// poller event is submitted to a closing pipeline.
+		if in.reconStop != nil {
+			in.reconStop()
+			<-in.reconDone
+		}
+		in.recon.close(ctx)
+	}
 	if in.meterStop != nil {
 		in.meterStop()
 		select {
