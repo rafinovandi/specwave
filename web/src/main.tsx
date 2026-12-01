@@ -10,14 +10,16 @@ import './components/connection.css';
 import './components/i18n.css';
 import './components/crew.css';
 import './components/approval.css';
+import './components/replay.css';
 import { render } from 'preact';
 import { App } from './components/App';
 import { initLang } from './i18n';
-import { startDashboardLive } from './state/live';
+import { startDashboardLive, startDashboardReplay } from './state/live';
 
 initTheme();
 initLang(); // stored choice, then ui.language, then the browser; sets <html lang> and the title
 // Before the first render, so the token leaves the address bar at once and the indicator starts in the right state.
-startDashboardLive();
+// A link from `specwave replay` carries `#replay=<speed>`: the same store is driven by the recording instead of the live stream.
+if (!startDashboardReplay()) startDashboardLive();
 const root = document.getElementById('app');
 if (root) render(<App />, root);

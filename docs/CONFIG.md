@@ -6,7 +6,7 @@ Specwave reads its settings once, when `specwave serve` starts. Nothing is writt
 
 Each key is resolved on its own, from the first source below that sets it:
 
-1. **Command-line flag.** Only flags you actually type count; a flag left at its default never overrides a file. Today two flags map to keys: `serve --port` (`port`) and `serve --open` / `--open=false` (`open_browser`).
+1. **Command-line flag.** Only flags you actually type count; a flag left at its default never overrides a file. Today two flags map to keys: `serve --port` (`port`) and `--open` / `--open=false` on `serve` and `replay` (`open_browser`).
 2. **Environment variable** `SPECWAVE_<KEY>` (see the table). An empty value counts as unset.
 3. **Project file** `./.specwave/config.yaml`, in the directory where you run `specwave serve`.
 4. **User file**:
@@ -22,7 +22,7 @@ So a project file beats your user file, an environment variable beats both files
 | Key | Default | Environment variable | Allowed values | Meaning |
 |---|---|---|---|---|
 | `port` | `4777` | `SPECWAVE_PORT` | `0`–`65535` | Listen port on `127.0.0.1`. `0` picks a free port and records it in `.specwave/run/server.json`. Flag: `--port`. The plugin's hooks target 4777, so change it only for tests or with the `specwave hook` forwarder (TRD R1). |
-| `open_browser` | `true` | `SPECWAVE_OPEN_BROWSER` | `true`, `false` | Open the dashboard on start. Only an interactive foreground `specwave serve` or `npx @santekno/specwave` opens it; `serve --detach` and `serve --quiet`, and so the plugin's `SessionStart` hook, never do unless you pass `--open` (ADR-027). Opening means printing the `specwave dashboard: …#token=…` link and handing it to the default browser, as `--open` does, also when `serve` attaches to a running server. `--open` always opens; `--open=false` turns it off for one run. |
+| `open_browser` | `true` | `SPECWAVE_OPEN_BROWSER` | `true`, `false` | Open the dashboard on start. Only an interactive foreground `specwave serve`, `npx @santekno/specwave`, or `specwave replay` (which always prints its link) opens it; `serve --detach` and `serve --quiet`, and so the plugin's `SessionStart` hook, never do unless you pass `--open` (ADR-027). Opening means printing the `specwave dashboard: …#token=…` link and handing it to the default browser, as `--open` does, also when `serve` attaches to a running server. `--open` always opens; `--open=false` turns it off for one run. |
 | `approval.hold_seconds` | `120` | `SPECWAVE_APPROVAL_HOLD_SECONDS` | `1`–`140` | How long a permission request waits for a dashboard decision before the terminal prompt appears. Above 140 is rejected, not clamped, because the `PermissionRequest` hook times out at 150 s (ADR-024). |
 | `interaction.steer` | `false` | `SPECWAVE_INTERACTION_STEER` | `true`, `false` | Enable steering notes and soft pause (experimental). |
 | `interaction.pause_max_seconds` | `600` | `SPECWAVE_INTERACTION_PAUSE_MAX_SECONDS` | `1`–`86400` | A pause lifts by itself after this long. |

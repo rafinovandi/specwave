@@ -5,6 +5,7 @@ import en from '../i18n/en.json';
 import id from '../i18n/id.json';
 import { setLang } from '../i18n';
 import type { DecisionResult } from '../state/approval';
+import { replayActive } from '../state/replay';
 import { createStore, type Store } from '../state/store';
 import type { CrewEvent } from '../state/types';
 import { emulateReducedMotion, loadStyles, srcFile } from '../test/dom';
@@ -71,6 +72,7 @@ const openDecided = async (user: ReturnType<typeof userEvent.setup>) => {
 
 afterEach(() => {
   vi.useRealTimers();
+  replayActive.set(false);
 });
 
 describe('pending requests are listed with context', () => {
@@ -1179,5 +1181,56 @@ describe('SEC-07: a click aimed before a card moved', () => {
   it('says it in Bahasa Indonesia, and the note is the same on every card', () => {
     expect(id['inbox.moved']).toMatch(/diabaikan/);
     expect(en['inbox.moved']).toMatch(/ignored/);
+  });
+});
+
+// session-replay › Approval card in a replay (FR-72, SEC-07, FR-85; task 3.2, inbox half).
+describe('a replay offers no approval action', () => {
+  it('shows the request with no Approve, no Deny, and the read-only note, in both languages', async () => {
+    replayActive.set(true);
+    const decide = ok();
+    const store = newStore();
+    const { unmount } = setup(store, decide);
+    await feed(store, request('r1', { command: 'make test' }));
+    const card = cards()[0]!;
+    expect(within(card).getByTestId('approval-command').textContent).toBe('make test');
+    expect(within(card).queryByRole('button', { name: /approve|deny/i })).toBeNull();
+    expect(card.querySelector('.sw-btn')).toBeNull();
+    expect(card.querySelector('textarea')).toBeNull();
+    expect(within(card).getByTestId('approval-readonly').textContent).toBe(en['replay.readonly']);
+    expect(within(card).getByTestId('status-badge').textContent).toBe(en['status.pending']);
+    expect(decide).not.toHaveBeenCalled();
+    unmount();
+    setLang('id');
+    setup(store, decide);
+    expect(within(cards()[0]!).getByTestId('approval-readonly').textContent).toBe(id['replay.readonly']);
+    expect(within(cards()[0]!).queryByRole('button')).toBeNull();
+  });
+
+  it('keeps the actions off for a card that arrives later, and brings them back for a live session', async () => {
+    const store = newStore();
+    setup(store);
+    await feed(store, request('r1'));
+    expect(within(cards()[0]!).getByRole('button', { name: new RegExp(en['inbox.approve']) })).toBeTruthy();
+    expect(screen.queryByTestId('approval-readonly')).toBeNull();
+    await act(async () => replayActive.set(true));
+    await feed(store, request('r2', { command: 'echo two', s: 1 }));
+    expect(cards()).toHaveLength(2);
+    expect(screen.queryAllByRole('button', { name: /approve|deny/i })).toHaveLength(0);
+    expect(screen.getAllByTestId('approval-readonly')).toHaveLength(2);
+    await act(async () => replayActive.set(false));
+    expect(screen.queryAllByTestId('approval-readonly')).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: new RegExp(en['inbox.approve']) })).toHaveLength(2);
+  });
+
+  it('SEC-09: replayed agent text in the card stays text', async () => {
+    replayActive.set(true);
+    const store = newStore();
+    setup(store);
+    const bad = '<img src=x onerror=alert(1)>';
+    await feed(store, request('r1', { command: bad }));
+    const cmd = within(cards()[0]!).getByTestId('approval-command');
+    expect(cmd.textContent).toBe(bad);
+    expect(cmd.querySelector('img')).toBeNull();
   });
 });

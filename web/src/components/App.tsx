@@ -5,6 +5,7 @@ import { ChangeSwitcher } from './ChangeSwitcher';
 import { CrewCanvas } from './CrewCanvas';
 import { Header } from './Header';
 import { MessageStream } from './MessageStream';
+import { ReplayControls } from './ReplayControls';
 import { StagePipeline } from './StagePipeline';
 
 /**
@@ -17,6 +18,7 @@ export function App() {
   return (
     <div class="sw-app">
       <Header />
+      <ReplayControls />
       <main class="sw-shell">
         <ApprovalInbox />
         <ChangeSwitcher />
