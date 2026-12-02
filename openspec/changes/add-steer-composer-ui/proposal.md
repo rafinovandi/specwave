@@ -11,7 +11,6 @@ The steering queue and soft pause (`add-steering-queue`, `add-soft-pause`) exist
 - Allow withdrawing a still-queued note.
 - When a note expires, tell the user and offer to resend it to the orchestrator as a new note they confirm.
 - When `interaction.steer` is off or the server is unreachable, disable the composer and say why.
-- Label relay delivery mode when notes go through the orchestrator.
 
 ## Capabilities
 

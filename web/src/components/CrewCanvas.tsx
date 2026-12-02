@@ -294,6 +294,7 @@ export function CrewCanvasView({ state }: ViewProps) {
         onOpen={(k) => open(k, false)}
         onFocusCard={setFocusKey}
         setEl={setEl}
+        session={state.session.id}
       />
     );
   };

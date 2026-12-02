@@ -207,7 +207,17 @@ type StateResponse struct {
 // Settings is the part of the resolved configuration (TRD §7.3) the
 // dashboard needs.
 type Settings struct {
-	UI UISettings `json:"ui"`
+	UI          UISettings          `json:"ui"`
+	Interaction InteractionSettings `json:"interaction"`
+}
+
+// InteractionSettings holds the interaction.* values the dashboard needs to
+// decide what to offer before the person types: whether the notes and pause
+// routes are on (add-steer-composer-ui).
+type InteractionSettings struct {
+	// Steer is interaction.steer. When false the notes and pause routes
+	// answer 403, and the dashboard disables the composer.
+	Steer bool `json:"steer"`
 }
 
 // UISettings holds the ui.* values the dashboard applies.
@@ -224,6 +234,7 @@ func settingsFrom(cfg config.Config) Settings {
 	case "en", "id":
 		s.UI.Language = cfg.UI.Language
 	}
+	s.Interaction.Steer = cfg.Interaction.Steer
 	return s
 }
 

@@ -165,7 +165,7 @@ The dashboard shows the change entering `apply`, six sub-agent cards appearing u
 1. The user selects an agent card and types a note: "Use the scratch database, not staging."
 2. The note shows as **Queued** on the card.
 3. At that agent's next tool call the note is injected into its context and the card shows **Delivered** with the time.
-4. If the agent finishes before the note is delivered, the note is marked **Expired** on the card and the user is told; the user can resend it, and a resend goes to the orchestrator (ARCHITECTURE §7.5, ADR-016).
+4. If the agent finishes before the note is delivered, the note is marked **Expired** on the card and the user is told; the dashboard offers to resend it, and only after the user confirms is it sent as a new note to the orchestrator, never automatically (ARCHITECTURE §7.5, ADR-016, SEC-11).
 
 **Pause** works the same way: while an agent is paused, its tool calls are denied with the reason "Paused from Specwave" until the user resumes it. A sub-agent that meets the pause may end its turn instead of waiting (RESEARCH.md §5.8).
 
@@ -358,7 +358,7 @@ Every request on every route passes the `Host` check, then the `Origin` check (S
 |---|---|---|
 | `POST` | `/v1/hooks/{harness}` | Ingest a hook payload. No token (SEC-04 compensates); loopback peer only, body ≤ 1 MiB. Always `200` with an empty body or a JSON object, except `403` for a foreign `Host`/`Origin` or a non-loopback peer (ARCHITECTURE §8). |
 | `GET` | `/` and static assets | The embedded dashboard and its static assets, with the CSP (SEC-08). No token; `Host` and `Origin` are still checked. |
-| `GET` | `/v1/state` | Full projection snapshot of the current session, or `?session=<id>`; `404` for an unknown id. Carries a read-only `settings.ui.language`. Requires the token. |
+| `GET` | `/v1/state` | Full projection snapshot of the current session, or `?session=<id>`; `404` for an unknown id. Carries a read-only `settings` block: `settings.ui.language` and `settings.interaction.steer`. Requires the token. |
 | `GET` | `/v1/stream` | Server-Sent Events; resumes from `Last-Event-ID` exactly once and in order, or sends `event: resync` (then refetch `/v1/state`). Requires the token, as a header or `?token=`; the only route that accepts a query token. |
 | `POST` | `/v1/approvals/{id}/decision` | Approve (`{"outcome":"allow"}`) or deny (`{"outcome":"deny","message":"…"}`, message optional). Requires the token. `200`, `400` (malformed body), `401`, `404` (unknown id), `409` (already decided, expired, or released) (ARCHITECTURE §8). |
 | `POST` | `/v1/agents/{id}/notes` | Queue a steering note for one agent, optionally in the session named by `?session=<id>` (without it, an id live in more than one session gets `409`). `201`, `400`, `401`, `403` (while `interaction.steer` is off), `409` (agent not running, ambiguous without a session, or queue full), `503` (busy: retry) (ARCHITECTURE §8). Requires the token. |

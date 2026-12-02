@@ -9,11 +9,11 @@ import { Icon } from './icons';
 export type BadgeStatus = 'queued' | 'running' | 'blocked' | 'done' | 'failed' | 'paused' | 'unknown';
 
 /** Agent, stage, workflow run, and note statuses (ARCHITECTURE §6, FR-85). */
-export type Status = BadgeStatus | 'delivered' | 'expired';
+export type Status = BadgeStatus | 'delivered' | 'expired' | 'withdrawn';
 
 export const BADGE_STATUSES: readonly BadgeStatus[] = ['queued', 'running', 'blocked', 'done', 'failed', 'paused', 'unknown'];
 
-export const STATUSES: readonly Status[] = [...BADGE_STATUSES, 'delivered', 'expired'];
+export const STATUSES: readonly Status[] = [...BADGE_STATUSES, 'delivered', 'expired', 'withdrawn'];
 
 // Colour family per status. Colour only tints the badge: the word and the icon carry the meaning.
 const TONE: Record<Status, 'run' | 'wait' | 'block' | 'done' | 'fail'> = {
@@ -26,6 +26,7 @@ const TONE: Record<Status, 'run' | 'wait' | 'block' | 'done' | 'fail'> = {
   unknown: 'wait',
   delivered: 'done',
   expired: 'wait',
+  withdrawn: 'wait',
 };
 
 // One shape per status (FR-85); `unknown` is a question mark in a circle.
@@ -74,6 +75,13 @@ const ICONS: Record<Status, () => preact.JSX.Element> = {
     <Icon>
       <circle cx="12" cy="12" r="8" />
       <path d="M12 8v4l-2.5 2M5.5 18.5l13-13" />
+    </Icon>
+  ),
+  // A note taken back: an arrow curling back out of a tray.
+  withdrawn: () => (
+    <Icon>
+      <path d="M9 8L5 12l4 4" />
+      <path d="M5 12h9a5 5 0 0 1 5 5" />
     </Icon>
   ),
   unknown: () => (

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { agent, change, group, message, stateOf } from '../test/crew';
 import { AgentDetail, latestMessages } from './AgentDetail';
@@ -86,6 +86,56 @@ describe('AgentDetail', () => {
     expect(rows).toEqual(['Donew1', 'Runningw2']);
     expect(text()).toContain('Runs2');
     expect(text()).toContain('EndedNot ended'); // one member is still running
+  });
+
+  it('F2: a draft typed for one run of a group is dropped when the card shows the next run, so it is never posted to another agent', () => {
+    const mk = (latest: string) =>
+      stateOf({
+        agents: [
+          agent('main'),
+          agent('w1', { type: 'worker', group: 'w1', status: 'done' }),
+          agent('w2', { type: 'worker', group: 'w1', status: 'running' }),
+        ],
+        groups: [group('w1', ['w1', 'w2'], { type: 'worker', latest })],
+      });
+    const view = (state: ReturnType<typeof stateOf>) => {
+      const m = buildCrew(state);
+      return <AgentDetail card={m.cards.get('w1')!} state={state} parent={null} onClose={() => {}} panelRef={{ current: null }} />;
+    };
+    const { rerender } = render(view(mk('w1')));
+    const box = () => screen.getByTestId('steer-text') as HTMLTextAreaElement;
+    fireEvent.input(box(), { target: { value: 'Draft typed for run one' } });
+    expect(box().value).toBe('Draft typed for run one');
+    rerender(view(mk('w2')));
+    expect(box().value).toBe('');
+  });
+
+  it('S4: a draft and an open Resend box written in one session are dropped when the view moves to another session, so a note is never posted to a session the user did not choose', async () => {
+    const mk = (session: string) => {
+      const st = stateOf({
+        agents: [agent('main', { notes: [{ id: 'n1', text: 'Use the scratch database.', status: 'expired', via: 'agent.stop', queued_at: '2026-11-30T10:00:00.000Z', delivered_at: null }] })],
+      });
+      st.session.id = session;
+      return st;
+    };
+    const view = (state: ReturnType<typeof stateOf>) => {
+      const m = buildCrew(state);
+      return <AgentDetail card={m.cards.get('main')!} state={state} parent={null} onClose={() => {}} panelRef={{ current: null }} />;
+    };
+    const { rerender } = render(view(mk('sess-a')));
+    const box = () => screen.getAllByTestId('steer-text')[0] as HTMLTextAreaElement;
+    fireEvent.input(box(), { target: { value: 'A draft for session A' } });
+    fireEvent.click(screen.getByTestId('steer-resend'));
+    expect(screen.getByTestId('steer-resend-form')).toBeTruthy();
+    expect(box().value).toBe('A draft for session A');
+    // Same session, same agent: the draft and the Resend box stay.
+    rerender(view(mk('sess-a')));
+    expect(box().value).toBe('A draft for session A');
+    expect(screen.getByTestId('steer-resend-form')).toBeTruthy();
+    // Another session whose orchestrator is also `main`: both are dropped.
+    rerender(view(mk('sess-b')));
+    expect(box().value).toBe('');
+    expect(screen.queryByTestId('steer-resend-form')).toBeNull();
   });
 
   it('renders markup in a message or an agent type literally', () => {

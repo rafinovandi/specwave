@@ -805,7 +805,7 @@ Rules:
 - **One note per hook response**, oldest first. Remaining notes wait for the next hook.
 - **Fixed envelope.** Delivered text is `Note from the user, sent through Specwave:` followed by the note verbatim. Specwave adds nothing else and never edits the text.
 - **At `SubagentStop`** with notes still queued, block once with the note as `reason`. A per-agent flag prevents a second block, so an agent can always finish.
-- **Expiry.** When an agent ends, its undelivered notes become `steer.expired` and the UI offers to resend them to the orchestrator.
+- **Expiry.** When an agent ends, its undelivered notes become `steer.expired` and the UI offers to resend them to the orchestrator as a new note the user confirms (SEC-11).
 - **Restart.** The queue lives in memory and is never refilled from the log. When a session is reopened from its log, a note the log still shows queued that this server never queued is logged `steer.expired` without `via` (it can no longer be delivered), and an agent the log shows blocked at a stop is not blocked again (add-steering-queue).
 - **One target session.** A note is queued for one session, and only that session's hooks carry it. The dashboard names the session with the route's selector `?session=<session_id>` (user decision 2026-12-01): only that session is asked, the note is queued when the agent is live there and refused with `409` `agent_not_running` otherwise, and other sessions holding the same id do not matter. A selected session not in memory is reopened (`503` `busy`, retry) only when the steering record below shows it open with that agent; a session id the server has not seen is never opened for a note. Without a selector the note goes to the one session in which its agent id is live; an id that is, or may be, live in several sessions (`main` with two sessions open, or a session forged by another local process) gets `409` `agent_ambiguous` and nothing is queued (§8, §11). The selector is token-gated like the route, so a forged session takes a note only if the token holder selects it. The count fails closed. Sessions in memory are read from their projections. Sessions no longer in memory count too: the steering record (`steer.Holders`) keeps every session seen that has not ended, with the agent ids seen in it (at most 64 per session, else every id), so a session pushed out of memory (least recently used past 256, §6) still counts. When the only holder is out of memory the route answers `503` `busy` and reopens that session, so a retry finds it. A session whose snapshot does not come back within 2 s also gives `503` `busy`. A session that never ends (it crashed without `SessionEnd`, or is still open in another project) stays in the record until the server restarts, so while it is recorded a note for `main` without a selector gets `409` `agent_ambiguous`; with `?session=` it is queued. Events the server makes for itself after a hook (`usage.tokens`, `change.sync`, `approval.decision`, `steer.*`) never put an ended session back in the record. Past 4,096 open sessions the record overflows and every note without a selector gets `409` `agent_ambiguous` until the server restarts; a selected session in memory, or one recorded before the overflow, is still asked.
 - **Pause** sets a flag for the agent (`steer.Pauses`, in memory, keyed by session and agent id; at most 4,096 paused at once). Each `PreToolUse` from that agent is answered with `permissionDecision: "deny"` and `permissionDecisionReason: "Paused from Specwave. Wait for the user to resume."`, except the `PreToolUse` of Claude Code's `SubagentHandback` tool, which passes with `{}` and no note (user decision 2026-12-01). In auto mode (2.1.271+) a sub-agent delivers its report through that tool, and a hook that keeps denying it ends the sub-agent without delivering the report (RESEARCH.md §5.8); the exemption keeps the report. `Adapter.Pause(e)` decides it from the event's neutral `tool` key, so the tool name lives in `internal/adapter/claudecode` only (fixture `testdata/hooks/claude-code/2.1.333/pre-tool-use-subagent-handback.json`). The reason is a constant (`adapter.PauseReason`), the same in every UI language; the adapter's pause rendering takes no text, and the output guard (and the forwarder) accept a `PreToolUse` deny only with exactly that reason, so a pause can carry nothing else (SEC-12). The flag clears on resume (`agent.resume`, `user`) or after `interaction.pause_max_seconds` (`agent.resume`, `expired`): the expiry is checked at each of the agent's hooks and by a sweep once a second, so a forgotten pause lifts even when its agent sends nothing. A resume that could not be logged at expiry still lifts the pause and is retried by the next sweep. The pause is found as a note's target is (one live agent, or `?session=`); pausing an agent that has ended, or in a session that has ended, is refused (`409`). Pausing an agent already paused keeps its first expiry and logs nothing.
@@ -894,10 +894,10 @@ Returns the full `State` projection for the current session (`?session=<id>` for
 Beside the projection fields the body carries one read-only block that is not part of the fold (the golden files in `testdata/sessions` do not include it):
 
 ```json
-"settings": { "ui": { "language": "id" } }
+"settings": { "ui": { "language": "id" }, "interaction": { "steer": false } }
 ```
 
-`settings.ui.language` is the resolved `ui.language` (TRD §7.3) when it names a language, `"en"` or `"id"`, and `""` for `auto`, so the dashboard falls back to the browser's language (`add-state-stream-api`, for `add-ui-i18n`).
+`settings.ui.language` is the resolved `ui.language` (TRD §7.3) when it names a language, `"en"` or `"id"`, and `""` for `auto`, so the dashboard falls back to the browser's language (`add-state-stream-api`, for `add-ui-i18n`). `settings.interaction.steer` is the resolved `interaction.steer` (TRD §7.3), so the dashboard can disable the steering composer and the pause toggle, and say why, before the person types (`add-steer-composer-ui`); it adds no config key, and the notes and pause routes still answer `403` while it is `false`.
 
 Besides the dashboard, `specwave status` is a client of `/v1/state` and `/v1/sessions`: it reads the token from `.specwave/run/token` under the checks of ADR-051 and sends it as `Authorization: Bearer` to loopback only. It reads `session.id` and, per change, `id`, `order`, and `stages`; the current stage it prints is the furthest stage in workflow order whose status is not `queued`.
 
@@ -1165,13 +1165,14 @@ web/
     ├── theme.ts         # system theme + persisted override (data-theme on <html>)
     ├── brand.ts         # NAME, mirrors internal/brand.Name
     ├── state/           # add-ui-live-state (ADR-052); types.ts, observable.ts, fake-server.ts (tests) not listed
-    │   ├── store.ts     # pure apply(state, event) mirroring project.Apply, hydrate, and the store (one notification per animation frame)
+    │   ├── store.ts     # pure apply(state, event) mirroring project.Apply, hydrate, and the store (one notification per animation frame; observe for the agent.resume reason)
     │   ├── sse.ts       # SSE frame parser (id, event, data, comments)
     │   ├── stream.ts    # live driver: /v1/state snapshot, fetch stream, reconnect, resync
     │   ├── token.ts     # reads the token from the URL fragment once and removes it
     │   ├── live.ts      # the dashboard's one store and connection, started by main.tsx
     │   ├── hooks.ts     # useStoreState, useObservable
     │   ├── approval.ts  # postDecision: POST /v1/approvals/{id}/decision with the bearer header only (add-approval-inbox-ui)
+    │   ├── steer.ts     # add-steer-composer-ui: note and pause calls (bearer header only), the settings.interaction.steer flag, lifted-pause notices
     │   ├── ticker.ts    # one shared 1 s ticker for the inbox ages
     │   ├── text.ts      # Go-matching strings and times: well-formed text, code points, stamp
     │   ├── messages.ts  # add-message-stream: newest-first list of a change's messages, capped at 150
@@ -1195,7 +1196,8 @@ web/
     │   ├── wire-route.ts    # pure orthogonal wire router through the gaps between measured cards
     │   ├── MessageStream.tsx # per-change list of messages, newest first, at most 150 in the DOM
     │   ├── HandoffSpark.tsx  # plays queued hand-offs one at a time along the wire; announces them instead under reduced motion
-    │   ├── SteerComposer.tsx # planned: note box and pause toggle in the agent detail panel
+    │   ├── SteerComposer.tsx # note box, note states, withdraw, resend, and pause toggle in the agent detail panel (add-steer-composer-ui)
+    │   ├── SteerCardBadges.tsx # note and pause badges on the agent card
     │   ├── AgentCard.tsx    # card: type, model, status badge, activity as text, run count
     │   ├── WorkflowCard.tsx # workflow run card (FR-36): name, status badge, member count, toggle
     │   ├── AgentDetail.tsx  # detail panel (FR-35): role, parent, timing, tasks, token usage, last messages

@@ -13,6 +13,7 @@ import './components/i18n.css';
 import './components/crew.css';
 import './components/approval.css';
 import './components/replay.css';
+import './components/steer.css';
 import './components/export.css';
 import { render } from 'preact';
 import { App } from './components/App';

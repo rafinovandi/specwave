@@ -1,0 +1,198 @@
+/* Steering composer, note list, and card badges (FR-67, FR-6A, FR-6C, FR-85).
+   Tokens only. A state is its word and its icon; the colour pair only reinforces them.
+   Nothing here moves: note and pause changes are announced through the live region. */
+
+.sw-steer {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-soft);
+}
+
+.sw-steer__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sw-steer__label {
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.sw-steer__text {
+  width: 100%;
+  resize: vertical;
+  padding: var(--space-3) var(--space-4);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sw-steer__text:disabled {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.sw-steer__text[aria-invalid='true'] {
+  border-color: var(--status-fail);
+}
+
+.sw-steer__count,
+.sw-steer__hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.sw-steer__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-steer__count--over {
+  font-weight: 600;
+  color: var(--status-fail);
+}
+
+.sw-steer__why,
+.sw-steer__error,
+.sw-steer__lifted {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text);
+}
+
+.sw-steer__why .sw-icon,
+.sw-steer__error .sw-icon,
+.sw-steer__lifted .sw-icon {
+  margin-top: 1px;
+}
+
+.sw-steer__why {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.sw-steer__error {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--status-fail);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--text-strong);
+}
+
+.sw-steer__lifted {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.sw-steer__actions,
+.sw-steer__nactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.sw-steer__nactions:empty {
+  display: none;
+}
+
+.sw-btn--send {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.sw-btn--send:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.sw-steer__pause {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.sw-steer__sub {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sw-steer__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-steer__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.sw-steer__nhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.sw-steer__ndetail {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* Note text is a text node; long lines wrap. */
+.sw-steer__ntext {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Card badges */
+.sw-agent__steer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-agent__lifted {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* A note whose text was not recorded (capture off): a plain statement, not agent text. */
+.sw-steer__ntext--none {
+  color: var(--text-muted);
+  font-style: italic;
+}

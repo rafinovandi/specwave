@@ -5,12 +5,15 @@ import { setConfiguredLang } from '../i18n';
 import { createObservable } from './observable';
 import { replayActive, replayRequest, startReplay } from './replay';
 import { createStore } from './store';
+import { rebuildPauseNotices, steerEnabled, steerFlag, trackPauseNotices } from './steer';
 import { startLive, type Live } from './stream';
 import { takeToken } from './token';
 import type { Connection } from './types';
 
 export const liveStore = createStore();
 export const connection = createObservable<Connection>({ state: 'loading', reason: '' });
+// Reads the reason of an expired pause from the events as they pass (steer.ts), for the card and panel notice.
+trackPauseNotices(liveStore);
 
 let live: Live | null = null;
 
@@ -37,7 +40,10 @@ export function startDashboardLive(): void {
     store: liveStore,
     token,
     onConnection: (c) => connection.set(c),
-    onSettings: (s) => setConfiguredLang(uiLanguage(s)),
+    onSettings: (s) => {
+      setConfiguredLang(uiLanguage(s));
+      steerEnabled.set(steerFlag(s));
+    },
   });
 }
 
@@ -58,6 +64,6 @@ export function startDashboardReplay(): boolean {
     connection.set({ state: 'offline', reason: 'no-token' });
     return true;
   }
-  void startReplay({ store: liveStore, token, speed, onConnection: (c) => connection.set(c) });
+  void startReplay({ store: liveStore, token, speed, onConnection: (c) => connection.set(c), onSeek: (shown) => rebuildPauseNotices(shown) });
   return true;
 }
