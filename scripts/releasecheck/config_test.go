@@ -225,7 +225,7 @@ func TestNameCopies(t *testing.T) {
 		}
 	}
 	nameLine := regexp.MustCompile(`(?m)^name=(\S+)$`)
-	for _, rel := range []string{"scripts/release-check.sh", "scripts/install.sh", "scripts/install-test.sh", "scripts/pin-checksums.sh", "scripts/pin-npm-checksums.sh", "scripts/npm-package.sh", "scripts/npm-install-test.sh"} {
+	for _, rel := range []string{"scripts/release-check.sh", "scripts/install.sh", "scripts/install-test.sh", "scripts/pin-checksums.sh", "scripts/pin-npm-checksums.sh", "scripts/npm-package.sh", "scripts/npm-install-test.sh", "scripts/demo-check.sh"} {
 		m := nameLine.FindSubmatch(readFile(t, rel))
 		if m == nil || string(m[1]) != brand.Name {
 			t.Errorf("%s: name= line is %q, want name=%s", rel, m, brand.Name)

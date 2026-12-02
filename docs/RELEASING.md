@@ -39,7 +39,7 @@ The plugin launchers run a downloaded or cached binary only when its SHA-256 equ
    The npm launcher pins the same binaries as the plugin launchers (ADR-046). `make lint` and CI fail when `npm/checksums.json` differs from `bin/checksums.txt`, and the release run requires it to equal the release's `checksums.txt`, so commit both files together.
 
    Push the commit. Because the pull request now changes the pin lines of `bin/checksums.txt` (a header-only edit does not count), CI rebuilds and **fails unless every pin equals the rebuilt binary** (`release-check: notice: bin/checksums.txt pins all five specwave <version> binaries and they equal this build`). Change nothing else after pinning; any source change needs a new pin.
-4. **Check the release gate.** Every P0 requirement is covered by an archived change, the install matrix is green on all six legs, and for a non-prerelease version the demo replay check passes (it fails until `add-demo-session` lands). Review the checklist below.
+4. **Check the release gate.** Every P0 requirement is covered by an archived change, the install matrix is green on all six legs, and for a non-prerelease version the demo replay check passes (`scripts/demo-check.sh`, step 6 of `scripts/install-test.sh`, required by `SPECWAVE_REQUIRE_DEMO=1`). Review the checklist below.
 5. **Merge** the pull request (merge, squash, or rebase: the binaries depend on content, not on commits). Do not merge anything else before tagging.
 6. **Tag, with the user's approval.** Tag the commit that is now `main`:
 

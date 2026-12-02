@@ -48,10 +48,17 @@ func startReplay(t *testing.T, dir string, args ...string) *replayServer {
 // recording that takes a while to scan (the NFR-02 scale test).
 func startReplayWithin(t *testing.T, wait time.Duration, dir string, args ...string) *replayServer {
 	t.Helper()
+	return startRecordingServer(t, wait, dir, append([]string{"replay"}, args...))
+}
+
+// startRecordingServer runs a command line that serves a recording read-only
+// (replay, demo) in dir until the test ends and waits for its dashboard link.
+func startRecordingServer(t *testing.T, wait time.Duration, dir string, args []string) *replayServer {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &replayServer{stdout: &lockedBuffer{}, stderr: &lockedBuffer{}, cancel: cancel, done: make(chan int, 1)}
 	e := env{dir: dir, environ: testEnviron(), stdout: s.stdout, stderr: s.stderr}
-	go func() { s.done <- run(ctx, e, append([]string{"replay"}, args...)) }()
+	go func() { s.done <- run(ctx, e, args) }()
 	t.Cleanup(func() { s.stop(t) })
 	var m []string
 	waitFor(t, wait, "the replay dashboard link", func() bool {
@@ -404,8 +411,25 @@ func nonEmptyLines(t *testing.T, path string) []string {
 	return out
 }
 
+// goldenStatePath is the expected projection of a golden session:
+// <name>.expected.json (the bundled demo, compared byte for byte by the
+// install matrix) when it exists, else <name>.state.json
+// (testdata/sessions/README.md).
+func goldenStatePath(name string) string {
+	dir := filepath.Join("..", "..", "testdata", "sessions")
+	if p := filepath.Join(dir, name+".expected.json"); fileExists(p) {
+		return p
+	}
+	return filepath.Join(dir, name+".state.json")
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
 // assertGoldenState compares the served state, minus the settings block,
-// with testdata/sessions/<name>.state.json as parsed JSON.
+// with the session's expected projection (goldenStatePath) as parsed JSON.
 func assertGoldenState(t *testing.T, served []byte, name string) {
 	t.Helper()
 	var got map[string]any
@@ -413,7 +437,8 @@ func assertGoldenState(t *testing.T, served []byte, name string) {
 		t.Fatalf("served state is not JSON: %v", err)
 	}
 	delete(got, "settings")
-	wantBytes, err := os.ReadFile(filepath.Join("..", "..", "testdata", "sessions", name+".state.json"))
+	path := goldenStatePath(name)
+	wantBytes, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,6 +447,6 @@ func assertGoldenState(t *testing.T, served []byte, name string) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("replayed state of %s differs from testdata/sessions/%s.state.json", name, name)
+		t.Errorf("replayed state of %s differs from testdata/sessions/%s", name, filepath.Base(path))
 	}
 }
