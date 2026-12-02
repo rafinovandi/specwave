@@ -59,6 +59,11 @@ export interface ReplayOptions {
   autoplay?: boolean;
   /** Longest wall wait between events; default MAX_GAP_MS. */
   maxGapMs?: number;
+  /**
+   * Called after the store was replaced (the start, a scrub backward) with the events now shown,
+   * for notices read from events as they pass, which a replace does not show an observer.
+   */
+  onSeek?: (shown: readonly CrewEvent[]) => void;
 }
 
 /** Whether n is one of the offered speeds. */
@@ -174,11 +179,16 @@ export function createReplay(opts: ReplayOptions): Replay {
     const to = Math.max(0, Math.min(total, Math.trunc(target)));
     if (to === index) return;
     if (to > index) store.applyAll(events.slice(index, to));
-    else store.replace(applyAll(emptyState(), events.slice(0, to)));
+    else {
+      const shown = events.slice(0, to);
+      store.replace(applyAll(emptyState(), shown));
+      opts.onSeek?.(shown);
+    }
     index = to;
   }
 
   store.replace(emptyState());
+  opts.onSeek?.([]);
   if (opts.autoplay === true && total > 0) {
     playing = true;
     publish();
@@ -325,6 +335,7 @@ export interface StartReplayOptions extends LoadOptions {
   store: Store;
   speed: Speed;
   onConnection: (c: Connection) => void;
+  onSeek?: ReplayOptions['onSeek'];
 }
 
 /** Loads the recording and starts the driver, playing. Failures show in the connection state; it never throws. */
@@ -333,7 +344,7 @@ export async function startReplay(opts: StartReplayOptions): Promise<Replay | nu
   opts.onConnection({ state: 'loading', reason: '' });
   try {
     const events = await loadRecording(opts);
-    const driver = createReplay({ store: opts.store, events, speed: opts.speed, autoplay: true });
+    const driver = createReplay({ store: opts.store, events, speed: opts.speed, autoplay: true, ...(opts.onSeek === undefined ? {} : { onSeek: opts.onSeek }) });
     replayDriver.set(driver);
     opts.onConnection({ state: 'connected', reason: '' });
     return driver;

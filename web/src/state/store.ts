@@ -1126,6 +1126,12 @@ export interface Store {
   applyAll(events: Iterable<CrewEvent>): void;
   /** Replaces the whole state, for example with a fresh /v1/state snapshot. */
   replace(state: State): void;
+  /**
+   * Calls listener with each event folded in by `apply` or `applyAll`, at once and in order (not for
+   * `replace`). For notices that need what the projection does not keep, such as an `agent.resume`
+   * reason. Returns an unsubscribe function.
+   */
+  observe(listener: (event: CrewEvent) => void): () => void;
 }
 
 export interface StoreOptions {
@@ -1158,7 +1164,17 @@ export function createStore(options: StoreOptions = {}): Store {
     });
   let state = options.initial ?? emptyState();
   const listeners = new Set<(s: State) => void>();
+  const observers = new Set<(e: CrewEvent) => void>();
   let queued = false;
+  const seen = (e: CrewEvent): void => {
+    for (const fn of [...observers]) {
+      try {
+        fn(e);
+      } catch (err) {
+        onError(err);
+      }
+    }
+  };
 
   const flush = (): void => {
     queued = false;
@@ -1186,15 +1202,28 @@ export function createStore(options: StoreOptions = {}): Store {
     },
     apply(event) {
       state = apply(state, event);
+      if (observers.size > 0) seen(event);
       changed();
     },
     applyAll(events) {
-      state = applyAll(state, events);
+      if (observers.size === 0) state = applyAll(state, events);
+      else {
+        // One batch fold keeps the copy-once cost; the observers read each event, not the states between.
+        const list = Array.isArray(events) ? (events as CrewEvent[]) : [...events];
+        state = applyAll(state, list);
+        for (const e of list) seen(e);
+      }
       changed();
     },
     replace(next) {
       state = next;
       changed();
+    },
+    observe(listener) {
+      observers.add(listener);
+      return () => {
+        observers.delete(listener);
+      };
     },
   };
 }

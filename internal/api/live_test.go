@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -210,7 +211,7 @@ func TestStateSettingsUILanguage(t *testing.T) {
 				if err := json.Unmarshal(body, &raw); err != nil {
 					t.Fatal(err)
 				}
-				wantBlock := `{"ui":{"language":"` + tt.want + `"}}`
+				wantBlock := `{"ui":{"language":"` + tt.want + `"},"interaction":{"steer":false}}`
 				if string(raw["settings"]) != wantBlock {
 					t.Errorf("%s settings = %s, want %s", path, raw["settings"], wantBlock)
 				}
@@ -223,6 +224,24 @@ func TestStateSettingsUILanguage(t *testing.T) {
 	body, _ := io.ReadAll(res.Body)
 	if res.StatusCode != http.StatusUnauthorized || strings.Contains(string(body), "language") {
 		t.Errorf("unauthenticated /v1/state = %d %s", res.StatusCode, body)
+	}
+}
+
+// Spec: steer-composer, Disabled state explains itself (settings.interaction.steer).
+func TestStateSettingsInteractionSteer(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		env := newLiveEnv(t, liveOpt{opts: func(o *Options) { o.Config = config.Config{Interaction: config.Interaction{Steer: on}} }})
+		env.emit(ev("x", event.KindSessionStart, ""))
+		res := env.get("/v1/state", auth())
+		body, _ := io.ReadAll(res.Body)
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(body, &raw); err != nil {
+			t.Fatal(err)
+		}
+		want := `{"ui":{"language":""},"interaction":{"steer":` + strconv.FormatBool(on) + `}}`
+		if string(raw["settings"]) != want {
+			t.Errorf("steer=%v settings = %s, want %s", on, raw["settings"], want)
+		}
 	}
 }
 

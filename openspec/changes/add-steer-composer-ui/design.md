@@ -16,9 +16,12 @@ The live store mirrors `project.Apply` and already receives `steer.*` and `agent
 ## Decisions
 
 - **Event-driven state, no optimistic note rows.** A note appears when `steer.queued` arrives. Alternative: optimistic row; rejected for replay parity.
-- **Steering availability from `/v1/state`** (`session.interaction.steer`, `steer.delivery`), so the UI can disable before the user types. Alternative: discover by a 403; worse UX.
+- **Steering availability from `/v1/state`** (`settings.interaction.steer`), so the UI can disable before the user types. Alternative: discover by a 403; worse UX.
 - **Resend opens a pre-filled composer** rather than sending, so SEC-11's "typed by the token holder" holds.
-- **Relay mode label** on the composer when `steer.delivery` is `relay`, so users know the orchestrator passes it on.
+- **No relay-mode label.** ADR-050 removed `steer.delivery`: delivery is hard-wired direct to the target agent, so there is no mode to label. Resend to orchestrator is the only path through the orchestrator, and the user starts it.
+- **Keyboard focus is kept or moved on purpose.** A focused control is never disabled or removed without focus going somewhere: Send, Pause and Withdraw stay enabled with `aria-disabled` while their call runs; closing the Resend box focuses that note's Resend button; Dismiss focuses the Pause toggle.
+- **A note without text** (`store.capture_content: false` keeps only `text_hash` and `text_len`) says its text was not recorded and offers no Resend.
+- **The composer is keyed by the session and the agent**, not the run group, so a draft or an open Resend box never moves to another run or to another session. Every session's orchestrator is `main`, and a new `SessionStart` (which any loopback client can send) moves the live view to that session while the `main` selection stays; without the session in the key, a note typed for session A would be posted with `?session=<new session>` and the UI shows no session id (ARCHITECTURE §11).
 
 ## Flows
 
@@ -32,7 +35,7 @@ flowchart LR
   st --> card["AgentCard badges"]
   st --> comp["SteerComposer NEW"]
   comp -->|"POST notes, DELETE note, PUT or DELETE pause, Bearer token"| srv
-  snap["GET /v1/state interaction.steer, steer.delivery"] --> comp
+  snap["GET /v1/state settings.interaction.steer"] --> comp
 ```
 
 ### LLD
@@ -64,7 +67,7 @@ flowchart TD
   c -- no --> d2["Disabled: server unreachable"]
   c -- yes --> e{"agent ended?"}
   e -- yes --> d3["Disabled: agent has ended"]
-  e -- no --> ok["Composer enabled, relay label when steer.delivery is relay"]
+  e -- no --> ok["Composer enabled"]
   x["steer.expired arrives"] --> a["aria-live announcement, Resend to orchestrator"]
   a --> p["Orchestrator composer opens pre-filled"] --> s{"user submits?"}
   s -- yes --> post["POST note for main"]

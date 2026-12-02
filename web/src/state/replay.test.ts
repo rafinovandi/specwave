@@ -155,6 +155,22 @@ describe('playback timing (FR-72)', () => {
   });
 });
 
+describe('onSeek (pause notices follow a scrub)', () => {
+  it('is called with the events now shown at the start and after a backward scrub, not for a forward step', () => {
+    const events = [ev(1, 0), ev(2, 1000), ev(3, 2000)];
+    const store = createStore({ schedule: (cb) => queueMicrotask(cb) });
+    const seen: number[] = [];
+    const replay = createReplay({ store, events, onSeek: (shown) => seen.push(shown.length) });
+    expect(seen).toEqual([0]);
+    replay.seek(2);
+    replay.step();
+    expect(seen).toEqual([0]);
+    replay.seek(1);
+    expect(seen).toEqual([0, 1]);
+    replay.dispose();
+  });
+});
+
 describe('scrub (FR-72)', () => {
   const events = Array.from({ length: 50 }, (_, i) => ev(i + 1, i * 400));
 

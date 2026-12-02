@@ -8,6 +8,7 @@ import { displayStatus, type Card } from './crew-model';
 import { fmt, formatClock, formatCount, formatDuration } from './format';
 import { meterPercent, meterVisible } from './meter';
 import { StatusBadge } from './StatusBadge';
+import { SteerComposer } from './SteerComposer';
 
 const KIND_KEYS: Record<string, MessageKey> = {
   'msg.brief': 'msgkind.msg.brief',
@@ -137,6 +138,7 @@ export function AgentDetail({ card, state, parent, onClose, panelRef }: Props) {
         <Row label={t('detail.tokens')}>{tokenUsage(a)}</Row>
         {card.runs > 1 && <Row label={t('detail.runs')}>{card.runs}</Row>}
       </dl>
+      {card.workflow === null && <SteerComposer key={`${state.session.id}\u0000${card.agent.id}`} card={card} state={state} />}
       {card.members.length > 1 && (
         <section class="sw-detail__sec" aria-labelledby={`${titleId}-members`}>
           <h4 class="sw-detail__sub" id={`${titleId}-members`}>

@@ -2,6 +2,7 @@ import { t, tn, type MessageKey } from '../i18n';
 import { accentOf, displayStatus, type Card, type Link } from './crew-model';
 import { ContextMeter } from './ContextMeter';
 import { fmt } from './format';
+import { SteerCardBadges } from './SteerCardBadges';
 import { StatusBadge, type BadgeStatus } from './StatusBadge';
 
 /**
@@ -42,6 +43,8 @@ type Props = {
   onOpen: (key: string) => void;
   onFocusCard: (key: string) => void;
   setEl: (key: string, el: HTMLElement | null) => void;
+  /** The session the card belongs to (the pause-lifted notice is per session). */
+  session?: string;
 };
 
 /** Status counts for a run group, in the order the badges are drawn. */
@@ -57,7 +60,7 @@ function memberCounts(card: Card): [BadgeStatus, number][] {
  * peak-context meter. A card is a `treeitem` of the crew tree. Every agent
  * string (type, model, activity) is a text node (SEC-09).
  */
-export function AgentCard({ card, parentName, selected, tabbable, onOpen, onFocusCard, setEl }: Props) {
+export function AgentCard({ card, parentName, selected, tabbable, onOpen, onFocusCard, setEl, session = '' }: Props) {
   const a = card.agent;
   const name = cardName(card);
   const status = displayStatus(a);
@@ -104,6 +107,7 @@ export function AgentCard({ card, parentName, selected, tabbable, onOpen, onFocu
         <div class="sw-agent__state">
           <StatusBadge status={status} />
         </div>
+        {card.workflow === null && <SteerCardBadges agent={a} session={session} />}
         {card.members.length > 1 && (
           <ul class="sw-agent__members" aria-label={t('card.members')}>
             {memberCounts(card).map(([s, n]) => (
