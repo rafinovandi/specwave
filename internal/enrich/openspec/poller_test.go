@@ -429,9 +429,25 @@ func TestCadence_FR22(t *testing.T) {
 			}
 		}
 	}
+	// The loop drains a tick that arrives while it finishes the first cycle,
+	// so keep offering one until a cycle runs (as the re-arm step does below).
 	clk.advance(5 * time.Second)
-	clk.tick()
-	waitRuns(2)
+	tickUntil := func(want int) {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for r.count("status --all --json") < want {
+			select {
+			case clk.tk.ch <- clk.Now():
+			default:
+			}
+			select {
+			case <-deadline:
+				t.Fatalf("status runs = %d, want %d", r.count("status --all --json"), want)
+			case <-time.After(time.Millisecond):
+			}
+		}
+	}
+	tickUntil(2)
 
 	// Idle for more than 60 s: a tick runs nothing.
 	clk.advance(61 * time.Second)
@@ -450,18 +466,7 @@ func TestCadence_FR22(t *testing.T) {
 	// (A tick sent before the loop finished the request's cycle is dropped on
 	// purpose, so keep ticking until one lands.)
 	p.NoteActivity()
-	deadline := time.After(5 * time.Second)
-	for r.count("status --all --json") < 4 {
-		select {
-		case clk.tk.ch <- clk.Now():
-		default:
-		}
-		select {
-		case <-deadline:
-			t.Fatalf("activity did not re-arm the timer: %d runs", r.count("status --all --json"))
-		case <-time.After(time.Millisecond):
-		}
-	}
+	tickUntil(4)
 }
 
 // Task 3.1: a cycle already running makes RunOnce skip, and requests that
@@ -689,5 +694,18 @@ func TestTriggerWhileIdleRunsOnce_FR22(t *testing.T) {
 	}
 	if n := r.count("--version"); n != 1 {
 		t.Errorf("--version ran %d times, want once per session (ADR-047)", n)
+	}
+}
+
+// A finished archive listing must be released before its result is handed
+// over: the next cycle, started right after, may not find it still running,
+// or that cycle skips counting a vanished change (CI flake of
+// TestVanishedWithoutFolderIsForgotten).
+func TestArchiveListingReleasedBeforeResult(t *testing.T) {
+	p, _, _, _ := testPoller(t, "2.2.0")
+	for i := 0; i < 5000; i++ {
+		if _, ok := p.listArchive(context.Background(), "/work/demo"); !ok {
+			t.Fatalf("cycle %d: listing still marked running after its result", i)
+		}
 	}
 }

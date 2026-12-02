@@ -633,14 +633,20 @@ func (p *Poller) listArchive(ctx context.Context, root string) (archived map[str
 	}
 	ch := make(chan result, 1)
 	go func() {
-		defer p.listing.Store(false)
-		defer func() {
-			if r := recover(); r != nil {
-				ch <- result{err: errors.New("archive listing panicked")}
-			}
+		var res result
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					res = result{err: errors.New("archive listing panicked")}
+				}
+			}()
+			res.names, res.err = p.o.ListDirs(archiveDir(root))
 		}()
-		names, err := p.o.ListDirs(archiveDir(root))
-		ch <- result{names, err}
+		// Clear the flag before handing the result over: a receiver that
+		// returns and starts the next cycle must find the listing finished,
+		// or that cycle would not count a vanished change (ch is buffered).
+		p.listing.Store(false)
+		ch <- res
 	}()
 	t := time.NewTimer(p.o.Timeout)
 	defer t.Stop()
