@@ -69,6 +69,9 @@ func run(ctx context.Context, e env, args []string) int {
 	}
 	switch cmd, rest := args[0], args[1:]; cmd {
 	case "serve":
+		if demoArgs, ok := serveDemoFlag(rest); ok {
+			return runDemo(ctx, e, demoArgs) // serve --demo (FR-73)
+		}
 		return runServe(ctx, e, rest)
 	case "stop":
 		return runStop(ctx, e, rest)
@@ -82,6 +85,8 @@ func run(ctx context.Context, e env, args []string) int {
 		return runReplay(ctx, e, rest)
 	case "export":
 		return runExport(ctx, e, rest)
+	case "demo", "--demo", "-demo": // --demo is what `npx @santekno/specwave --demo` passes (TRD §4.1)
+		return runDemo(ctx, e, rest)
 	case "version":
 		return runVersion(e, rest)
 	case "help", "-h", "-help", "--help":
@@ -106,6 +111,7 @@ Commands:
   doctor    diagnose the installation; one fix per failed check
   replay    serve a recorded events file read-only and replay it in the dashboard
   export    write a session as an offline HTML page and an events file (redacted by default)
+  demo      serve the bundled demo session read-only; needs no agent (also --demo)
   version   print version, commit, and build date
 
 Run "%[1]s <command> -h" for the flags of a command.

@@ -127,6 +127,9 @@ func parseServeFlags(args []string, stderr io.Writer) (opts serveOptions, values
 	open := flags.Bool("open", false, "print the dashboard link with its access token and open it in the browser, also when attaching; "+
 		"without it an interactive foreground serve opens it when open_browser is true")
 	unsafeBind := flags.Bool("unsafe-bind", false, "allow a non-loopback --host (exposes the server to the network)")
+	// run sends "serve --demo" to runDemo before this parser sees it
+	// (serveDemoFlag); the flag is listed here so serve -h shows it.
+	flags.Bool("demo", false, "serve the bundled demo session read-only instead, as \""+brand.Name+" demo\" (takes --speed, --port, --open)")
 	if err := flags.Parse(args); err != nil {
 		return opts, nil, flagExit(err), false
 	}

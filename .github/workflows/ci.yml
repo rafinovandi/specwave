@@ -181,6 +181,43 @@ jobs:
       - name: Test plugin package
         run: go test -count=1 -v ./internal/adapter/claudecode/plugin/
 
+  # The bundled demo session (FR-73, TRD §11 release gate; add-demo-session):
+  # on every OS its log folds to testdata/sessions/demo.expected.json byte for
+  # byte, and the copy the binary embeds equals the golden log byte for byte.
+  # The install matrix below replays it from the built binary.
+  demo-fold:
+    name: demo fold (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Disable CRLF conversion
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+
+      # The greps fail the job if a case was skipped or filtered out.
+      - name: Fold the demo log and compare bytes
+        shell: bash
+        run: |
+          go test -count=1 -v -run '^(TestGoldenSessions|TestGoldenDeterminism|TestGoldenStateInvariants)$/^demo$' ./internal/project/ 2>&1 | tee demo-fold.log
+          go test -count=1 -v ./internal/demo/ 2>&1 | tee -a demo-fold.log
+          for t in TestGoldenSessions/demo TestGoldenDeterminism/demo TestEmbeddedLogEqualsGoldenLog TestEmbeddedLogWithinBudget; do
+            grep -q -- "--- PASS: $t " demo-fold.log || { echo "$t did not pass"; exit 1; }
+          done
+
   # The npm launcher (npm/) on every OS with the oldest Node it supports and
   # the newest LTS lines: platform mapping, download and proxy against a local
   # HTTPS host, tampered and cached binaries, argument and exit-code

@@ -61,45 +61,67 @@ func runReplay(ctx context.Context, e env, args []string) int {
 		fmt.Fprintf(e.stderr, "%s replay: %v\n", brand.Name, err)
 		return exitError
 	}
-	defer file.Close() // after the server below has stopped (deferred first, runs last)
+	defer file.Close() // after serveRecording below has stopped the server
 	if skipped > 0 {
 		fmt.Fprintf(e.stderr, "%s replay: %s: skipped %d unreadable line(s)\n", brand.Name, opts.file, skipped)
 	}
 
-	ln, err := net.Listen("tcp", net.JoinHostPort(defaultHost, strconv.Itoa(opts.port)))
+	return serveRecording(ctx, e, recordingServe{
+		cmd: "replay", what: opts.file, rec: rec, speed: opts.speed, port: opts.port, open: opts.open, cfg: cfg,
+	})
+}
+
+// recordingServe is what serveRecording serves and how.
+type recordingServe struct {
+	cmd   string // the command named in messages: "replay" or "demo"
+	what  string // the recording named in the start line: a path or a label
+	rec   *api.Recording
+	speed int  // the playback speed carried by the link (FR-72)
+	port  int  // 0 picks a free port
+	open  bool // open the link in the browser
+	cfg   config.Config
+}
+
+// serveRecording serves a recording read-only on 127.0.0.1 (api.Options.Replay,
+// ADR-058) under a fresh token, prints where, and prints the dashboard link,
+// whose fragment carries the token and the speed, or opens it. It stops on
+// interrupt. `specwave replay` and `specwave demo` share it, so the demo is
+// played exactly as any recorded session is (FR-72, FR-73).
+func serveRecording(ctx context.Context, e env, s recordingServe) int {
+	ln, err := net.Listen("tcp", net.JoinHostPort(defaultHost, strconv.Itoa(s.port)))
 	if err != nil {
-		fmt.Fprintf(e.stderr, "%s replay: listen on %s:%d: %v\n", brand.Name, defaultHost, opts.port, err)
+		fmt.Fprintf(e.stderr, "%s %s: listen on %s:%d: %v\n", brand.Name, s.cmd, defaultHost, s.port, err)
 		return exitError
 	}
 	token, err := newToken()
 	if err != nil {
 		_ = ln.Close()
-		fmt.Fprintf(e.stderr, "%s replay: %v\n", brand.Name, err)
+		fmt.Fprintf(e.stderr, "%s %s: %v\n", brand.Name, s.cmd, err)
 		return exitError
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	logger := slog.New(slog.NewTextHandler(e.stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	srv := newHTTPServer(api.NewHandler(api.Options{
-		Version: version, PID: os.Getpid(), Port: port, Token: token, Logger: logger, Config: cfg,
-		Replay: rec,
+		Version: version, PID: os.Getpid(), Port: port, Token: token, Logger: logger, Config: s.cfg,
+		Replay: s.rec,
 	}), logger)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 
-	link := dashboardLink(port, token) + "&replay=" + strconv.Itoa(opts.speed)
-	fmt.Fprintf(e.stdout, "%s replay: %s, %d events, read-only at http://%s:%d/ (Ctrl-C to stop)\n",
-		brand.Name, opts.file, rec.Len(), defaultHost, port)
-	if opts.open {
+	link := dashboardLink(port, token) + "&replay=" + strconv.Itoa(s.speed)
+	fmt.Fprintf(e.stdout, "%s %s: %s, %d events, read-only at http://%s:%d/ (Ctrl-C to stop)\n",
+		brand.Name, s.cmd, s.what, s.rec.Len(), defaultHost, port)
+	if s.open {
 		openDashboard(ctx, e, link)
 	} else {
 		fmt.Fprintf(e.stdout, "%s dashboard: %s\n", brand.Name, link)
 	}
 
-	code = exitOK
+	code := exitOK
 	select {
 	case <-ctx.Done():
 	case err := <-served:
-		fmt.Fprintf(e.stderr, "%s replay: server failed: %v\n", brand.Name, err)
+		fmt.Fprintf(e.stderr, "%s %s: server failed: %v\n", brand.Name, s.cmd, err)
 		code = exitError
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)

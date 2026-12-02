@@ -17,10 +17,15 @@
 #   4. `specwave version` prints "specwave <version>";
 #   5. `serve --port 0 --detach --quiet` in a scratch project answers
 #      GET /healthz with 200, and `stop` stops it;
-#   6. the demo replay check (below).
+#   6. `specwave demo` runs headless and serves the final projection
+#      testdata/sessions/demo.expected.json byte for byte and every event of
+#      testdata/sessions/demo.events.jsonl (scripts/demo-check.sh; FR-73,
+#      change add-demo-session).
 #
-# SPECWAVE_REQUIRE_DEMO=1 (non-prerelease tags) makes a missing demo session
-# fail the run, as the TRD §11 release gate requires; otherwise it is reported.
+# SPECWAVE_REQUIRE_DEMO=1 (non-prerelease tags, the TRD §11 release gate)
+# makes a binary without the demo command fail step 6; otherwise such a
+# binary, from a release older than the demo, is reported and skipped. A
+# binary with the demo command is always checked.
 # The version is SPECWAVE_VERSION, or scripts/release-version.sh when unset.
 
 set -eu
@@ -197,24 +202,17 @@ if curl -q -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/healthz"; then
 fi
 ok "stop stopped the server"
 
-# 6. demo replay (TRD §11). The replay and the comparison with
-# testdata/sessions/demo.expected.json are wired by add-demo-session (user
-# decision 2026-11-30), which must replace this block. Until `specwave demo`
-# exists the step is skipped on pull requests and fails for a release tag
-# (SPECWAVE_REQUIRE_DEMO=1). Once the command and the expected projection are
-# both present but nothing replays them here, the run fails, so the gate
-# cannot pass unwired.
-expected=$root/testdata/sessions/demo.expected.json
-have_demo=1
+# 6. the bundled demo, headless (TRD §11 release gate, FR-73; user decision
+# 2026-11-30 moved it here from add-release-pipeline).
 "$bin" demo -h >"$work/demo.out" 2>&1 || true
-if grep -q 'unknown command' "$work/demo.out"; then have_demo=0; fi
-if [ "$have_demo" = 0 ] || [ ! -f "$expected" ]; then
+if grep -q 'unknown command' "$work/demo.out"; then
 	if [ "${SPECWAVE_REQUIRE_DEMO:-}" = 1 ]; then
-		die "no demo replay: the TRD §11 release gate needs specwave demo to replay on every platform (add-demo-session)"
+		die "$name $version has no demo command: the TRD §11 release gate needs specwave demo to replay on every platform"
 	fi
-	note "demo replay skipped: add-demo-session not merged (no specwave demo or testdata/sessions/demo.expected.json yet); a non-prerelease tag fails here"
+	note "demo replay skipped: $name $version has no demo command (a release older than add-demo-session)"
 else
-	die "specwave demo and $expected exist but this script does not replay the demo yet; wire it (add-demo-session)"
+	sh "$root/scripts/demo-check.sh" "$bin" || die "the demo replay check failed (scripts/demo-check.sh above)"
+	ok "specwave demo replayed testdata/sessions/demo.expected.json"
 fi
 
 ok "all checks passed on $os/$arch$libc"

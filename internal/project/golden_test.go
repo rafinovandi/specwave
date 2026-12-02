@@ -16,7 +16,7 @@ import (
 )
 
 // update rewrites the expected projections: go test ./internal/project -update
-var update = flag.Bool("update", false, "rewrite testdata/sessions/*.state.json from the current projector")
+var update = flag.Bool("update", false, "rewrite testdata/sessions/*.state.json and *.expected.json from the current projector")
 
 // sessionsDir is the shared golden set (testdata/sessions/README.md).
 var sessionsDir = filepath.Join("..", "..", "testdata", "sessions")
@@ -24,6 +24,11 @@ var sessionsDir = filepath.Join("..", "..", "testdata", "sessions")
 const (
 	eventsSuffix = ".events.jsonl"
 	stateSuffix  = ".state.json"
+	// expectedSuffix stands in for stateSuffix when the expected projection
+	// is also compared byte for byte: the bundled demo session, whose
+	// demo.expected.json the install matrix compares with what the release
+	// binary serves on every platform (FR-73, TRD §11, add-demo-session).
+	expectedSuffix = ".expected.json"
 	// maxLine caps one log line, as the store does: the 1 MiB hook body
 	// limit (SEC-04) plus a margin.
 	maxLine = 1<<20 + 64<<10
@@ -34,17 +39,36 @@ type goldenSession struct {
 	events []event.Event
 }
 
+// statePath is the expected projection of the golden session name:
+// <name>.expected.json when that file exists, else <name>.state.json.
+func statePath(name string) string {
+	p := filepath.Join(sessionsDir, name+expectedSuffix)
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	return filepath.Join(sessionsDir, name+stateSuffix)
+}
+
+// byteExact reports whether the expected projection at path is compared
+// byte for byte as well as parsed.
+func byteExact(path string) bool { return strings.HasSuffix(path, expectedSuffix) }
+
 // loadSessions reads every <name>.events.jsonl in testdata/sessions, sorted by
-// name, and checks that each has a <name>.state.json and the reverse.
+// name, and checks that each has one expected projection (<name>.state.json
+// or <name>.expected.json, not both) and the reverse.
 func loadSessions(t *testing.T) []goldenSession {
 	t.Helper()
 	evFiles, err := filepath.Glob(filepath.Join(sessionsDir, "*"+eventsSuffix))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stFiles, err := filepath.Glob(filepath.Join(sessionsDir, "*"+stateSuffix))
-	if err != nil {
-		t.Fatal(err)
+	var expected []string
+	for _, suffix := range []string{stateSuffix, expectedSuffix} {
+		m, err := filepath.Glob(filepath.Join(sessionsDir, "*"+suffix))
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected = append(expected, m...)
 	}
 	if len(evFiles) < 2 {
 		t.Fatalf("found %d golden sessions in %s, want at least 2", len(evFiles), sessionsDir)
@@ -58,10 +82,17 @@ func loadSessions(t *testing.T) []goldenSession {
 		out = append(out, goldenSession{name: name, events: readEvents(t, f)})
 	}
 	if !*update {
-		for _, f := range stFiles {
-			if name := strings.TrimSuffix(filepath.Base(f), stateSuffix); !names[name] {
-				t.Errorf("%s has no matching %s%s", filepath.Base(f), name, eventsSuffix)
+		seen := map[string]string{}
+		for _, f := range expected {
+			base := filepath.Base(f)
+			name := strings.TrimSuffix(strings.TrimSuffix(base, stateSuffix), expectedSuffix)
+			if !names[name] {
+				t.Errorf("%s has no matching %s%s", base, name, eventsSuffix)
 			}
+			if other, dup := seen[name]; dup {
+				t.Errorf("%s and %s both hold the expected state of %s; keep one", other, base, name)
+			}
+			seen[name] = base
 		}
 	}
 	return out
@@ -122,7 +153,7 @@ func TestGoldenSessions(t *testing.T) {
 	for _, gs := range loadSessions(t) {
 		t.Run(gs.name, func(t *testing.T) {
 			got := marshalState(t, Fold(gs.events))
-			path := filepath.Join(sessionsDir, gs.name+stateSuffix)
+			path := statePath(gs.name)
 			if *update {
 				if err := os.WriteFile(path, got, 0o644); err != nil {
 					t.Fatal(err)
@@ -134,7 +165,15 @@ func TestGoldenSessions(t *testing.T) {
 				t.Fatalf("%v (run go test ./internal/project -update to create it)", err)
 			}
 			if !reflect.DeepEqual(parse(t, "projection", got), parse(t, path, want)) {
-				t.Errorf("fold(%s%s) differs from %s%s\ngot:\n%s", gs.name, eventsSuffix, gs.name, stateSuffix, got)
+				t.Errorf("fold(%s%s) differs from %s\ngot:\n%s", gs.name, eventsSuffix, filepath.Base(path), got)
+			}
+			// A byte-exact golden (the demo, TRD §11 release gate) must also
+			// be the projector's own encoding, byte for byte, on every OS:
+			// encoding/json is deterministic, so a difference here is a
+			// platform difference or a hand edit.
+			if byteExact(path) && !bytes.Equal(got, want) {
+				t.Errorf("FR-73: fold(%s%s) is not byte-identical to %s (same values, other bytes: "+
+					"line endings or formatting); rewrite it with -update", gs.name, eventsSuffix, filepath.Base(path))
 			}
 		})
 	}

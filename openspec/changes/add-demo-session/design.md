@@ -16,7 +16,7 @@ Replay (`add-session-replay`) already drives the store from a recorded log at a 
 
 ## Decisions
 
-- **Curate a recorded session, not a synthetic generator.** Record a real Claude Code + OpenSpec run, then trim and scrub it by hand. A generator would drift from real payload shapes. Alternative considered: a Go program that emits events; rejected because it tests our assumptions rather than real behaviour.
+- **Assemble the session from recorded hook payloads through the server's own stages (user decision 2026-12-02, option (a)).** This amends the first plan, which was to record a live Claude Code + OpenSpec run and trim and scrub it by hand. `TestDemoSession` (`internal/api/demo_session_test.go`) builds each hook payload from the payloads recorded on Claude Code 2.1.332 (`testdata/hooks/claude-code/2.1.332/`), gives it synthetic content with every path under `/home/demo`, and sends it through the real `claudecode` adapter, the stage detector, the correlator, the OpenSpec poller (answered in the shapes recorded for OpenSpec 2.2.0), the approval broker, and the redactor, on a fixed clock with zero-entropy ULIDs. The payload shapes are recorded ones and every event is what the server makes of them; only the sequence and its words are written for the demo. The payloads it sends are kept in `testdata/sessions/raw/demo.hooks.jsonl`. A real recording can later replace the payload sequence without changing the conversion, the embedding, the tests, or the install check. Alternatives considered: a live recording curated by hand (the first plan; it needs a person running Claude Code with the plugin through a whole change and approving from the dashboard, which the apply workflow cannot do, and its content would still be rewritten before it could be shown in public); a Go program that writes events directly, rejected because it tests our assumptions about the events rather than what the adapter and the enrichers really produce.
 - **Embed with `go:embed`.** Keeps "one static binary" (principle 5). Alternative: download on first use; rejected (no egress, NFR-10).
 - **Fixed timestamps and ULIDs in the file.** Replay never re-stamps demo events, so the projection is deterministic.
 - **Content is scrubbed and synthetic.** Prompts and tool output are rewritten to harmless text so the demo can be shown publicly and passes the redaction grep test.
@@ -42,7 +42,7 @@ flowchart LR
   cli --> rp
   emb --> rp --> pj --> hub --> api
   ui --- api
-  api --> br["Browser on 127.0.0.1:4777"]
+  api --> br["Browser on 127.0.0.1, a free port"]
   cc["Claude Code, hooks, OpenSpec CLI"] -. "not used" .- cli
 ```
 
@@ -57,7 +57,7 @@ sequenceDiagram
   participant S as Server in demo mode
   participant B as Browser
   U->>CLI: specwave demo
-  CLI->>S: load embedded log, listen on 127.0.0.1:4777
+  CLI->>S: load embedded log, listen on 127.0.0.1 (port 0, as replay)
   S->>B: open dashboard URL with token fragment
   B->>S: GET /v1/state and GET /v1/stream
   S-->>B: replayed events at the chosen speed
@@ -122,5 +122,6 @@ flowchart LR
 ## Risks / Trade-offs
 
 - [Demo log goes stale as the schema grows] → Schema evolution is additive (NFR-07); a CI test folds the demo with each build and fails on diff.
+- [The assembled sequence is not a live session: an agent may behave differently in a real run, e.g. in the order of hooks] → The payload shapes are recorded ones, every event comes from the real adapter and enrichers, and `TestDemoSession` fails when the code would now write other bytes; a live recording can replace the payload sequence later without changing anything downstream (user decision 2026-12-02, option (a)).
 - [Recorded content leaks a real path or secret] → Run the redaction test suite over the demo file in CI; paths rewritten to `/home/demo/...`.
 - [File size bloats the binary] → Budget ≤ 500 KB for the log; check in the release size test.

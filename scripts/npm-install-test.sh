@@ -17,9 +17,9 @@
 #   2. the cache holds the binary of this platform byte for byte;
 #   3. with the server stopped, a second run works from the cache, silently;
 #   4. `serve --port 0 --detach --quiet` and `stop` pass through the launcher;
-#   5. a tampered cached binary is deleted, not run, and exits non-zero.
-# The demo passthrough (`--demo`) needs the binary's demo command, which
-# add-demo-session adds; it is reported until then.
+#   5. a tampered cached binary is deleted, not run, and exits non-zero;
+#   6. `--demo` passes through the launcher to the binary's demo command
+#      (scripts/install-test.sh checks the demo the binary serves).
 
 set -eu
 set -f
@@ -37,14 +37,6 @@ die() {
 
 ok() {
 	printf 'npm-install-test: ok: %s\n' "$*"
-}
-
-note() {
-	if [ "${GITHUB_ACTIONS:-}" = true ]; then
-		printf '::notice::npm-install-test: %s\n' "$*"
-	else
-		printf 'npm-install-test: note: %s\n' "$*"
-	fi
 }
 
 [ "$#" -eq 1 ] || die "usage: scripts/npm-install-test.sh ASSETS_DIR"
@@ -173,11 +165,18 @@ grep -q 'checksum mismatch' "$work/tamper.err" || die "the tampered run did not 
 [ ! -e "$cache" ] || die "the tampered binary was not deleted"
 ok "a tampered cached binary was refused and deleted: $(grep 'checksum mismatch' "$work/tamper.err")"
 
-# 7. the demo passthrough waits for the binary's demo command.
-if "$assets/$raw" demo -h 2>&1 | grep -q 'unknown command'; then
-	note "demo passthrough not run: the binary has no demo command yet (add-demo-session)"
-else
-	note "the binary has a demo command; wire the npx --demo check here (add-demo-session)"
-fi
+# 7. `npx @santekno/specwave --demo` (TRD §4.1, FR-73; add-demo-session):
+# the flag reaches the binary's demo command. The cache step 6 emptied is
+# refilled with this platform's binary from the assets, which the launcher
+# checks against its pin before running it. The demo the binary serves is
+# checked by scripts/install-test.sh step 6 (scripts/demo-check.sh).
+cp "$assets/$raw" "$cache.seed" || die "could not copy $raw into the cache"
+chmod 755 "$cache.seed" || die "could not make the cached copy executable"
+mv -f "$cache.seed" "$cache" || die "could not rename the copy over $cache"
+out=$(cd "$work/project" && npx --yes --package "$tar_arg" -- specwave --demo --help 2>&1) || die "npx specwave --demo --help failed: $out"
+case $out in
+*"Usage: $name demo "*) ok "--demo reached $name demo through the launcher" ;;
+*) die "npx specwave --demo --help did not print the demo usage: $out" ;;
+esac
 
 ok "all checks passed on $os/$arch"

@@ -16,6 +16,14 @@ Each session is a pair with the same `<name>`:
   purpose, to check that unknown kinds are tolerated (NFR-07).
 - `<name>.state.json`: the expected `State` after folding every line, written
   by the Go projector as indented JSON.
+- `<name>.expected.json` instead of `<name>.state.json` for the bundled demo
+  session `demo` (FR-73, change `add-demo-session`), which is also compared
+  **byte for byte**: the Go fold, written with two-space indentation and a
+  final newline, must equal the file exactly on every OS (`TestGoldenSessions`,
+  the `demo fold` CI job), and the install matrix compares what the release
+  binary's `specwave demo` serves with it (`scripts/demo-check.sh`). One name
+  may have one of the two files, never both. `raw/demo.hooks.jsonl` holds the
+  hook payloads the demo's events were made from, one per line as sent.
 
 | Session | Covers |
 |---|---|
@@ -58,11 +66,13 @@ Each session is a pair with the same `<name>`:
 | `workflow-two-runs` | two runs in flight: two agents start with no link, each linked `explicit` at its stop to its own run; both `completed` |
 | `workflow-beside-agent` | a run in flight and a foreground `Agent` call: the `general-purpose` agent takes the `Agent` call's parent and no run link; the workflow agent is linked `inferred`; the session ends with the run still listed (`unknown`) |
 | `workflow-no-end-signal` | one run, one agent linked `inferred`, `session.end` with no end signal: `unknown`, `ended_at` `null` |
+| `demo` | **generated** (`TestDemoSession` in `internal/api/demo_session_test.go`), the bundled demo session that `specwave demo` serves (FR-73; `internal/demo` embeds a copy, kept byte-identical by `TestEmbeddedLogEqualsGoldenLog`): change `add-dark-mode` from `explore` to an archived change, with an Explore agent, three apply agents spawned in parallel (`backend-engineer`, `frontend-engineer`, `test-engineer`), and a `docs-writer` briefed with a relay of the backend agent's report; the `test-engineer`'s permission request held by the approval broker and allowed by the user from the dashboard; `change.sync` from an OpenSpec 2.2.0 CLI that answers in the recorded shapes (planning artifacts, then tasks 0 to 10 of 10, then archived); `usage.tokens` for every agent. Made from the recorded Claude Code 2.1.332 payloads with synthetic content and every path under `/home/demo`, through the adapter, stage detector, correlator, OpenSpec poller, approval broker, and redactor, which masks nothing in it |
 | `utf8-replacement` | **hand-written** (its log holds raw invalid UTF-8 bytes `0xFF` and `0x80`, so no Go generator writes it): payload strings read as U+FFFD for an invalid byte and for lone surrogate escapes (`summary`, request `summary`, `command`, `by`, message text, `from`, `via`); a `call_id` and a `request_id` that differ only in which lone surrogate they hold, which match after replacement (the activity is cleared, the request is resolved); a message cut at 2,000 code points right after a U+FFFD from an invalid byte; high-high-low and reversed pairs |
 
 ## Comparing
 
-Compare **parsed JSON**, never bytes. `encoding/json` escapes `<`, `>` and
+Compare **parsed JSON**, never bytes (the one exception is
+`demo.expected.json`, above). `encoding/json` escapes `<`, `>` and
 `&` inside strings (`\u003c`), event payloads are held in that canonical
 form after `event.Decode`, and another writer may space or escape
 differently. Parse both documents and compare values deeply.
@@ -99,6 +109,15 @@ correlator:
 ```bash
 go test ./internal/api -run TestCorrelationFanOut -update-correlation
 go test ./internal/project -run TestGoldenSessions -update
+```
+
+The demo (`demo.events.jsonl`, its embedded copy `internal/demo/demo.events.jsonl`,
+`demo.expected.json`, and `raw/demo.hooks.jsonl`) is rewritten by its own
+generator; without its flag `TestDemoSession` fails when any of the four
+differs:
+
+```bash
+go test ./internal/api -run TestDemoSession -update-demo
 ```
 
 To add a session, add `<name>.events.jsonl`, run the command above, and check

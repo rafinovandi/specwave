@@ -1,9 +1,10 @@
 // Session replay driver (session-replay; FR-72, tasks 2.1-2.3, 5.1): cursor,
 // speeds, the 5 s gap cap, pause, step, scrub, and parity with the golden
 // sessions. The driver feeds the same store.ts reducer as the live stream.
-import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SESSIONS_DIR, expectedStatePath } from '../test/goldens';
 import { createReplay, isSpeed, loadRecording, MAX_GAP_MS, offsets, replayRequest, RecordingError, startReplay, replayActive, replayDriver } from './replay';
 import { applyAll, createStore, emptyState, fold } from './store';
 import type { Connection, CrewEvent, State } from './types';
@@ -251,22 +252,26 @@ describe('scrub (FR-72)', () => {
 });
 
 // replay matches live (task 5.1): every golden session, driven to the end.
-const dir = join(import.meta.dirname, '../../../testdata/sessions');
+// The bundled demo is among them (demo.expected.json; add-demo-session,
+// "Scrub in the demo": scrubbed to the end equals played at 1x to the end).
+const dir = SESSIONS_DIR;
 const utf8 = (p: string): string => new TextDecoder('utf-8').decode(readFileSync(p));
 const names = readdirSync(dir)
-  .filter((f) => f.endsWith('.events.jsonl') && existsSync(join(dir, f.replace('.events.jsonl', '.state.json'))))
+  .filter((f) => f.endsWith('.events.jsonl') && expectedStatePath(f.replace('.events.jsonl', '')) !== null)
   .map((f) => f.replace('.events.jsonl', ''))
   .sort();
 
 describe('golden sessions replayed to the end (replay matches live)', () => {
   it('finds the shared set', () => expect(names.length).toBeGreaterThanOrEqual(17));
 
+  it('includes the bundled demo session (FR-73)', () => expect(names).toContain('demo'));
+
   describe.each(names)('%s', (name) => {
     const events = utf8(join(dir, `${name}.events.jsonl`))
       .split('\n')
       .filter((l) => l.trim() !== '')
       .map((l) => JSON.parse(l) as CrewEvent);
-    const want = JSON.parse(utf8(join(dir, `${name}.state.json`))) as unknown;
+    const want = JSON.parse(utf8(expectedStatePath(name) ?? join(dir, `${name}.state.json`))) as unknown;
 
     it('played through the timer, the state equals the golden projection', () => {
       const { store, replay } = setup(events, 8);
@@ -289,6 +294,38 @@ describe('golden sessions replayed to the end (replay matches live)', () => {
       expect(wire(a.store.getState())).toEqual(want);
       expect(wire(applyAll(emptyState(), events))).toEqual(want);
     });
+  });
+});
+
+// add-demo-session, "Scrub in the demo" (FR-72, FR-73): the bundled demo
+// scrubbed to the end of its timeline shows the state of the demo played at
+// 1x to its end, and that state is demo.expected.json.
+describe('the bundled demo: scrubbed to its end equals played at 1x to its end (FR-73)', () => {
+  const events = utf8(join(dir, 'demo.events.jsonl'))
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l) as CrewEvent);
+  const want = JSON.parse(utf8(join(dir, 'demo.expected.json'))) as unknown;
+
+  it('plays at 1x for its whole recorded time, then ends in the state the scrubber shows at the end', () => {
+    const offs = offsets(events);
+    const duration = offs[offs.length - 1]!;
+    // At 1x the driver waits every recorded gap, each at most the cap.
+    let wall = 0;
+    for (let i = 1; i < offs.length; i++) wall += Math.min(offs[i]! - offs[i - 1]!, MAX_GAP_MS);
+    const played = setup(events, 1);
+    played.replay.play();
+    vi.advanceTimersByTime(wall - 1);
+    expect(played.replay.view.get().playback).toBe('playing'); // not over before its time: it plays at 1x
+    expect(played.replay.view.get().index).toBeLessThan(events.length);
+    vi.advanceTimersByTime(1);
+    expect(played.replay.view.get()).toMatchObject({ playback: 'ended', index: events.length, total: events.length });
+
+    const scrubbed = setup(events, 1);
+    scrubbed.replay.seekToTime(duration); // the end of the timeline
+    expect(scrubbed.replay.view.get()).toMatchObject({ playback: 'ended', index: events.length });
+    expect(wire(scrubbed.store.getState())).toEqual(wire(played.store.getState()));
+    expect(wire(played.store.getState())).toEqual(want);
   });
 });
 

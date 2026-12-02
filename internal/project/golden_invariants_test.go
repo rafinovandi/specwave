@@ -11,17 +11,18 @@ import (
 	"github.com/santekno/specwave/internal/event"
 )
 
-// readGoldenState decodes a committed <name>.state.json: the contract, read
-// without the projector.
+// readGoldenState decodes a committed <name>.state.json (or
+// <name>.expected.json): the contract, read without the projector.
 func readGoldenState(t *testing.T, name string) State {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(sessionsDir, name+stateSuffix))
+	path := statePath(name)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var s State
 	if err := json.Unmarshal(raw, &s); err != nil {
-		t.Fatalf("%s%s: %v", name, stateSuffix, err)
+		t.Fatalf("%s: %v", filepath.Base(path), err)
 	}
 	return s
 }

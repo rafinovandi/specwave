@@ -9,3 +9,9 @@ hooks/*.json text eol=lf
 # The npm package is packed and byte-compared on every OS (add-npm-launcher):
 # checksums.json against bin/checksums.txt, LICENSE against the repository's.
 npm/** text eol=lf
+# The bundled demo session is compared byte for byte on every OS (FR-73,
+# TRD §11; add-demo-session): its fold with demo.expected.json, the embedded
+# copy with the golden log, and the served events with the log's lines.
+testdata/sessions/demo.* text eol=lf
+testdata/sessions/raw/** text eol=lf
+internal/demo/*.jsonl text eol=lf

@@ -3,15 +3,12 @@
 // folded by the TypeScript reducer and compared, as parsed JSON, with the
 // state the Go projector wrote for it. The rule table the port follows is
 // testdata/sessions/README.md.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { EVENTS, SESSIONS_DIR as dir, expectedStatePath } from '../test/goldens';
 import { applyAll, emptyState, fold, hydrate } from './store';
 import type { CrewEvent, State } from './types';
-
-const dir = join(import.meta.dirname, '../../../testdata/sessions');
-const EVENTS = '.events.jsonl';
-const STATE = '.state.json';
 
 // A browser decodes the response bytes as UTF-8, replacing invalid bytes.
 const utf8 = (path: string): string => new TextDecoder('utf-8').decode(readFileSync(path));
@@ -23,7 +20,8 @@ function readEvents(name: string): CrewEvent[] {
     .map((line) => JSON.parse(line) as CrewEvent);
 }
 
-const readState = (name: string): unknown => JSON.parse(utf8(join(dir, name + STATE)));
+// The expected projection: <name>.state.json, or demo.expected.json for the bundled demo.
+const readState = (name: string): unknown => JSON.parse(utf8(expectedStatePath(name) ?? join(dir, name + '.state.json')));
 
 /** The state as the server would send it: the JSON the reducer's State encodes to. */
 const wire = (s: State): unknown => JSON.parse(JSON.stringify(s));
@@ -32,13 +30,19 @@ const wire = (s: State): unknown => JSON.parse(JSON.stringify(s));
 const sessions = readdirSync(dir)
   .filter((f) => f.endsWith(EVENTS))
   .map((f) => f.slice(0, -EVENTS.length))
-  .filter((name) => existsSync(join(dir, name + STATE)))
+  .filter((name) => expectedStatePath(name) !== null)
   .sort();
 
 describe('golden sessions (NFR-07, ARCHITECTURE §12 reducer parity)', () => {
   it('finds the shared set', () => {
     // A path mistake must not turn this suite into a pass over nothing.
     expect(sessions.length).toBeGreaterThanOrEqual(17);
+  });
+
+  it('includes the bundled demo session (FR-73)', () => {
+    // demo.expected.json is the demo's expected projection; a filter that
+    // only knows <name>.state.json would skip the demo without failing.
+    expect(sessions).toContain('demo');
   });
 
   describe.each(sessions)('%s', (name) => {
