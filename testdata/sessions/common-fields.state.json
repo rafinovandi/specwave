@@ -19,7 +19,8 @@
       },
       "completed_tasks": 3,
       "total_tasks": 5,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "add-billing": {
       "id": "add-billing",
@@ -28,7 +29,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "add-search": {
       "id": "add-search",
@@ -37,7 +39,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     }
   },
   "agents": {

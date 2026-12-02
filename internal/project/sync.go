@@ -35,7 +35,9 @@ type OpenSpecStatus struct {
 //     that is an integer in 0..MaxTaskCount, else the member is ignored),
 //     payload.stages (an object of stage id to status; only the eight stage
 //     ids and the five statuses count, anything else is ignored) and
-//     payload.archived (a JSON boolean). They update the change in State; an
+//     payload.archived (a JSON boolean), and payload.status (a JSON string, the
+//     CLI's word for the change, cut to 256 code points; null or a non-string
+//     leaves it). They update the change in State; an
 //     absent or invalid member leaves its field as it was. A change that is
 //     not in State (the change cap refused it) changes nothing.
 //
@@ -62,6 +64,9 @@ func applyChangeSync(s *State, e event.Event, p payload, _ *Agent) {
 	if v, ok := p.taskCount("totalTasks"); ok {
 		c.TotalTasks = v
 	}
+	if raw, ok := p["status"]; ok && isJSONString(raw) {
+		c.Status = p.ident("status")
+	}
 	if c.Stages == nil {
 		c.Stages = map[string]StageStatus{}
 	}
@@ -81,6 +86,13 @@ func applyChangeSync(s *State, e event.Event, p payload, _ *Agent) {
 			setStage(c, event.StageArchive, event.StatusDone)
 		}
 	}
+}
+
+// isJSONString reports whether raw is a JSON string (not null, a number, an
+// object, or an array); only then does a status member replace the change's.
+func isJSONString(raw json.RawMessage) bool {
+	var s *string
+	return json.Unmarshal(raw, &s) == nil && s != nil
 }
 
 // setStage applies the stage rule above.

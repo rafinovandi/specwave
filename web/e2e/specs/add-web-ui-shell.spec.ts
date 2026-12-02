@@ -408,6 +408,13 @@ test('dashboard-shell › Keyboard-only operation', { tag: ['@FR-84', '@NFR-09']
       await settle(page);
     });
 
+    // The header's view toggle (add-change-board) follows the theme toggle.
+    await step('Tab reaches the view toggle', async () => {
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId('view-toggle')).toBeFocused();
+      expectVisibleIndicator(await focusState(page), 'view toggle');
+    });
+
     const order: string[] = [];
     let lastTop = -Infinity;
     const singleColumn = (page.viewportSize()?.width ?? 1280) <= 860;

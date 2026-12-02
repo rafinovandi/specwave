@@ -17,7 +17,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "toString": {
       "id": "toString",
@@ -26,7 +27,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     }
   },
   "agents": {

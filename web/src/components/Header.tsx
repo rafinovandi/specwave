@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { ConnectionIndicator } from './ConnectionIndicator';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
+import { ViewToggle } from './ViewToggle';
 
 /**
  * Top bar. The mark is used unchanged from assets/logo (docs/LOGO.md): the
@@ -23,6 +24,7 @@ export function Header() {
         <ConnectionIndicator />
         <LanguageSwitcher />
         <ThemeToggle />
+        <ViewToggle />
       </div>
     </header>
   );
