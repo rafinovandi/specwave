@@ -149,6 +149,11 @@ type Change struct {
 	CompletedTasks int                    `json:"completed_tasks"`
 	TotalTasks     int                    `json:"total_tasks"`
 	Archived       bool                   `json:"archived"`
+	// Status is the word `openspec list --json` gives the change (in-progress,
+	// no-tasks, complete, ...), from change.sync; "" until one carries it. It is
+	// shown and used only as a fallback by the change board (FR-74): counts and
+	// Archived come first, and the projector never interprets the word.
+	Status string `json:"status"`
 }
 
 // Agent is the orchestrator (ID "main") or one sub-agent.

@@ -127,7 +127,7 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   `expired` for a pause the reopened log shows).
 - `change.sync` (`sync.go`): each member read only when valid. `openspec` object replaces
   `State.openspec` (four strings cut to 256; non-object ignored). `completedTasks`/`totalTasks`:
-  JSON integer 0..1,000,000 (`3.0` is 3). `stages`: the eight ids by name, five statuses, `queued`
+  JSON integer 0..1,000,000 (`3.0` is 3). `status`: only a JSON string, cut to 256, kept as `Change.status` (`""` until set). `stages`: the eight ids by name, five statuses, `queued`
   never replaces `running`. `archived` boolean; `true` also sets stage `archive` `done`. With no
   `change_id` only `openspec` applies. Precedence (orchestrator 2026-11-30): `stage.enter/exit`
   (inferred) replace a stage only while unset, `queued` or `running`; `done`, `blocked`, `failed`

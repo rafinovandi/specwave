@@ -189,3 +189,62 @@ func TestChangeSyncLeavesAgentAlone_FR33(t *testing.T) {
 		t.Errorf("stage.enter did not associate main: %+v", s.Agents["main"])
 	}
 }
+
+// FR-74: the CLI's status word is kept on the change as text, replaced only by
+// another string; a missing, null, or non-string member leaves it, an older
+// log (no status at all) reads "", and a 300-character word is cut to 256.
+func TestChangeSyncStatus_FR74(t *testing.T) {
+	s := fold(ev(1, event.KindChangeSync, "main", `{"completedTasks":3,"totalTasks":8}`, change("c")))
+	if got := s.Changes["c"].Status; got != "" {
+		t.Fatalf("a log with no status reads %q, want empty", got)
+	}
+	s = Apply(s, ev(2, event.KindChangeSync, "main", `{"status":"in-progress"}`, change("c")))
+	for _, ignored := range []string{`{}`, `{"status":null}`, `{"status":7}`, `{"status":["complete"]}`, `{"status":{"a":1}}`, `{"status":true}`} {
+		s = Apply(s, ev(3, event.KindChangeSync, "main", ignored, change("c")))
+		if got := s.Changes["c"].Status; got != "in-progress" {
+			t.Fatalf("%s changed status to %q", ignored, got)
+		}
+	}
+	s = Apply(s, ev(4, event.KindChangeSync, "main", `{"status":"complete"}`, change("c")))
+	if got := s.Changes["c"].Status; got != "complete" {
+		t.Errorf("status = %q, want complete", got)
+	}
+	s = Apply(s, ev(5, event.KindChangeSync, "main", `{"status":""}`, change("c")))
+	if got := s.Changes["c"].Status; got != "" {
+		t.Errorf("an empty string sets status to %q", got)
+	}
+	long := make([]rune, 300)
+	for i := range long {
+		long[i] = 'é'
+	}
+	s = Apply(s, ev(6, event.KindChangeSync, "main", fmt.Sprintf(`{"status":%q}`, string(long)), change("c")))
+	if got := []rune(s.Changes["c"].Status); len(got) != MaxIdentText {
+		t.Errorf("status has %d code points, want %d", len(got), MaxIdentText)
+	}
+	// The session-level sync (no change) and stage events never touch it.
+	s = Apply(s, ev(7, event.KindChangeSync, "main", `{"status":"x","openspec":{"state":"available"}}`))
+	if len(s.Changes) != 1 {
+		t.Errorf("a session-level sync created changes: %v", keys(s.Changes))
+	}
+}
+
+// The status survives Clone and the JSON round trip of /v1/state.
+func TestChangeStatusCloneAndJSON_FR74(t *testing.T) {
+	s := fold(ev(1, event.KindChangeSync, "main", `{"status":"no-tasks"}`, change("c")))
+	cl := s.Clone()
+	s.Changes["c"].Status = "changed"
+	if cl.Changes["c"].Status != "no-tasks" {
+		t.Errorf("clone shares the change: %q", cl.Changes["c"].Status)
+	}
+	b, err := json.Marshal(cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back State
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Changes["c"].Status != "no-tasks" {
+		t.Errorf("round trip = %q", back.Changes["c"].Status)
+	}
+}

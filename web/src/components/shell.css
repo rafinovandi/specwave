@@ -107,6 +107,8 @@
     'switcher content';
   gap: var(--space-7);
   align-items: start;
+  /* Spare page height must not stretch the auto rows (FR-80). */
+  align-content: start;
 }
 
 .sw-region--inbox {

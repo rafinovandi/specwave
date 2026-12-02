@@ -531,6 +531,28 @@ describe('change.sync and stage events (FR-22 to FR-26)', () => {
     expect(stages(s, 'c').archive).toBe('done');
   });
 
+  it('status (FR-74): a JSON string replaces it, cut to 256 code points; anything else changes nothing', () => {
+    let s = fold([sync('c', { completedTasks: 3, totalTasks: 8 })]);
+    expect(get(s.changes, 'c')?.status).toBe('');
+    s = apply(s, sync('c', { status: 'in-progress' }));
+    for (const bad of [null, 7, true, ['complete'], { a: 1 }]) {
+      s = apply(s, sync('c', { status: bad }));
+      expect(get(s.changes, 'c')?.status).toBe('in-progress');
+    }
+    s = apply(s, sync('c', {}));
+    expect(get(s.changes, 'c')?.status).toBe('in-progress');
+    s = apply(s, sync('c', { status: 'complete' }));
+    expect(get(s.changes, 'c')?.status).toBe('complete');
+    s = apply(s, sync('c', { status: '' }));
+    expect(get(s.changes, 'c')?.status).toBe('');
+    s = apply(s, sync('c', { status: 'é'.repeat(300) }));
+    expect(Array.from(get(s.changes, 'c')?.status ?? '')).toHaveLength(256);
+    // A session-level sync (no change) never reaches a change.
+    const before = get(s.changes, 'c')?.status;
+    s = apply(s, ev('change.sync', 'main', { status: 'x', openspec: { state: 'available' } }));
+    expect(get(s.changes, 'c')?.status).toBe(before);
+  });
+
   it('with a change the cap refused it updates no change and counts the drop once', () => {
     let s = emptyState();
     s = applyAll(s, Array.from({ length: 256 }, (_, i) => ev('session.start', 'main', undefined, { change_id: `c${i}` })));

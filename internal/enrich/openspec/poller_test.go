@@ -18,6 +18,7 @@ type syncBody struct {
 	Schema         string            `json:"schema"`
 	CompletedTasks *int              `json:"completedTasks"`
 	TotalTasks     *int              `json:"totalTasks"`
+	Status         string            `json:"status"`
 	Artifacts      []artifactPayload `json:"artifacts"`
 	Stages         map[string]string `json:"stages"`
 	Archived       bool              `json:"archived"`
@@ -73,6 +74,10 @@ func TestFirstCycleFromFixtures_FR22(t *testing.T) {
 			}
 			if auth.CompletedTasks == nil || *auth.CompletedTasks != 3 || *auth.TotalTasks != 8 {
 				t.Errorf("tasks = %v/%v", auth.CompletedTasks, auth.TotalTasks)
+			}
+			// FR-74: the CLI's own status word for the change board travels with the counts.
+			if auth.Status != "in-progress" || body(t, by["add-billing"][0]).Status != "no-tasks" {
+				t.Errorf("status words = %q, %q", auth.Status, body(t, by["add-billing"][0]).Status)
 			}
 			wantStages := map[string]string{"propose": "done", "specs": "done", "design": "done", "tasks": "done", "apply": "running"}
 			if !reflect.DeepEqual(auth.Stages, wantStages) {

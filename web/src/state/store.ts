@@ -521,7 +521,7 @@ class Draft {
       } else {
         all[e.changeId] = this.own({
           id: e.changeId, title: '', order: n, stages: newDict(),
-          completed_tasks: 0, total_tasks: 0, archived: false,
+          completed_tasks: 0, total_tasks: 0, archived: false, status: '',
         });
       }
     }
@@ -785,7 +785,8 @@ function setStage(c: Change, id: string, st: StageStatus): void {
 
 /**
  * change.sync (Go's applyChangeSync). payload.openspec, an object, replaces the
- * session's OpenSpec status whole; completedTasks, totalTasks, stages, and
+ * session's OpenSpec status whole; completedTasks, totalTasks, status (a JSON
+ * string, the CLI's word for the change), stages, and
  * archived update the event's change when it is in State. An absent or invalid
  * member leaves its field as it was. The CLI's done and blocked win over
  * inference.
@@ -805,11 +806,13 @@ function changeSync(d: Draft, e: Ev): void {
   if (!has(d.s.changes, e.changeId)) return;
   const done = ptaskCount(p, 'completedTasks');
   const total = ptaskCount(p, 'totalTasks');
+  const status = p !== null && Object.hasOwn(p, 'status') && typeof p.status === 'string' ? pident(p, 'status') : null;
   const raw = p !== null && Object.hasOwn(p, 'stages') ? obj(p.stages) : null;
   const archived = p !== null && Object.hasOwn(p, 'archived') && typeof p.archived === 'boolean' ? p.archived : null;
   const c = d.change(e.changeId);
   if (done !== null) c.completed_tasks = done;
   if (total !== null) c.total_tasks = total;
+  if (status !== null) c.status = status;
   if (raw !== null) {
     for (const id of STAGE_IDS) {
       const st = pstr(raw, id);
@@ -1051,6 +1054,7 @@ export function hydrate(raw: unknown): State {
       id: str(c.id), title: str(c.title), order: num(c.order),
       stages: stagesOf(c.stages),
       completed_tasks: num(c.completed_tasks), total_tasks: num(c.total_tasks), archived: c.archived === true,
+      status: str(c.status),
     })),
     agents: dictOf(root.agents, (a): Agent => ({
       id: str(a.id), type: str(a.type), model: str(a.model), parent_id: str(a.parent_id),

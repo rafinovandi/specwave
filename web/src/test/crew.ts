@@ -31,7 +31,7 @@ export function agent(id: string, over: Partial<Agent> = {}): Agent {
 }
 
 export function change(id: string, over: Partial<Change> = {}): Change {
-  return { id, title: '', order: 0, stages: newDict(), completed_tasks: 0, total_tasks: 0, archived: false, ...over };
+  return { id, title: '', order: 0, stages: newDict(), completed_tasks: 0, total_tasks: 0, archived: false, status: '', ...over };
 }
 
 export function message(id: string, from: string, to: string, text: string, kind = 'msg.brief'): Message {

@@ -17,7 +17,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "add-deploy": {
       "id": "add-deploy",
@@ -26,7 +27,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     }
   },
   "agents": {

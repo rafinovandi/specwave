@@ -71,7 +71,7 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 | 18 | `add-stage-detection` — archived 2026-12-01 (#24) | `openspec-stage-detection` | FR-20, FR-21, ARCH §7.1, R3, ADR-045; skill and Bash detection emit `stage.enter/exit` marked `payload.source` and a coalesced reconcile request; risk moderate (decision 2026-11-30: the projector and TypeScript fold of `stage.*` moved to 19) | openspec-integration | 07, 10 |
 | 19 | `add-openspec-reconciler` — archived 2026-12-01 (#27) | `openspec-reconciliation` | FR-22, FR-24, FR-25, FR-26; projector fold of `stage.*` and `change.sync` (CLI over inference, moved from 18 on 2026-11-30; the TypeScript mirror moved to 15 on 2026-12-01); takes 18's reconcile requests | openspec-integration + go-backend | 18 |
 | 20 | `add-stage-pipeline-ui` | `stage-pipeline-view` | FR-23, FR-25 notice | frontend | 15, 19 |
-| 21 | `add-change-board` | `change-board` | FR-74, FR-76 | frontend | 20 |
+| 21 | `add-change-board` | `change-board` | FR-74, FR-76; carries the CLI `status` word on the projection `Change` (additive, poller writes it into `change.sync`) | frontend + go-backend | 19, 20 |
 | 22 | `add-worktree-labels` | `worktree-labels` | FR-75 | harness-adapter + frontend | 07, 16 |
 
 ### Wave 4 — Approvals and steering (M4)

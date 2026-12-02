@@ -19,7 +19,8 @@
       },
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "bad-values": {
       "id": "bad-values",
@@ -30,7 +31,8 @@
       },
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "duplicate-keys": {
       "id": "duplicate-keys",
@@ -41,7 +43,8 @@
       },
       "completed_tasks": 4,
       "total_tasks": 9,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "no-members": {
       "id": "no-members",
@@ -50,7 +53,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "not-object": {
       "id": "not-object",
@@ -59,7 +63,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "null-after-value": {
       "id": "null-after-value",
@@ -70,7 +75,8 @@
       },
       "completed_tasks": 3,
       "total_tasks": 8,
-      "archived": true
+      "archived": true,
+      "status": ""
     },
     "null-payload": {
       "id": "null-payload",
@@ -79,7 +85,8 @@
       "stages": {},
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "number-forms": {
       "id": "number-forms",
@@ -90,7 +97,8 @@
       },
       "completed_tasks": 1000000,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
     },
     "proto-keys": {
       "id": "proto-keys",
@@ -103,7 +111,58 @@
       },
       "completed_tasks": 0,
       "total_tasks": 0,
-      "archived": false
+      "archived": false,
+      "status": ""
+    },
+    "status-cleared": {
+      "id": "status-cleared",
+      "title": "",
+      "order": 12,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false,
+      "status": ""
+    },
+    "status-duplicate": {
+      "id": "status-duplicate",
+      "title": "",
+      "order": 11,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false,
+      "status": "complete"
+    },
+    "status-future": {
+      "id": "status-future",
+      "title": "",
+      "order": 13,
+      "stages": {},
+      "completed_tasks": 2,
+      "total_tasks": 5,
+      "archived": false,
+      "status": "awaiting-review"
+    },
+    "status-long": {
+      "id": "status-long",
+      "title": "",
+      "order": 10,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false,
+      "status": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+    },
+    "status-words": {
+      "id": "status-words",
+      "title": "",
+      "order": 9,
+      "stages": {},
+      "completed_tasks": 0,
+      "total_tasks": 0,
+      "archived": false,
+      "status": "in-progress"
     }
   },
   "agents": {
@@ -135,7 +194,7 @@
   "workflows": {},
   "messages": [],
   "requests": {},
-  "cursor": "01JDK3W8Q2M7X4T9B6N5X00018",
+  "cursor": "01JDK3W8Q2M7X4T9B6N5X00027",
   "dropped": {
     "agents": 0,
     "changes": 0,

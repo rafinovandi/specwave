@@ -508,6 +508,7 @@ type syncPayload struct {
 	Schema         string            `json:"schema,omitempty"`
 	CompletedTasks *int              `json:"completedTasks,omitempty"`
 	TotalTasks     *int              `json:"totalTasks,omitempty"`
+	Status         string            `json:"status,omitempty"` // the word `openspec list --json` gives the change
 	Artifacts      []artifactPayload `json:"artifacts,omitempty"`
 	Stages         map[string]string `json:"stages"`
 	Archived       bool              `json:"archived"`
@@ -560,6 +561,7 @@ func (p *Poller) syncLocked(sres StatusResult, lres ListResult) (gone []string, 
 		if hasCounts {
 			c, t := ct.CompletedTasks, ct.TotalTasks
 			pl.CompletedTasks, pl.TotalTasks = &c, &t
+			pl.Status = ct.Status
 		}
 		pl.Stages = Stages(st, ct.CompletedTasks, ct.TotalTasks, hasCounts, false)
 		p.emitIfChangedLocked(n, pl)

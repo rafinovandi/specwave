@@ -12,11 +12,11 @@ const ORDER = ['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stre
 const title = (id: (typeof ORDER)[number]) => en[`${id}.title`];
 
 describe('keyboard', () => {
-  it('Tab from the top reaches the connection indicator, the language switcher, and the theme toggle, then every empty-state control in reading order', async () => {
+  it('Tab from the top reaches the connection indicator, the language switcher, and the theme toggle, the view toggle, then every empty-state control in reading order', async () => {
     const user = userEvent.setup();
     render(<App />);
     const seen: string[] = [];
-    for (let i = 0; i < ORDER.length + 4; i++) {
+    for (let i = 0; i < ORDER.length + 5; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
       seen.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
@@ -25,7 +25,8 @@ describe('keyboard', () => {
       `${en['conn.label']}: ${en['conn.reconnecting']}`,
       `${en['lang.code.en']}: ${en['lang.name.en']}`,
       `${en['lang.code.id']}: ${en['lang.name.id']}`,
-      `${en['theme.label']}: ${en['theme.light']}`, ...ORDER.map((id) => `${en['empty.more']}: ${title(id)}`)]);
+      `${en['theme.label']}: ${en['theme.light']}`,
+      `${en['view.label']}: ${en['view.crew']}`, ...ORDER.map((id) => `${en['empty.more']}: ${title(id)}`)]);
     await user.tab();
     expect(document.activeElement).toBe(document.body); // nothing else is focusable
   });

@@ -1,0 +1,213 @@
+/* Change board and the header's view toggle (FR-74, FR-76, FR-80). Tokens
+   only. Colour tints; the word and the icon carry the meaning, and the bar is
+   decorative beside the "3 / 8" text. */
+
+.sw-view__label {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Four lanes across, two on a narrow window, one on a phone. */
+.sw-lanes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.sw-lane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+}
+
+.sw-lane__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.sw-lane__count {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sw-lane__empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.sw-lane__toggle {
+  align-self: flex-start;
+}
+
+.sw-lane__list {
+  list-style: none;
+  margin: 0;
+  /* The room keeps a card's focus ring inside the scrolling list. */
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+
+.sw-lane__item {
+  min-width: 0;
+}
+
+/* A card is a native button: Enter and Space open the change. */
+.sw-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-4);
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition-property: border-color, background-color;
+  transition-duration: 120ms;
+}
+
+.sw-card:hover {
+  border-color: var(--primary);
+}
+
+.sw-card__id {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.sw-card__title {
+  font-size: 12.5px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.sw-card__stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sw-card__stage-name {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+  color: var(--text-strong);
+}
+
+.sw-card__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sw-card__bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: var(--radius-full);
+}
+
+.sw-card__fill {
+  display: block;
+  height: 100%;
+  background: var(--status-run);
+  border-radius: var(--radius-full);
+}
+
+.sw-card__tasks {
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-card__agents {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* A card that has just moved lane: a short fade in, which the global
+   reduced-motion rule zeroes; the live region announces the move instead. */
+.sw-card[data-moved='true'] {
+  animation-name: sw-card-moved;
+  animation-duration: 600ms;
+  animation-timing-function: ease-out;
+}
+
+@keyframes sw-card-moved {
+  from {
+    opacity: 0.2;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* The region while the crew view is shown: one count per lane. */
+.sw-lanestrip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+}
+
+.sw-lanestrip__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 12.5px;
+}
+
+.sw-lanestrip__name {
+  color: var(--text-muted);
+}
+
+.sw-lanestrip__count {
+  font-weight: 700;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .sw-lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .sw-lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sw-lane__list {
+    max-height: none;
+  }
+}

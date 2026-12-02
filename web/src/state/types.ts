@@ -42,6 +42,8 @@ export interface Change {
   completed_tasks: number;
   total_tasks: number;
   archived: boolean;
+  /** The CLI's word for the change (in-progress, no-tasks, complete, ...) from `change.sync`; "" until one carries it (FR-74). */
+  status: string;
 }
 
 export interface Note {

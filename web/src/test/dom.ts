@@ -8,7 +8,7 @@ export function srcFile(rel: string): string {
   return readFileSync(join(import.meta.dirname, '..', rel), 'utf8');
 }
 
-const STYLES = ['tokens.css', 'styles/fonts.css', 'styles/global.css', 'components/shell.css', 'components/connection.css', 'components/i18n.css', 'components/crew.css', 'components/approval.css'];
+const STYLES = ['tokens.css', 'styles/fonts.css', 'styles/global.css', 'components/shell.css', 'components/connection.css', 'components/i18n.css', 'components/crew.css', 'components/approval.css', 'components/board.css'];
 
 type HappyWindow = Window & {
   happyDOM: { settings: { device: { prefersColorScheme: string; prefersReducedMotion: string } } };
