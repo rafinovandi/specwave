@@ -69,6 +69,18 @@ To uninstall:
 
 Removing the marketplace also uninstalls the plugin. The cached binary stays in `~/.cache/specwave/` (or `$XDG_CACHE_HOME/specwave/`); delete that directory to remove it too.
 
+### Using the skill
+
+In Claude Code, run `/specwave:specwave` (or `/specwave` while no other command has that name). It reads `specwave status --json` and offers three actions; you can name one directly:
+
+```text
+/specwave dashboard   # start or attach to the server, print the dashboard link, open the browser
+/specwave export      # write a redacted HTML export of the latest session
+/specwave status      # server, session, and one line per change with its stage
+```
+
+The export leaves out prompts, tool input and output, and message text unless you ask for them in the same request. All three work with no OpenSpec change active. If the binary is missing the skill says so and the session carries on.
+
 ## Troubleshooting
 
 If the dashboard shows nothing, run these from the project directory. Both only read: they never start the server, change a setting, edit a hook file, or write to the event log.

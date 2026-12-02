@@ -118,7 +118,7 @@ specwave/
 │   ├── hooks.command.json  # every event through `specwave hook` (any port)
 │   └── README.md           # hooks-reference date, the 34 reference events, the facts hooks.json relies on
 ├── skills/
-│   └── specwave/SKILL.md   # placeholder until `add-specwave-skill`
+│   └── specwave/SKILL.md   # the /specwave skill (add-specwave-skill)
 ├── bin/
 │   ├── specwave            # POSIX sh launcher: finds, or downloads and verifies, the binary (§10)
 │   ├── specwave.ps1        # PowerShell launcher, same behaviour; bin/specwave hands over to it on Windows
@@ -1104,9 +1104,15 @@ Neither launcher reads stdin, so the forwarder receives the hook payload unchang
 
 ### `skills/specwave/SKILL.md`
 
-Today a placeholder (`disable-model-invocation: true`): it runs `specwave version` through the Bash tool and reports in one sentence whether the binary is available, quoting the launcher's `specwave:` line when it is not. Its command is `/specwave:specwave`; the bare `/specwave` also works while no other command has that name.
+A short, user-invoked skill (`disable-model-invocation: true`, `argument-hint: "[dashboard | export | status]"`, under 60 lines; `add-specwave-skill`). Its command is `/specwave:specwave`; the bare `/specwave` also works while no other command has that name. Every command runs through the Bash tool as `cd "${CLAUDE_PROJECT_DIR}" && "${CLAUDE_PLUGIN_ROOT}/bin/specwave" …`, so it uses the plugin launcher (ADR-029) and the same project `.specwave/run/server.json` as the hooks. It adds no endpoint, config key, or event kind.
 
-Planned (`add-specwave-skill`): a short skill that runs `specwave status --json`, then offers: open the live dashboard (prints the URL; today `specwave serve --open` is the only command that prints the link with its token, §8), export HTML, or show status in the terminal.
+1. **Read the status.** `specwave status --json`, then `command -v openspec` (prints `openspec: not found` when absent; the skill never runs OpenSpec itself, ADR-009). If the first line is not one JSON object (the launcher's `specwave:` line, or command not found), the binary is missing: the skill quotes that line, says the session goes on, gives the install command, and stops (fail open, ADR-006). It reads only `running`, `url`, `session`, and `changes` of the `status --json` contract (§8).
+2. **Pick the action.** An argument (`dashboard`, `export`, `status`) runs that action; otherwise the skill lists the three and waits.
+3. **Live dashboard** runs `specwave serve --detach --open`, which starts the server when none runs and attaches to it otherwise, and shows the `specwave dashboard: http://127.0.0.1:<port>/#token=…` line as printed (the token is never written to a file, SEC-02). If the browser cannot open, it says so and asks the user to open the link.
+4. **Export HTML** runs `specwave export --session latest`, redacted by default (SEC-06); `--include-content` only when the user explicitly asks for content in the same request. It prints the HTML and events file paths and whether content is included.
+5. **Status** runs `specwave status` and shows its output.
+
+All three work with no OpenSpec change active and without OpenSpec installed; the skill then adds that the stage pipeline is hidden because OpenSpec was not found (FR-92). `internal/adapter/claudecode/plugin` `TestSkill` and `cmd/specwave` `TestSkillNamesOnlyRealCommands` and `TestSkillNamesOnlyStatusJSONFields` keep the file, its commands, flags, and field names true to the binary.
 
 ---
 
@@ -1320,7 +1326,7 @@ The typed notes for `UserPromptSubmit`, `UserPromptExpansion`, `Stop`, and `Noti
 
 | Failure | Behaviour |
 |---|---|
-| Server not running | HTTP hooks fail and the harness continues. Command hooks run `specwave hook`, which finds no `server.json` or a refused connection, prints nothing, and exits 0. `/specwave` offers to start it; `specwave status` says so and names `specwave serve --open` within 1 s, and `specwave doctor` fails its server check with that fix |
+| Server not running | HTTP hooks fail and the harness continues. Command hooks run `specwave hook`, which finds no `server.json` or a refused connection, prints nothing, and exits 0. `/specwave` (dashboard action: `serve --detach --open`) starts it; `specwave status` says so and names `specwave serve --open` within 1 s, and `specwave doctor` fails its server check with that fix |
 | Dashboard shows nothing (hooks not wired, harness too old, port held by another process, `.specwave/` modes too open) | `specwave doctor` runs every check read-only, prints one line per check, and for each failure the reason and exactly one remediation command; it exits `1` when a check failed. An OpenSpec CLI that is missing, older than 1.11, or of unknown version is a warning only (FR-05, FR-26). Events wired only by HTTP hooks to another port than the configured one are a wiring warning. A fix that names a `.specwave/` entry prints it relative to the project and shell-quoted, since a cloned repository can choose those names; an entry the server refuses (a symlink, the wrong type, another owner, an extra hard link) gets a fix that removes it without following it, never a `chmod`, which GNU `chmod` would apply to a link's target. The Windows fixes are cmd.exe commands |
 | `specwave status` cannot use `run/token` (missing, not private, a symlink, not matching `token_hash`) or the server is recorded on a non-loopback address | The server lines are printed, the session is reported unknown (`session` `null`, `changes` `[]` in `--json`), exit 0; the token is never printed and never sent off loopback (ADR-051). A symlinked or foreign-owned runtime entry makes `status` exit 1 as for `serve` and `stop` |
 | `specwave hook` gets no usable reply (timeout, non-2xx, redirect, non-JSON or forbidden body, stdin over 1 MiB) | Prints nothing and exits 0; the harness proceeds as if no hook had answered. Diagnostics only with `SPECWAVE_DEBUG=1` |

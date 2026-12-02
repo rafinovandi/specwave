@@ -115,8 +115,16 @@ func TestMarketplaceManifest(t *testing.T) {
 	}
 }
 
-// TestSkillPlaceholder covers FR-01 ("/specwave is available").
-func TestSkillPlaceholder(t *testing.T) {
+// TestSkill covers FR-01 ("/specwave is available") and the static shape of
+// the /specwave skill (FR-90…FR-92, add-specwave-skill): user-invoked only,
+// short, exactly four commands through the plugin launcher with status
+// first, three actions, an export that is redacted unless the user asks
+// (FR-71), no serve flag beyond --detach --open (SEC-01), and the text the
+// agent relays when the binary is missing (FR-06, NFR-05), when no browser
+// opens (FR-91), and when OpenSpec is not installed (FR-25, FR-92). The
+// commands and flags it names are checked against the binary's help in
+// cmd/specwave (TestSkillNamesOnlyRealCommands).
+func TestSkill(t *testing.T) {
 	b := string(readFile(t, filepath.Join(repoRoot(t), "skills", brand.Name, "SKILL.md")))
 	if !strings.HasPrefix(b, "---\n") {
 		t.Fatal("SKILL.md must start with YAML frontmatter")
@@ -126,9 +134,80 @@ func TestSkillPlaceholder(t *testing.T) {
 		t.Fatal("SKILL.md frontmatter is not closed")
 	}
 	fm := b[4 : 4+end]
-	for _, want := range []string{"name: " + brand.Name + "\n", "description: "} {
+	for _, want := range []string{"name: " + brand.Name + "\n", "description: ", "disable-model-invocation: true\n"} {
 		if !strings.Contains(fm+"\n", want) {
 			t.Errorf("SKILL.md frontmatter lacks %q", strings.TrimSpace(want))
+		}
+	}
+	if n := strings.Count(strings.TrimRight(b, "\n"), "\n") + 1; n > 60 {
+		t.Errorf("SKILL.md has %d lines, want at most 60 (design: fewer ways to improvise)", n)
+	}
+
+	// Lines of every fenced block in order, whatever its info string, so no
+	// command escapes these checks under another fence label.
+	var cmds []string
+	for _, block := range regexp.MustCompile("(?s)```[^\n]*\n(.*?)```").FindAllStringSubmatch(b, -1) {
+		cmds = append(cmds, strings.Split(strings.TrimSpace(block[1]), "\n")...)
+	}
+	launcher := `"${CLAUDE_PLUGIN_ROOT}/bin/` + brand.Name + `" `
+	bare := regexp.MustCompile(`(^|[;&|]\s*)` + regexp.QuoteMeta(brand.Name) + `\s`)
+	want := []string{"status --json", "serve --detach --open", "export --session latest", "status"}
+	if len(cmds) != len(want) {
+		t.Fatalf("SKILL.md runs %d commands, want %d (%v): %q", len(cmds), len(want), want, cmds)
+	}
+	// Step 1 also tells whether the OpenSpec CLI is on PATH, without running
+	// it (FR-25, FR-92; the skill never runs OpenSpec, TRD §1.4).
+	probe := `; command -v openspec >/dev/null 2>&1 || echo "openspec: not found"`
+	for i, c := range cmds {
+		// Exactly these lines: no other flag (--host or --unsafe-bind would
+		// leave loopback, SEC-01) and no other step.
+		line := `cd "${CLAUDE_PROJECT_DIR}" && ` + launcher + want[i]
+		if i == 0 {
+			line += probe
+		}
+		if c != line {
+			t.Errorf("command %d = %q, want exactly %q", i+1, c, line)
+		}
+		if bare.MatchString(c) {
+			t.Errorf("command %d runs a bare %s (version skew; use the plugin launcher): %q", i+1, brand.Name, c)
+		}
+		if strings.Contains(c, "--include-content") {
+			t.Errorf("command %d includes content by default (FR-71): %q", i+1, c)
+		}
+	}
+	if m := regexp.MustCompile(regexp.QuoteMeta(launcher) + "[^\n]*--include-content").FindString(b); m != "" {
+		t.Errorf("SKILL.md runs the binary with content by default (FR-71): %q", m)
+	}
+	for _, h := range []string{"## Live dashboard\n", "## Export HTML\n", "## Status\n"} {
+		if !strings.Contains(b, h) {
+			t.Errorf("SKILL.md lacks the action section %q (FR-90)", strings.TrimSpace(h))
+		}
+	}
+
+	// What the agent relays when there is no binary, no browser, or no
+	// OpenSpec, tied to the lines the launcher, serve --open, the README,
+	// and the probe above produce.
+	section := func(h string) string {
+		_, s, _ := strings.Cut(b, h+"\n")
+		s, _, _ = strings.Cut(s, "\n## ")
+		return s
+	}
+	readme := string(readFile(t, filepath.Join(repoRoot(t), "README.md")))
+	install := regexp.MustCompile(`(?m)^curl -fsSL \S+/scripts/install\.sh \| sh$`).FindString(readme)
+	if install == "" {
+		t.Fatal("README.md has no curl … /scripts/install.sh | sh line")
+	}
+	step1 := "## Step 1: read the status"
+	for _, c := range []struct{ in, text, why string }{
+		{step1, "`" + brand.Name + ":`", "the launcher's one stderr line when it has no binary (FR-06, NFR-05)"},
+		{step1, "`" + install + "`", "the README install command, given when the binary is missing (FR-06)"},
+		{step1, "`openspec: not found`", "the probe's line that says OpenSpec is missing (FR-25, FR-92)"},
+		{step1, "The stage pipeline is hidden because OpenSpec was not found", "the note when OpenSpec is missing (FR-25, FR-92)"},
+		{"## Live dashboard", brand.Name + " dashboard: http://127.0.0.1:", "the link line serve --open prints (FR-91)"},
+		{"## Live dashboard", "could not open the browser", "serve --open's stderr line when no browser opens (FR-91)"},
+	} {
+		if !strings.Contains(section(c.in), c.text) {
+			t.Errorf("SKILL.md %q lacks %q: %s", c.in, c.text, c.why)
 		}
 	}
 }
