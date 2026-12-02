@@ -187,7 +187,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-01 | Installable as a Claude Code plugin from a GitHub marketplace repo. The repository is its own marketplace (`.claude-plugin/marketplace.json`, install id `specwave@specwave`); the plugin is `.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/specwave/`, and the `bin/` launchers, which find or download a checksum-verified binary (ARCHITECTURE §10, ADR-029). | P0 | Two commands on a clean machine produce a working `/specwave` skill. Status 2026-11-28 (`add-claude-code-plugin`): both commands, with a local path as the marketplace source, install the plugin in a clean Claude Code 2.1.332 profile with Skills (1) and Hooks (14), and `uninstall` and `marketplace remove` undo it; the skill is a placeholder until `add-specwave-skill`, and a clean machine gets a binary only after the first release pins its checksums (`add-release-pipeline`). |
+| FR-01 | Installable as a Claude Code plugin from a GitHub marketplace repo. The repository is its own marketplace (`.claude-plugin/marketplace.json`, install id `specwave@specwave`); the plugin is `.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/specwave/`, and the `bin/` launchers, which find or download a checksum-verified binary (ARCHITECTURE §10, ADR-029). | P0 | Two commands on a clean machine produce a working `/specwave` skill. Status 2026-11-28 (`add-claude-code-plugin`): both commands, with a local path as the marketplace source, install the plugin in a clean Claude Code 2.1.332 profile with Skills (1) and Hooks (14), and `uninstall` and `marketplace remove` undo it; the `/specwave` skill shipped in `add-specwave-skill`, and a clean machine gets a binary only after the first release pins its checksums (`add-release-pipeline`). |
 | FR-02 | Installable through `npx @santekno/specwave`, which downloads the platform binary and verifies its SHA-256 before executing. | P0 | Tampered binary is rejected with a clear error. |
 | FR-03 | Prebuilt binaries for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64. | P0 | Release contains all five plus `checksums.txt`. |
 | FR-04 | The server starts on demand and is idempotent: a second start attaches to the running instance. | P0 | Two `specwave serve` calls leave one process. |
@@ -305,9 +305,9 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-90 | Offers: open live dashboard, export HTML, show status. | P0 | — |
-| FR-91 | Prints the local URL and, when possible, opens the browser. | P0 | — |
-| FR-92 | Works whether or not an OpenSpec change is active. | P0 | — |
+| FR-90 | Offers: open live dashboard, export HTML, show status. | P0 | `/specwave` with no argument lists the three; an argument (`dashboard`, `export`, `status`) runs one. It reads `specwave status --json` first and runs only `serve --detach --open`, `export --session latest` (redacted unless the user asks for content), and `status`, all through `bin/specwave`; ARCHITECTURE §10. |
+| FR-91 | Prints the local URL and, when possible, opens the browser. | P0 | `serve --detach --open` prints the `specwave dashboard:` link; if the browser cannot open, the skill says so and asks the user to open the link. |
+| FR-92 | Works whether or not an OpenSpec change is active. | P0 | All three actions run with no change active and without OpenSpec installed (the skill notes the hidden stage pipeline); a missing binary gets one message and the session goes on. |
 
 ---
 
