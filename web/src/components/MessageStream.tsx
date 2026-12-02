@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { feedHandoffs, handoffs, toHandoff, type HandoffQueue } from '../state/handoffQueue';
 import { useStoreState } from '../state/hooks';
 import { liveStore } from '../state/live';
+import { useSelected, type Selection } from '../state/selection';
 import { defaultChange, listMessages } from '../state/messages';
 import type { Store } from '../state/store';
 import type { Message } from '../state/types';
@@ -19,8 +20,10 @@ type Props = {
   store?: Store;
   /** Where hand-offs go to play; default is the dashboard's queue. */
   queue?: HandoffQueue;
-  /** The selected change; "" is Unassigned. Default: the change of the newest message (see defaultChange). */
+  /** The change whose messages show alone; "" is Unassigned. Default: the selection, with the Unassigned messages beside it (FR-25), else the change of the newest message (see defaultChange). */
   changeId?: string | undefined;
+  /** Where the user's pick is kept; default is the dashboard's selection. */
+  source?: Selection;
 };
 
 const HINT_ID = 'stream-replay-hint';
@@ -33,7 +36,7 @@ const HINT_ID = 'stream-replay-hint';
  * Click or Enter on a message plays its hand-off again; arrow keys move
  * between messages. The hand-off spark itself is HandoffSpark.
  */
-export function MessageStream({ store = liveStore, queue = handoffs, changeId }: Props) {
+export function MessageStream({ store = liveStore, queue = handoffs, changeId, source }: Props) {
   const title = t('stream.title');
   const state = useStoreState(store);
   const [focused, setFocused] = useState('');
@@ -41,8 +44,11 @@ export function MessageStream({ store = liveStore, queue = handoffs, changeId }:
   // New messages in the store become hand-offs for HandoffSpark to play.
   useEffect(() => feedHandoffs(store, queue), [store, queue]);
 
-  const change = changeId ?? defaultChange(state);
-  const items = useMemo(() => listMessages(state, change), [state.messages, change]);
+  const selected = useSelected(store, source).id;
+  const change = changeId ?? selected ?? defaultChange(state);
+  // Following the selection, the messages with no change show beside the change's own (FR-25, FR-33).
+  const withUnassigned = changeId === undefined && selected !== null;
+  const items = useMemo(() => listMessages(state, change, undefined, withUnassigned), [state.messages, change, withUnassigned]);
   // One item is in the tab order: the one last focused, else the newest.
   const tabbable = items.some((m) => m.id === focused) ? focused : (items[0]?.id ?? '');
 

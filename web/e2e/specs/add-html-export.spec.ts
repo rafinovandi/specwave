@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { defaultChange, listMessages } from '../../src/state/messages';
 import { createReplay } from '../../src/state/replay';
+import { resolveSelection, scopeToChange } from '../../src/state/scope';
 import { createStore } from '../../src/state/store';
 import type { CrewEvent, State } from '../../src/state/types';
 import {
@@ -119,15 +120,24 @@ async function expectLabel(page: Page, content: boolean, m: Msg): Promise<void> 
   expect(await notice.evaluate((el) => el.scrollWidth - el.clientWidth), 'banner overflow').toBeLessThanOrEqual(0);
 }
 
-/** What the dashboard shows equals `state`, the fold of the page's own events. */
+/**
+ * What the dashboard shows equals `state`, the fold of the page's own events,
+ * as the selected change scopes it (add-stage-pipeline-ui, user decision
+ * 2026-12-02): the export page opens on the change with the most recent
+ * activity, so the canvas shows the orchestrator, that change's agents, and the
+ * agents with no change, and the stream shows that change's messages and the
+ * unassigned ones. With no change in the session nothing is scoped.
+ */
 async function expectFinalState(page: Page, state: State, n: number, m: Msg): Promise<void> {
   await expect(page.getByTestId('replay-position')).toHaveText(`${m('replay.event')} ${n} ${m('replay.of')} ${n}`);
   await expect(page.getByTestId('replay-word')).toHaveText(m('replay.ended'));
   const cards = await page
     .getByTestId('agent-card')
     .evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-agent-id') ?? '', status: e.getAttribute('data-status') ?? '', members: e.getAttribute('data-agent-members') })));
+  const selected = resolveSelection(state, null);
+  const scoped = selected === null ? state : scopeToChange(state, selected);
   const shown = cards.flatMap((c) => (c.members ? (JSON.parse(c.members) as string[]) : [c.id])).sort();
-  expect(shown, 'every agent of the final state is on the crew canvas').toEqual(Object.keys(state.agents).sort());
+  expect(shown, 'every agent of the selected change is on the crew canvas').toEqual(Object.keys(scoped.agents).sort());
   for (const c of cards) {
     const a = state.agents[c.id];
     expect(a, `card ${c.id} is an agent of the state`).toBeDefined();
@@ -138,7 +148,7 @@ async function expectFinalState(page: Page, state: State, n: number, m: Msg): Pr
   const requests = Object.values(state.requests);
   await expect(page.getByTestId('approval-card')).toHaveCount(requests.filter((r) => r.status === 'pending').length);
   await expect(page.getByTestId('decided-item')).toHaveCount(requests.filter((r) => r.status !== 'pending').length);
-  const messages = listMessages(state, defaultChange(state));
+  const messages = selected === null ? listMessages(state, defaultChange(state)) : listMessages(state, selected, undefined, true);
   await expect(page.getByTestId('message')).toHaveCount(messages.length);
   const bodies = messages.filter((x) => x.text !== '').map((x) => x.text);
   if (bodies.length === 0) await expect(page.getByTestId('message-body')).toHaveCount(0);

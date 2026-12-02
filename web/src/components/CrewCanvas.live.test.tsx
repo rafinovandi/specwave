@@ -5,12 +5,14 @@ import id from '../i18n/id.json';
 import { setLang } from '../i18n';
 import { emptyState } from '../state/store';
 import { liveStore } from '../state/live';
-import { agent, sixWay, stateOf } from '../test/crew';
+import { selection } from '../state/selection';
+import { agent, change, sixWay, stateOf, workflow } from '../test/crew';
 import { App } from './App';
 
 // crew-canvas wired into the dashboard: the canvas follows the live store (add-ui-live-state).
 afterEach(() => {
   liveStore.replace(emptyState());
+  selection.follow();
   setLang('en');
 });
 
@@ -31,6 +33,52 @@ describe('CrewCanvas in the dashboard', () => {
     });
     expect(screen.getAllByTestId('agent-card')).toHaveLength(2);
     expect(screen.getAllByTestId('status-badge').map((b) => b.textContent)).toContain('Failed');
+  });
+
+  // FR-36 with a scoped canvas: once a change is known, a run the orchestrator launched with no member yet is still drawn.
+  it('keeps a member-less workflow run on the canvas once a change is known', async () => {
+    liveStore.replace(
+      stateOf({
+        changes: [change('add-auth')],
+        agents: [agent('main')],
+        workflows: [workflow('wf-bare', [], { status: 'failed', error: 'script check failed' })],
+      }),
+    );
+    render(<App />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(screen.getAllByTestId('workflow-card')).toHaveLength(1);
+  });
+
+  // stage-pipeline-view › Switch change (FR-80) through the dashboard's own canvas and selection, with the
+  // user decision 2026-12-02 (option a, FR-33): the selected change's agents and the agents with no change
+  // show, another change's do not; Unassigned shows only the agents with no change. Fails if the live
+  // canvas ignores the selection or the scope drops the unassigned agents.
+  it('scopes the live canvas to the selected change and keeps the agents with no change under it', async () => {
+    liveStore.replace(
+      stateOf({
+        changes: [change('add-auth'), change('add-billing', { order: 1 })],
+        agents: [
+          agent('main', { change_id: 'add-auth' }),
+          agent('a1', { change_id: 'add-auth', started_at: '2026-11-30T10:00:09.000Z' }),
+          agent('b1', { change_id: 'add-billing', started_at: '2026-11-30T10:00:05.000Z' }),
+          agent('u1', { started_at: '2026-11-30T10:00:07.000Z' }),
+        ],
+      }),
+    );
+    render(<App />);
+    const shown = async (pick?: string): Promise<(string | null)[]> => {
+      await act(async () => {
+        if (pick !== undefined) selection.select(pick);
+        await new Promise((r) => setTimeout(r, 40));
+      });
+      return screen.getAllByTestId('agent-card').map((c) => c.getAttribute('data-agent-id'));
+    };
+    // Default selection: add-auth has the most recent activity (a1).
+    expect(await shown()).toEqual(['main', 'a1', 'u1']);
+    expect(await shown('add-billing')).toEqual(['main', 'b1', 'u1']);
+    expect(await shown('')).toEqual(['main', 'u1']);
   });
 
   // dashboard-i18n › Translated statuses keep word and icon: the canvas re-renders in the chosen language.

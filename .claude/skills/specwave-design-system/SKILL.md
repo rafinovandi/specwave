@@ -39,7 +39,7 @@ focus ring pairs that must reach 3:1; add a pair there when a component uses a n
 
 Shipped by `add-web-ui-shell` (`web/src/components/`): `App` (the six FR-80 regions), `Header`
 (mark, name, connection indicator, theme toggle), `Region` (landmark labelled by its heading; `nav` for the change
-switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add-ui-live-state` adds `ConnectionIndicator`. Reuse `Region` and
+switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add-ui-live-state` adds `ConnectionIndicator`; `add-stage-pipeline-ui` adds `StagePipeline` (eight stages, status word + icon, `aria-current="step"`), `OpenSpecNotice`, and the shared selection (`state/selection.ts`, browser memory only, never the URL fragment). Reuse `Region` and
 `EmptyState` for new regions rather than new wrappers.
 
 ## Theme
