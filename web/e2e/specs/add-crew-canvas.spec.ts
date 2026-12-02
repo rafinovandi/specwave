@@ -14,6 +14,14 @@
 // Code hook payloads (testdata/hooks/claude-code/2.1.332) to a server of their
 // own, through the real adapter and pipeline.
 //
+// Selection (add-stage-pipeline-ui): the canvas shows the change selected in
+// the switcher, the orchestrator and that change's crew; until the user picks,
+// the change with the most recent activity (fix-login in the full session).
+// Each test on the full session first picks the change it is about with a
+// click on the switcher, as a viewer would. Agents with no change show under
+// every entry, in the trailing Unassigned group, and alone under the
+// switcher's "Unassigned" entry (user decision 2026-12-02, FR-33).
+//
 // Not in e2e (covered by component tests):
 // - The paused badge (FR-85 lists it): no projection rule sets `paused` until
 //   add-soft-pause; StatusBadge.test.tsx and AgentCard.test.tsx check its word
@@ -163,11 +171,21 @@ const wire = (page: Page, to: string) => page.locator(`path[data-testid="wire"][
 const panel = (page: Page) => page.getByTestId('agent-detail');
 const tree = (page: Page) => page.getByRole('tree', { name: msg('crew.tree') });
 
-/** Opens the dashboard with the server's token and waits for `n` cards with every wire drawn (geometry is checked by the wire scenarios). */
-async function openCanvas(page: Page, s: Served, n: number): Promise<void> {
+/**
+ * Opens the dashboard with the server's token, picks `change` in the switcher
+ * when given ("" is Unassigned; the canvas shows the selected change), and
+ * waits for `n` cards with every wire drawn (geometry is checked by the wire
+ * scenarios).
+ */
+async function openCanvas(page: Page, s: Served, n: number, change?: string): Promise<void> {
   const res = await page.goto(s.url);
   expect(res?.status(), 'GET / status').toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: msg('app.title') })).toBeVisible();
+  if (change !== undefined) {
+    const option = page.locator(`[data-testid="change-option"][data-change="${change}"]`);
+    await option.click();
+    await expect(option).toHaveAttribute('aria-selected', 'true');
+  }
   await expect(cards(page)).toHaveCount(n, { timeout: 15_000 });
   await expect
     .poll(async () => (await readWires(page)).every((w) => w.len > 0), { message: 'every wire has a path', timeout: 10_000 })
@@ -464,7 +482,10 @@ const attach = (info: TestInfo, name: string, body: unknown) => info.attach(name
 // ------------------------------------------------------------------- tests
 
 // Cards in the full fixture session: the orchestrator, eleven agents, one run group of three.
-const FULL_CARDS = 13;
+// With add-auth selected: the orchestrator, nine agents and the run group, and the helper in the trailing Unassigned group
+// (agents with no change show under every change, FR-33); with Unassigned: the orchestrator and helper.
+const AUTH_CARDS = 12;
+const UNASSIGNED_CARDS = 2;
 
 test('crew-canvas › Six-way fan-out', { tag: ['@FR-30', '@FR-34', '@FR-85', '@motion'] }, async ({ page, step, scanView, fanout }, info) => {
   await probeMotion(page);
@@ -534,7 +555,7 @@ test('crew-canvas › Inferred parent', { tag: ['@FR-31'] }, async ({ page, step
     const st = await serverState(full);
     expect(st.agents[FULL.tester.id]).toMatchObject({ parent_id: FULL.planner.id, parent_source: 'inferred' });
     expect(st.agents[FULL.planner.id]).toMatchObject({ parent_id: 'main', parent_source: 'explicit' });
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
   });
 
   await step('THEN its wire is dashed', async () => {
@@ -564,7 +585,7 @@ test('crew-canvas › Unknown parent', { tag: ['@FR-31'] }, async ({ page, step,
   await step('WHEN an agent has parent_source: "unknown"', async () => {
     const st = await serverState(full);
     expect(st.agents[FULL.scout.id]).toMatchObject({ parent_source: 'unknown' });
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
   });
 
   await step('THEN its card is attached under the orchestrator with a dashed wire', async () => {
@@ -590,7 +611,7 @@ test('crew-canvas › Role ran three times', { tag: ['@FR-32'] }, async ({ page,
     expect(st.agents[FULL.reviewer.id]?.runs).toBe(3);
     // A role run three times under three ids is one run group with runs 3 (FR-32).
     expect(st.groups[FULL.qa1.id]).toMatchObject({ agents: [FULL.qa1.id, FULL.qa2.id, FULL.qa3.id], runs: 3, latest: FULL.qa3.id });
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
   });
 
   await step('THEN its card shows "3 runs"', async () => {
@@ -611,13 +632,18 @@ test('crew-canvas › Agent without change', { tag: ['@FR-33'] }, async ({ page,
   await step('WHEN an agent has an empty change_id', async () => {
     const st = await serverState(full);
     expect(st.agents[FULL.helper.id]?.change_id).toBe('');
-    await openCanvas(page, full, FULL_CARDS);
+    // The canvas shows the selected change; Unassigned is the switcher's last entry (add-stage-pipeline-ui).
+    await openCanvas(page, full, UNASSIGNED_CARDS, '');
   });
 
   await step('THEN it appears under "Unassigned" in the crew view', async () => {
+    const entries = await page.getByTestId('change-option').evaluateAll((els) => els.map((e) => e.getAttribute('data-change')));
+    expect(new Set(entries), 'both changes and Unassigned are listed').toEqual(new Set([CHANGE, OTHER_CHANGE, '']));
+    expect(entries[entries.length - 1], 'Unassigned is listed last').toBe('');
+    await expect(page.locator('[data-testid="change-option"][data-change=""] .sw-change__name')).toHaveText(msg('crew.unassigned'));
     const sections = page.getByTestId('crew-section');
-    await expect(sections).toHaveCount(3);
-    await expect(sections.locator('.sw-crew__section-name')).toHaveText([fill('crew.section', { name: CHANGE }), fill('crew.section', { name: OTHER_CHANGE }), msg('crew.unassigned')]);
+    await expect(sections).toHaveCount(1);
+    await expect(sections.locator('.sw-crew__section-name')).toHaveText([msg('crew.unassigned')]);
     const unassigned = sections.last();
     await expect(unassigned).toHaveAttribute('data-change', '');
     await expect(page.getByRole('group', { name: msg('crew.unassigned'), exact: true })).toBeVisible();
@@ -633,7 +659,7 @@ test('crew-canvas › Blocked agent', { tag: ['@FR-34', '@FR-85'] }, async ({ pa
     const st = await serverState(full);
     expect(st.agents[FULL.backend.id]?.status).toBe('blocked');
     expect(Object.values(st.requests).filter((r) => r.agent_id === FULL.backend.id && r.status === 'pending')).toHaveLength(1);
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
   });
 
   await step('THEN its card shows the word "Blocked" and the blocked icon', async () => {
@@ -660,7 +686,7 @@ test('crew-canvas › Warning threshold', { tag: ['@FR-51'] }, async ({ page, st
   await step("WHEN an agent's peak context is 82% of its window", async () => {
     const a = (await serverState(full)).agents[FULL.tester.id]!;
     expect(a.peak_context / a.context_window).toBeCloseTo(0.82, 5);
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
   });
 
   await step('THEN the meter shows the warning state and the word "Warning"', async () => {
@@ -686,7 +712,7 @@ test('crew-canvas › Window unknown', { tag: ['@FR-51'] }, async ({ page, step,
   await step("WHEN the model's context window is unknown", async () => {
     const a = (await serverState(full)).agents[FULL.docs.id]!;
     expect(a).toMatchObject({ peak_context: 48_211, context_window: 0 });
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
   });
 
   await step('THEN the meter shows the token count without a denominator or percentage', async () => {
@@ -709,7 +735,7 @@ test('crew-canvas › Meter unavailable', { tag: ['@FR-52'] }, async ({ page, st
     // migrator had a reading, then its transcript could not be read; the auditor never had one.
     expect(st.agents[FULL.migrator.id]).toMatchObject({ peak_context: 0, context_window: 0 });
     expect(st.agents[FULL.auditor.id]).toMatchObject({ peak_context: 0, context_window: 0 });
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
   });
 
   await step('THEN the meter is hidden rather than showing zero', async () => {
@@ -727,7 +753,7 @@ test('crew-canvas › Meter unavailable', { tag: ['@FR-52'] }, async ({ page, st
 
 test('crew-canvas › Open by keyboard', { tag: ['@FR-35', '@FR-84', '@NFR-09'] }, async ({ page, step, scanView, full }) => {
   const log = fullSession();
-  await openCanvas(page, full, FULL_CARDS);
+  await openCanvas(page, full, AUTH_CARDS, CHANGE);
 
   await step('WHEN a card has focus and the user presses Enter', async () => {
     await tabIntoTree(page);
@@ -793,7 +819,7 @@ test('crew-canvas › Markup in activity', { tag: ['@SEC-09'] }, async ({ page, 
     dialogs.push(`${d.type()}: ${d.message()}`);
     void d.dismiss();
   });
-  await openCanvas(page, fresh, FULL_CARDS);
+  await openCanvas(page, fresh, AUTH_CARDS, CHANGE);
   const before = await page.evaluate(() => ({ img: document.images.length, script: document.scripts.length }));
 
   await step(`WHEN an agent's activity contains ${markup}`, async () => {
@@ -834,7 +860,7 @@ test('crew-canvas › Axe scan', { tag: ['@FR-84', '@NFR-09'] }, async ({ page, 
   const found: Record<string, Awaited<ReturnType<typeof scanView>>> = {};
 
   await step('WHEN an axe scan runs against the canvas with a fixture session', async () => {
-    await openCanvas(page, full, FULL_CARDS);
+    await openCanvas(page, full, AUTH_CARDS, CHANGE);
     const theme = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
     expect(theme, 'the project theme is in effect').toBe(info.project.name.includes('dark'));
     found['canvas'] = await scanView('crew canvas, full fixture session');
@@ -860,7 +886,7 @@ test('crew-canvas › Axe scan', { tag: ['@FR-84', '@NFR-09'] }, async ({ page, 
 });
 
 test('crew-canvas › Keyboard-only traversal', { tag: ['@FR-84', '@NFR-09'] }, async ({ page, step, scanView, full }, info) => {
-  await openCanvas(page, full, FULL_CARDS);
+  await openCanvas(page, full, AUTH_CARDS, CHANGE);
   const all = await cards(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key ?? ''));
   const visited: string[] = [];
   const focusVisible: string[] = [];
@@ -920,7 +946,8 @@ test('crew-canvas › Keyboard-only traversal', { tag: ['@FR-84', '@NFR-09'] }, 
 test('crew-canvas › Reduced motion', { tag: ['@NFR-09', '@motion'] }, async ({ page, step, scanView, fresh }, info) => {
   await probeMotion(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await openCanvas(page, fresh, FULL_CARDS);
+  // The new agents below carry no change, so they join Unassigned: show it.
+  await openCanvas(page, fresh, UNASSIGNED_CARDS, '');
 
   await step('control: with motion allowed, a new card and its wire animate', async () => {
     await postHook(fresh, 'subagent-start', { agent_id: 'ag-motion-control', agent_type: 'motion-control' });

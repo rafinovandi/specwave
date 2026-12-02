@@ -11,7 +11,7 @@ The dashboard SHALL show the messages of the selected change, newest first, each
 
 #### Scenario: Change selected
 - **WHEN** the user selects change `add-auth`
-- **THEN** only messages whose `change_id` is `add-auth` are listed, newest at the top
+- **THEN** the messages whose `change_id` is `add-auth` are listed, newest at the top, together with the messages that have no change (the server writes a change on a message only from a stage signal, so most are unassigned); messages of other changes are not listed (amended by user decision 2026-12-02, with `add-stage-pipeline-ui`; selecting Unassigned lists only the unassigned messages)
 
 ### Requirement: Bounded DOM size
 The message list SHALL keep at most the 150 newest messages in the DOM (FR-42).

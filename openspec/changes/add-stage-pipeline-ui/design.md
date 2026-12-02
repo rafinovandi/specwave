@@ -19,6 +19,7 @@ Status vocabulary and `sw-step` styling already exist in `site/index.html` (`sw-
 - **Default selection = most recent activity**, re-evaluated only until the user picks a change; then the user's choice sticks.
 - **Pipeline as an ordered list (`<ol>`) with `aria-current="step"`** on the active stage, rather than custom roles; native semantics announce position.
 - **Switcher as a listbox** with type-ahead; changes sorted by last activity, archived last.
+- **Agents and messages with no change stay visible under every change** (FR-25, FR-33): the server writes a change only on stage events, `change.sync`, and correlator messages, and gives it to the agent that set the stage signal off, which in a real run is `main` alone; sub-agents and messages are Unassigned. Scoping to the selected change therefore keeps the orchestrator, that change's agents, and the Unassigned agents (the trailing Unassigned group of the canvas), and the stream shows the Unassigned messages beside the change's own. The orchestrator's change counts as activity for the default selection. Rejected: scoping only after an explicit pick (the default view would still lose the crew), and giving a sub-agent its parent's change in the correlator (a projection change in Go and TypeScript and the goldens, out of scope for a UI change).
 
 ## Flows
 

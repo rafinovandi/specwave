@@ -262,8 +262,12 @@ test.describe('browser prefers Indonesian', () => {
       await expectConnected(page, 'id'); // the snapshot, with its settings block, has been applied
       await expectLanguage(page, 'id');
       // Regions with nothing to show have their disclosure; the crew canvas shows the agents and the message
-      // stream the brief the live session sent (add-message-stream) instead.
-      for (const k of REGIONS.filter((r) => r !== 'crew' && r !== 'stream')) await expect(page.getByRole('button', { name: `${id['empty.more']}: ${id[`${k}.title`]}` })).toBeVisible();
+      // stream the brief the live session sent (add-message-stream) instead. The stage pipeline shows its
+      // disclosure until the server's OpenSpec poller first answers for this session, then the
+      // unavailable notice (FR-25: the scratch project has no openspec folder; add-stage-pipeline-ui).
+      for (const k of REGIONS.filter((r) => r !== 'crew' && r !== 'stream' && r !== 'pipeline')) await expect(page.getByRole('button', { name: `${id['empty.more']}: ${id[`${k}.title`]}` })).toBeVisible();
+      const pipeline = page.locator('[data-region="pipeline"]');
+      await expect(pipeline.getByRole('button', { name: `${id['empty.more']}: ${id['pipeline.title']}` }).or(pipeline.getByText(id['openspec.unavailable']!, { exact: true }))).toBeVisible();
       await expect(page.getByTestId('message-list')).toHaveAccessibleName(id['stream.list']!);
       await expect(page.getByRole('tree', { name: id['crew.tree'], exact: true })).toBeVisible();
       const cards = page.getByTestId('agent-card');

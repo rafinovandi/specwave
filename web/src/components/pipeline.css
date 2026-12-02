@@ -1,0 +1,229 @@
+/* Stage pipeline, change switcher, and OpenSpec notices (FR-23, FR-25, FR-26,
+   FR-80). Tokens only. Colour tints; the word, the icon, and the Current tag
+   carry the meaning. */
+
+.sw-pipeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sw-pipeline__for {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.sw-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--space-3);
+}
+
+.sw-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: 160ms;
+}
+
+.sw-step--running {
+  border-color: var(--status-run);
+}
+
+.sw-step--blocked {
+  border-color: var(--status-block);
+}
+
+.sw-step--failed {
+  border-color: var(--status-fail);
+}
+
+/* The current stage: a ring as well as the Current tag. */
+.sw-step[aria-current='step'] {
+  background: var(--surface);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.sw-step__name {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.sw-step__progress {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-step__unit {
+  color: var(--text-muted);
+}
+
+.sw-step__current {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+/* Change switcher */
+.sw-switcher__counts {
+  padding: var(--space-3) var(--space-5);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sw-changes {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.sw-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  cursor: pointer;
+  transition-property: background-color, border-color;
+  transition-duration: 120ms;
+}
+
+.sw-change:hover {
+  background: var(--bg);
+}
+
+.sw-change[aria-selected='true'] {
+  background: var(--surface);
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.sw-change--archived .sw-change__name {
+  color: var(--text-muted);
+}
+
+.sw-changes:focus-visible .sw-change[data-active='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sw-change__name {
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.sw-change__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sw-change__stage {
+  font-family: var(--font-mono);
+}
+
+/* Listbox focus: the list shows the ring on the active option, not on itself. */
+.sw-changes:focus-visible {
+  outline: none;
+}
+
+/* OpenSpec notices */
+.sw-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.sw-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.sw-notice--warn {
+  border-color: var(--status-block);
+  background: var(--status-block-bg);
+}
+
+.sw-notice--info {
+  border-color: var(--status-run);
+  background: var(--status-run-bg);
+}
+
+.sw-notice__icon {
+  display: flex;
+  padding-top: 2px;
+}
+
+.sw-notice__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.sw-notice__title {
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.sw-notice__reason {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.sw-notice__hint {
+  color: var(--text-strong);
+}
+
+.sw-notice__dismiss {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .sw-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sw-notice {
+    flex-wrap: wrap;
+  }
+}

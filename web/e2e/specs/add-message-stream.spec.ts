@@ -34,12 +34,12 @@
 // polite live region and never animated, so the hand-off scenarios assert
 // that outcome instead of a spark (FR-43, NFR-09).
 //
-// Partly in e2e: "Change selected". The change switcher is still the shell's
-// empty region (its selection arrives with add-stage-pipeline-ui), so the
-// browser shows the stream's default selection, the change of the newest
-// message (web/src/state/messages.ts defaultChange). An explicit selection is
-// covered by web/src/components/MessageStream.test.tsx › "Change selected:
-// lists only that change, newest at the top".
+// "Change selected": the user picks add-auth in the dashboard's switcher
+// (add-stage-pipeline-ui). The stream lists that change's messages and, beside them, the messages with no change, which
+// is most of a real session (user decision 2026-12-02, FR-25). An explicit pick
+// is covered by web/src/components/ChangeSwitcher.test.tsx and the
+// add-stage-pipeline-ui e2e; MessageStream.test.tsx › "Change selected" covers
+// the `changeId` prop, which lists only that change.
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -507,7 +507,7 @@ test('message-stream › Change selected', { tag: ['@FR-42'] }, async ({ page, s
   const watched = await prepare(page);
   let messages: ServerMessage[] = [];
 
-  await step('WHEN the user selects change add-auth (the stream follows the newest message\'s change until the switcher can select one)', async () => {
+  await step('WHEN the user selects change add-auth in the switcher', async () => {
     await flow.sessionStart();
     // auth-1 and auth-2 work on add-auth, search-1 on add-search in between;
     // each brief is sent before its agent names a change, so it is Unassigned.
@@ -524,18 +524,21 @@ test('message-stream › Change selected', { tag: ['@FR-42'] }, async ({ page, s
       'msg.report add-auth',
     ]);
     await open(page, token);
-    await expect(items(page)).toHaveCount(2);
+    // Pick add-auth in the switcher, as a viewer would, rather than rely on the default.
+    await page.locator('[data-testid="change-option"][data-change="add-auth"]').click();
+    await expect(page.locator('[data-testid="change-option"][data-change="add-auth"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(items(page)).toHaveCount(5);
   });
 
-  await step('THEN only messages whose change_id is add-auth are listed, newest at the top', async () => {
-    const want = messages.filter((m) => m.change_id === 'add-auth').reverse();
+  await step('THEN the add-auth messages and the unassigned ones are listed, newest at the top, and add-search\'s is not', async () => {
+    const want = messages.filter((m) => m.change_id === 'add-auth' || m.change_id === '').reverse();
     const shown = await shownItems(page);
     expect(shown.map((s) => s.body)).toEqual(want.map((m) => m.text));
     expect(shown.map((s) => s.time)).toEqual(want.map((m) => m.ts));
-    expect(shown.map((s) => `${s.from}>${s.to}`)).toEqual(['auth-2>main', 'auth-1>main']);
+    expect(shown.map((s) => `${s.from}>${s.to}`)).toEqual(['auth-2>main', 'main>auth-2', 'main>search-1', 'auth-1>main', 'main>auth-1']);
     await expect(page.getByTestId('message-list')).toHaveAccessibleName(msg('stream.list'));
     await expect(page.getByText('Search report: index built.')).toHaveCount(0);
-    await expect(page.getByText('Auth brief one')).toHaveCount(0);
+    await expect(page.getByText('Auth brief one')).toHaveCount(1);
     await scan(page, scanView, 'stream: add-auth messages');
   });
   expect(watched.errors, 'uncaught page errors').toEqual([]);

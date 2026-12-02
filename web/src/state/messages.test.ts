@@ -5,6 +5,19 @@ import { fold } from './store';
 
 // message-stream › Per-change message list, Bounded DOM size (tasks 2.1; FR-42).
 describe('listMessages', () => {
+  // FR-25: the server writes a change on a message only from a stage signal, so most are Unassigned.
+  it('with withUnassigned, the messages with no change come with the change\'s own, newest first', () => {
+    const state = fold([
+      msgEvent(1, 'brief', { change: 'add-auth' }),
+      msgEvent(2, 'brief', { change: 'add-search' }),
+      msgEvent(3, 'report', { change: '' }),
+      msgEvent(4, 'relay', { change: 'add-auth' }),
+    ]);
+    expect(listMessages(state, 'add-auth', undefined, true).map((m) => m.id)).toEqual([eid(4), eid(3), eid(1)]);
+    expect(listMessages(state, 'add-auth').map((m) => m.id)).toEqual([eid(4), eid(1)]);
+    expect(listMessages(state, '', undefined, true).map((m) => m.id)).toEqual([eid(3)]);
+  });
+
   it('lists only the selected change, newest first', () => {
     const state = fold([
       msgEvent(1, 'brief', { change: 'add-auth' }),

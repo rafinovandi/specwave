@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { useStoreState } from '../state/hooks';
 import { liveStore } from '../state/live';
+import { scopeToChange, useSelected } from '../state/selection';
 import { translation } from '../state/wireGeometry';
 import type { State } from '../state/types';
 import { AgentCard, cardName } from './AgentCard';
@@ -145,7 +145,11 @@ function useAnnouncement(model: ReturnType<typeof buildCrew>): string {
     .join('. ');
 }
 
-type ViewProps = { state: State };
+type ViewProps = {
+  state: State;
+  /** The selected change; "" is Unassigned. The canvas shows its agents, the agents with no change, and the orchestrator. null or omitted shows every change. */
+  changeId?: string | null;
+};
 
 /**
  * The crew canvas with the agent detail panel beside it (FR-80, FR-30 to
@@ -154,12 +158,13 @@ type ViewProps = { state: State };
  * wires drawn from the measured card positions. It reads the projection and
  * writes nothing. The cards form a `tree` (arrow keys, Home, End, Enter).
  */
-export function CrewCanvasView({ state }: ViewProps) {
+export function CrewCanvasView({ state, changeId = null }: ViewProps) {
   const crewTitle = t('crew.title');
   const detailTitle = t('detail.title');
   // Workflow run cards whose members are hidden (FR-36: Enter toggles them). View state only.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const model = useMemo(() => buildCrew(state, collapsed), [state.agents, state.groups, state.changes, state.workflows, collapsed]);
+  const scoped = useMemo(() => (changeId === null ? state : scopeToChange(state, changeId)), [state.agents, state.groups, state.changes, state.workflows, changeId]);
+  const model = useMemo(() => buildCrew(scoped, collapsed), [scoped, collapsed]);
   const [selected, setSelected] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const stage = useRef<HTMLDivElement | null>(null);
@@ -386,5 +391,6 @@ export function CrewCanvasView({ state }: ViewProps) {
 
 /** The canvas wired to the dashboard's live store (main.tsx starts the driver). */
 export function CrewCanvas() {
-  return <CrewCanvasView state={useStoreState(liveStore)} />;
+  const { state, id } = useSelected(liveStore);
+  return <CrewCanvasView state={state} changeId={id} />;
 }
