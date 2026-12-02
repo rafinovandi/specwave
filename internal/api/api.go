@@ -42,7 +42,7 @@
 //	GET    /v1/state                        token-required, header
 //	GET    /v1/stream                       token-required, header or ?token=
 //	GET    /v1/sessions                     token-required, header
-//	GET    /v1/export                       token-required, header  (later: add-html-export)
+//	GET    /v1/export                       token-required, header; ?session=<id|latest>&content=0|1 (export.go)
 //	POST   /v1/approvals/{id}/decision      token-required, header
 //	POST   /v1/agents/{id}/notes            token-required, header; 403 while interaction.steer is false; optional ?session=<id>
 //	DELETE /v1/agents/{id}/notes/{note_id}  token-required, header; 403 while interaction.steer is false
@@ -103,8 +103,9 @@
 // GET /v1/state serves the current session's projection (?session=<id> for
 // a recorded one, 404 when unknown); GET /v1/sessions lists the recorded
 // sessions; GET /v1/stream is the Server-Sent Events feed with
-// Last-Event-ID resume. The stream format, resume rules and resync message
-// are documented in package hub. The routes read Options.Store, Options.Hub
+// Last-Event-ID resume; GET /v1/export downloads a session's HTML export
+// (internal/export), redacted unless content=1. The stream format, resume
+// rules and resync message are documented in package hub. The routes read Options.Store, Options.Hub
 // and Options.Live; the hook ingest pipeline publishes into the same hub.
 package api
 

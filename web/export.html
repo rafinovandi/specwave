@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <!-- Filled by scripts/build-export.mjs: the one inline script and the inline styles, each allowed by its hash (ADR-061). -->
+    <meta http-equiv="Content-Security-Policy" content="__SPECWAVE_EXPORT_CSP__">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="referrer" content="no-referrer">
+    <title>Specwave export</title>
+    <script type="module" src="/src/export.tsx"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>Specwave needs JavaScript to show this export. The events are in the .events.jsonl file written beside it.</noscript>
+    <!-- The session's events, inlined by the server (internal/export). Data only: never executed. -->
+    <script type="application/json" id="specwave-export">__SPECWAVE_EXPORT_DATA__</script>
+  </body>
+</html>

@@ -17,7 +17,7 @@
 #                pnpm --dir web lint when the web project is installed
 #   make smoke   check the built $(OUT): under 25 MB, and `serve` answers GET /
 #                with the staged web build (not the placeholder) and a CSP
-#   make clean   remove $(OUTDIR), web/dist and internal/web/bundle/dist
+#   make clean   remove $(OUTDIR), web/dist, web/dist-export and the staged bundles
 #   make release-snapshot
 #                GoReleaser snapshot of a release into $(OUTDIR)/release: the
 #                five raw binaries and archives, checksums.txt, and SBOMs when
@@ -206,4 +206,4 @@ npm-install-test:
 	scripts/npm-install-test.sh $(RELEASE_ASSETS)
 
 clean:
-	rm -rf $(OUTDIR) web/dist internal/web/bundle/dist
+	rm -rf $(OUTDIR) web/dist web/dist-export internal/web/bundle/dist internal/web/bundle/export/dist
