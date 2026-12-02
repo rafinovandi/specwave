@@ -476,14 +476,30 @@ async function showBoardByKeyboard(page: Page, t: Strings): Promise<void> {
  * The shell keeps its own spacing whichever view is shown: the space between
  * the approval inbox and the row below it is the shell grid's row gap, so a
  * view shorter than the window leaves no blank band under the inbox (FR-80).
+ *
+ * The change switcher is `position: sticky`, so on a scrolled page it rides
+ * down the screen and its distance from the inbox grows by the scroll offset
+ * (a crew view taller than the window, scrolled to the bottom, reads 476 px
+ * with no blank band at all). The check therefore measures from the top of the
+ * page, where the switcher sits in its grid row (the row under the inbox at
+ * every width), and puts the scroll back. A band that really appears under the
+ * inbox still fails, wherever the page is scrolled.
  */
 async function expectShellRowGap(page: Page): Promise<void> {
   const m = await page.evaluate(() => {
     const shell = document.querySelector('.sw-shell');
     const inbox = document.querySelector('[data-region="inbox"]');
-    const next = document.querySelector('[data-region="switcher"]');
-    if (shell === null || inbox === null || next === null) return null;
-    return { gap: Math.round(next.getBoundingClientRect().top - inbox.getBoundingClientRect().bottom), rowGap: Math.round(parseFloat(getComputedStyle(shell).rowGap)) };
+    const switcher = document.querySelector('[data-region="switcher"]');
+    if (shell === null || inbox === null || switcher === null) return null;
+    const y = window.scrollY;
+    const x = window.scrollX;
+    window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+    const out = {
+      gap: Math.round(switcher.getBoundingClientRect().top - inbox.getBoundingClientRect().bottom),
+      rowGap: Math.round(parseFloat(getComputedStyle(shell).rowGap)),
+    };
+    window.scrollTo({ left: x, top: y, behavior: 'instant' });
+    return out;
   });
   expect(m, 'shell, inbox, and switcher on the page').not.toBeNull();
   // Soft: a failure still fails the test, and the scenario's own checks after it still run and are reported.
