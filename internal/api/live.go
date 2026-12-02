@@ -94,11 +94,13 @@ func newLiveAPI(opts Options, logger *slog.Logger) *liveAPI {
 	return l
 }
 
-// register adds the three routes with the access ARCHITECTURE §8 lists.
+// register adds the session-data routes with the access ARCHITECTURE §8
+// lists: state, stream, sessions, and the export (export.go).
 func (l *liveAPI) register(s *server) {
 	s.handle("GET /v1/state", TokenRequired, http.HandlerFunc(l.state))
 	s.handle(streamPattern, TokenOrQuery, http.HandlerFunc(l.stream))
 	s.handle("GET /v1/sessions", TokenRequired, http.HandlerFunc(l.sessions))
+	s.handle(ExportPattern, TokenRequired, http.HandlerFunc(l.export))
 }
 
 // currentSession is the hub's current session, else the newest recorded

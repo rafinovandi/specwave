@@ -13,7 +13,7 @@
     "dev": "vite",
     "tokens": "node scripts/tokens.mjs",
     "tokens:diff-prototype": "node scripts/tokens.mjs --diff-prototype",
-    "build": "node scripts/tokens.mjs && tsc --noEmit && vite build && node scripts/check-dist.mjs && node scripts/stage-embed.mjs",
+    "build": "node scripts/tokens.mjs && tsc --noEmit && vite build && node scripts/check-dist.mjs && node scripts/stage-embed.mjs && vite build --config vite.export.config.ts && node scripts/build-export.mjs",
     "test": "node scripts/tokens.mjs --check && vitest run",
     "lint": "node scripts/lint.mjs && tsc --noEmit && node scripts/tokens.mjs --check"
   },

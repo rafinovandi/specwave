@@ -23,6 +23,11 @@ var bundle embed.FS
 const (
 	distDir        = "bundle/dist"
 	placeholderDir = "bundle/placeholder"
+	// The export page (add-html-export): bundle/export/dist/export.html is
+	// written by web/scripts/build-export.mjs (git-ignored);
+	// bundle/export/placeholder/export.html is committed.
+	exportBuilt       = "bundle/export/dist/export.html"
+	exportPlaceholder = "bundle/export/placeholder/export.html"
 )
 
 // CSP is the Content-Security-Policy every dashboard response carries
@@ -42,6 +47,23 @@ func Assets() (fsys fs.FS, built bool) {
 		panic("web: placeholder bundle missing: " + err.Error()) // committed file; cannot happen in a valid build
 	}
 	return sub, false
+}
+
+// ExportTemplate returns the export page template (FR-70, ADR-061): the
+// dashboard bundle with its one script and its styles inline and a
+// Content-Security-Policy meta tag that allows that script by hash. It
+// holds internal/export.DataMarker once, where the events go. Without a
+// web build it is the committed placeholder, a script-free page that says
+// the events are in the .events.jsonl file; built reports which.
+func ExportTemplate() (tmpl []byte, built bool) {
+	if b, err := bundle.ReadFile(exportBuilt); err == nil {
+		return b, true
+	}
+	b, err := bundle.ReadFile(exportPlaceholder)
+	if err != nil {
+		panic("web: export placeholder missing: " + err.Error()) // committed file; cannot happen in a valid build
+	}
+	return b, false
 }
 
 // Handler serves the embedded dashboard. See NewHandler.

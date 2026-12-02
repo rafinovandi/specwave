@@ -90,6 +90,16 @@ scripts, styles, or handlers, no `eval`, no `data:` assets (Vite `assetsInlineLi
 fonts or scripts. Fonts are self-hosted in `web/public/fonts` (Inter and JetBrains Mono Latin
 subsets, OFL, under 300 KB total); `lint` and the build's dist check enforce all of this.
 
+**Export page (ADR-061, user decision 2026-12-02).** The HTML export (`web/export.html`,
+`src/export.tsx`) opens from `file://`, which sends no headers, so its CSP is a
+`<meta http-equiv="Content-Security-Policy">` tag: `default-src 'none'`, `script-src` exactly the
+SHA-256 hash of its one inlined script, `style-src` the hash of its inlined styles, `img-src data:`
+(the logo). Never `'unsafe-inline'` or another script source. The events sit in a
+`<script type="application/json">` data block, never executed. `scripts/build-export.mjs` refuses
+a page with more than one executable script or a hash that does not match. The export uses the
+system font stack (no bundled fonts) and requests nothing. The served UI keeps `script-src 'self'`.
+A component used by the export shows content state as a word and an icon (`ExportNotice`).
+
 ## i18n
 
 `web/src/i18n/{en,id}.json`, one flat key file per language. Every user-visible string goes through
