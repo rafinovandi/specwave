@@ -1,0 +1,28 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000015",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000015.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "fecc354f-138b-42f4-8a8b-170da325af2a",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "ExitWorktree",
+  "tool_input": {
+    "action": "remove",
+    "discard_changes": true
+  },
+  "tool_response": {
+    "action": "remove",
+    "originalCwd": "/workspace/project",
+    "worktreePath": "/workspace/project/.claude/worktrees/rec-wt",
+    "discardedFiles": 0,
+    "discardedCommits": 0,
+    "restoredCwd": "/workspace/project",
+    "originalCwdMissing": false,
+    "message": "Exited and removed worktree at “/workspace/project/.claude/worktrees/rec-wt”. Session is now back in “/workspace/project”."
+  },
+  "tool_use_id": "toolu_01PG8YeP4DMyLuvQbQSC3QBz",
+  "duration_ms": 526
+}

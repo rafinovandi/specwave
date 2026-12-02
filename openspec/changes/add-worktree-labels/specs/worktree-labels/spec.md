@@ -7,11 +7,15 @@ Shows which git worktree and branch each agent is working in, so parallel sub-ag
 ## ADDED Requirements
 
 ### Requirement: Worktree lifecycle events
-The system SHALL record harness worktree creation and removal as `worktree.create` and `worktree.remove` events carrying the worktree path and branch when the harness reports them (FR-75, FR-13).
+`worktree.create` and `worktree.remove` events, from any producer, SHALL set and mark an agent's worktree; a Claude Code `WorktreeCreate` or `WorktreeRemove` payload that arrives SHALL stay an `unknown_event` note answered with `{}` (ADR-030, FR-13).
 
 #### Scenario: Worktree created
-- **WHEN** Claude Code sends a `WorktreeCreate` hook with a path and branch
-- **THEN** a `worktree.create` event with that `path` and `branch` is recorded
+- **WHEN** a `worktree.create` event for an agent carries a `path` and a `branch`
+- **THEN** that agent's worktree is that path and its branch is that branch
+
+#### Scenario: Claude Code worktree payload
+- **WHEN** a Claude Code `WorktreeCreate` or `WorktreeRemove` payload is received
+- **THEN** it is recorded as a `note` of type `unknown_event` with its raw payload, and no `worktree.create` or `worktree.remove` event is recorded
 
 #### Scenario: Observational response
 - **WHEN** a `WorktreeCreate` or `WorktreeRemove` hook is received
@@ -33,7 +37,7 @@ Each agent card with an attributed worktree SHALL show a shortened worktree path
 
 #### Scenario: Six parallel agents
 - **WHEN** six agents work in six different worktrees
-- **THEN** each card shows its own shortened path and branch
+- **THEN** each card shows its own shortened path, and the branch when one was reported
 
 #### Scenario: Long path
 - **WHEN** a worktree path is `/Users/a/projects/repo/.worktrees/add-auth-task-3`

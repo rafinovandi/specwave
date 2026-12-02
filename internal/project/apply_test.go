@@ -76,7 +76,7 @@ func TestZeroStateEncodesLikeNew(t *testing.T) {
 	if got, want := encode(t, zero), encode(t, New()); got != want {
 		t.Errorf("normalized zero state = %s, want %s", got, want)
 	}
-	want := `{"session":{"id":"","harness":"","harness_version":"","cwd":"","permission_mode":"","started_at":null,"ended_at":null,"end_reason":""},"changes":{},"agents":{},"groups":{},"workflows":{},"messages":[],"requests":{},"cursor":"","dropped":{"agents":0,"changes":0,"requests":0,"notes":0,"workflows":0},"openspec":{"state":"","reason":"","version":"","notice":""}}`
+	want := `{"session":{"id":"","harness":"","harness_version":"","cwd":"","root":"","permission_mode":"","started_at":null,"ended_at":null,"end_reason":""},"changes":{},"agents":{},"groups":{},"workflows":{},"messages":[],"requests":{},"cursor":"","dropped":{"agents":0,"changes":0,"requests":0,"notes":0,"workflows":0},"openspec":{"state":"","reason":"","version":"","notice":""}}`
 	if got := encode(t, New()); got != want {
 		t.Errorf("New() = %s\nwant %s", got, want)
 	}
@@ -94,20 +94,33 @@ func TestSession(t *testing.T) {
 		{
 			name:   "start",
 			events: []event.Event{start},
-			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo",
+			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo", Root: "/work/demo",
 				PermissionMode: "default", StartedAt: Time{start.TS}},
 		},
 		{
 			name:   "start then end",
 			events: []event.Event{start, end},
-			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo",
+			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo", Root: "/work/demo",
 				PermissionMode: "default", StartedAt: Time{start.TS}, EndedAt: Time{end.TS}, EndReason: "exit"},
 		},
 		{
 			name:   "resume reopens, keeps first start and cwd",
 			events: []event.Event{start, end, resume},
-			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.333", Cwd: "/work/demo",
+			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.333", Cwd: "/work/demo", Root: "/work/demo",
 				PermissionMode: "plan", StartedAt: Time{start.TS}},
+		},
+		{
+			name: "resume in a subdirectory moves cwd, never the root",
+			events: []event.Event{start, end, ev(20, event.KindSessionStart, "main", `{"cwd":"/work/demo/web"}`),
+				ev(21, event.KindSessionStart, "main", `{"cwd":"/work/demo/.claude/worktrees/wt"}`)},
+			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo/.claude/worktrees/wt",
+				Root: "/work/demo", PermissionMode: "default", StartedAt: Time{start.TS}},
+		},
+		{
+			name:   "root from the first start that has a cwd",
+			events: []event.Event{resume, start},
+			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo", Root: "/work/demo",
+				PermissionMode: "default", StartedAt: Time{resume.TS}},
 		},
 		{
 			name:   "log starting mid-session takes id from any known event",
@@ -117,7 +130,7 @@ func TestSession(t *testing.T) {
 		{
 			name:   "end with non-string reason",
 			events: []event.Event{start, ev(9, event.KindSessionEnd, "main", `{"reason":7}`)},
-			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo",
+			want: Session{ID: "sess-1", Harness: "claude-code", HarnessVersion: "2.1.332", Cwd: "/work/demo", Root: "/work/demo",
 				PermissionMode: "default", StartedAt: Time{start.TS}, EndedAt: Time{end.TS}},
 		},
 	}

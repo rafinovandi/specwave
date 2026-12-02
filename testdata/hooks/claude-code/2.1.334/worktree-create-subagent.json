@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000014",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000014.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "bf2d4ef5-f1c6-4168-a4bd-cd0f5a99e33b",
+  "hook_event_name": "WorktreeCreate",
+  "name": "agent-a91895b017e8bc2b9"
+}

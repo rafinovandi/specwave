@@ -1,0 +1,61 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000015",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "call_id": "toolu_01W92Y7h4t6tcvEx15Hwfug7",
+        "cwd": "/workspace/project/.claude/worktrees/rec-wt",
+        "duration_ms": 301,
+        "input": {
+          "name": "rec-wt"
+        },
+        "input_hash": "1950673c753099ee9d5033b573b03a311d33a7526a88b02e1ebe6f9ff2cf2e59",
+        "input_len": 17,
+        "output": {
+          "worktreePath": "/workspace/project/.claude/worktrees/rec-wt",
+          "message": "Created worktree at “/workspace/project/.claude/worktrees/rec-wt”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted."
+        },
+        "output_hash": "291235fea2039d77a7003527903619e8cff70062b25bc93e6132d88028178100",
+        "output_len": 264,
+        "summary": "EnterWorktree",
+        "tool": "EnterWorktree"
+      },
+      "raw_ref": "hook:PostToolUse#6c9e24b1fbf4354a"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000015",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "call_id": "toolu_01W92Y7h4t6tcvEx15Hwfug7",
+        "cwd": "/workspace/project/.claude/worktrees/rec-wt",
+        "duration_ms": 301,
+        "input_hash": "1950673c753099ee9d5033b573b03a311d33a7526a88b02e1ebe6f9ff2cf2e59",
+        "input_len": 17,
+        "output_hash": "291235fea2039d77a7003527903619e8cff70062b25bc93e6132d88028178100",
+        "output_len": 264,
+        "summary": "EnterWorktree",
+        "tool": "EnterWorktree"
+      },
+      "raw_ref": "hook:PostToolUse#6c9e24b1fbf4354a"
+    }
+  ]
+}

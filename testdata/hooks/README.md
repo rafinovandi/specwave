@@ -6,6 +6,7 @@ each (ARCHITECTURE.md §13, TRD §11 "Normalizers").
 ```text
 testdata/hooks/
 └── claude-code/
+    ├── 2.1.334/                         # partial: worktree sub-agent cwd, worktree hook inputs (add-worktree-labels)
     ├── 2.1.333/                         # partial: shapes 2.1.332 has no fixture for (README.md lists them)
     └── 2.1.332/
         ├── <event>[-<variant>].json         # one recorded payload, anonymised
@@ -49,7 +50,7 @@ Before committing, rewrite in every fixture:
 
 - **Session ids** to `00000000-0000-4000-8000-0000000000NN`, numbered by recording session
   (2.1.332 uses `…0001` to `…0011`; `…0008` to `…0011` are the `workflow-*` recordings, see
-  `claude-code/2.1.332/README.md`; 2.1.333 uses `…0012`, see `claude-code/2.1.333/README.md`). Use the same replacement inside `transcript_path`,
+  `claude-code/2.1.332/README.md`; 2.1.333 uses `…0012`, see `claude-code/2.1.333/README.md`; 2.1.334 uses `…0013` to `…0015`, see `claude-code/2.1.334/README.md`). Use the same replacement inside `transcript_path`,
   `agent_transcript_path`, and `scratchpad_dir`.
 - **Paths** to `/workspace`: `cwd` becomes `/workspace/project`, transcripts
   `/workspace/.claude/projects/-workspace-project/<session>.jsonl`, the scratchpad

@@ -16,6 +16,7 @@
         "call_id": "toolu_014ySvM2jt6GPn31J6Aefe6z",
         "child_id": "a0e627dedb25ceb01",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "duration_ms": 7,
         "input": {
           "description": "Spike agent A echo task",
@@ -65,6 +66,7 @@
         "call_id": "toolu_014ySvM2jt6GPn31J6Aefe6z",
         "child_id": "a0e627dedb25ceb01",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "duration_ms": 7,
         "input_hash": "9e562d068541919b2e1d5ec436e5d59cc3972565576598ba8f815d8d9105bfad",
         "input_len": 188,

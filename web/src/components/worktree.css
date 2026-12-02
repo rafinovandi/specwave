@@ -1,0 +1,92 @@
+/* Worktree label on an agent card and in the detail panel (FR-75, add-worktree-labels). */
+
+.sw-worktree {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sw-worktree__icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.sw-worktree__path,
+.sw-worktree__branch {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.sw-worktree__path {
+  color: var(--text);
+}
+
+.sw-worktree__branch {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+}
+
+.sw-worktree__removed {
+  padding: 0 var(--space-1);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+}
+
+.sw-worktree--removed .sw-worktree__path {
+  color: var(--text-muted);
+}
+
+.sw-worktree-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sw-worktree-detail__path {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.sw-worktree-detail__branch,
+.sw-worktree-detail__removed {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A run group's worktrees on its card, one per distinct worktree (FR-75, FR-32). */
+.sw-worktree-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-worktree-list__more {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Each run's worktree in the detail panel's member list, on its own line under the id. */
+.sw-detail__members li:has(> .sw-worktree-detail) {
+  flex-wrap: wrap;
+}
+
+.sw-detail__members .sw-worktree-detail {
+  flex-basis: 100%;
+}

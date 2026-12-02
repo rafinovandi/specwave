@@ -215,6 +215,12 @@ func TestHooksForbiddenContent(t *testing.T) {
 	}
 }
 
+// neverRegistered lists the events the plugin must never register (ADR-030)
+// although a recorded fixture of them exists: a WorktreeCreate hook replaces
+// Claude Code's worktree creation, and WorktreeRemove fires only for worktrees
+// such a hook made.
+var neverRegistered = map[string]bool{"WorktreeCreate": true, "WorktreeRemove": true}
+
 // TestHooksAgainstRecordedReference checks hooks.json against the event list
 // recorded in hooks/README.md from the live hooks reference, and against the
 // recorded payload fixtures.
@@ -259,6 +265,15 @@ func TestHooksAgainstRecordedReference(t *testing.T) {
 		}
 		if err := json.Unmarshal(b, &p); err != nil {
 			t.Fatalf("%s: %v", f, err)
+		}
+		if neverRegistered[p.Event] {
+			// Recorded on purpose, so the adapter's unknown_event path is
+			// tested on real input (add-worktree-labels, ADR-030); the
+			// event must stay unregistered (TestHooksForbiddenContent).
+			if _, ok := hf.Hooks[p.Event]; ok {
+				t.Errorf("%s records %q, which hooks.json must never register (ADR-030)", filepath.Base(f), p.Event)
+			}
+			continue
 		}
 		if _, ok := hf.Hooks[p.Event]; !ok {
 			t.Errorf("%s records %q, which hooks.json does not register", filepath.Base(f), p.Event)

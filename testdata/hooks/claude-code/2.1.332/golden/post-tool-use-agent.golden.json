@@ -16,6 +16,7 @@
         "call_id": "toolu_013bzrgzm9zGTTQLdZrtHkid",
         "child_id": "a66ac15846127ede3",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "duration_ms": 6505,
         "input": {
           "description": "Spike A echo run",
@@ -124,6 +125,7 @@
         "call_id": "toolu_013bzrgzm9zGTTQLdZrtHkid",
         "child_id": "a66ac15846127ede3",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "duration_ms": 6505,
         "input_hash": "3b52ef04e6bc4ce8ae7c6269aea98f660f57e41b2fbb2fb1a1fb2d69a45ddb40",
         "input_len": 182,

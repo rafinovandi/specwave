@@ -1,0 +1,64 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_0133yQ5pQRxkmdrFGgLvkyKA",
+        "child_type": "wt-worker",
+        "cwd": "/workspace/project",
+        "input": {
+          "description": "Run pwd and git branch in worktree",
+          "prompt": "Run pwd and git branch in your isolated git worktree and report the results.",
+          "subagent_type": "wt-worker",
+          "run_in_background": false,
+          "isolation": "worktree"
+        },
+        "input_hash": "5ca09974ab7c6f19badaa53439fafa7bd3d7bfc46d6c4bddd77a7eebc4de3cf0",
+        "input_len": 217,
+        "prompt": "Run pwd and git branch in your isolated git worktree and report the results.",
+        "prompt_hash": "30c3de1cde640281cd8555d3e0c3e4f440dc0922c028e93fe1f01810292f3cfe",
+        "prompt_len": 76,
+        "summary": "Run pwd and git branch in worktree",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PreToolUse#67ed2dd288e907f1"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_0133yQ5pQRxkmdrFGgLvkyKA",
+        "child_type": "wt-worker",
+        "cwd": "/workspace/project",
+        "input_hash": "5ca09974ab7c6f19badaa53439fafa7bd3d7bfc46d6c4bddd77a7eebc4de3cf0",
+        "input_len": 217,
+        "prompt_hash": "30c3de1cde640281cd8555d3e0c3e4f440dc0922c028e93fe1f01810292f3cfe",
+        "prompt_len": 76,
+        "summary": "Agent",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PreToolUse#67ed2dd288e907f1"
+    }
+  ]
+}

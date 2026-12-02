@@ -1,0 +1,60 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000015",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "event": "WorktreeCreate",
+        "raw": {
+          "session_id": "00000000-0000-4000-8000-000000000015",
+          "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000015.jsonl",
+          "cwd": "/workspace/project",
+          "prompt_id": "fecc354f-138b-42f4-8a8b-170da325af2a",
+          "hook_event_name": "WorktreeCreate",
+          "name": "rec-wt"
+        },
+        "raw_hash": "a28a016515baaab4453715ee898afaff4611b448734aff585fd34aabe599ee1a",
+        "raw_len": 292,
+        "type": "unknown_event"
+      },
+      "raw_ref": "hook:WorktreeCreate#8987a09e2d233cb5"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000015",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "note",
+      "payload": {
+        "event": "WorktreeCreate",
+        "keys": [
+          "cwd",
+          "hook_event_name",
+          "name",
+          "prompt_id",
+          "session_id",
+          "transcript_path"
+        ],
+        "raw_hash": "a28a016515baaab4453715ee898afaff4611b448734aff585fd34aabe599ee1a",
+        "raw_len": 292,
+        "type": "unknown_event"
+      },
+      "raw_ref": "hook:WorktreeCreate#8987a09e2d233cb5"
+    }
+  ]
+}

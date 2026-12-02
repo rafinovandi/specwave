@@ -585,6 +585,58 @@ func openspecBodies(t *testing.T) []map[string]any {
 	return []map[string]any{expansion, bash}
 }
 
+// worktreeBodies are the payloads recorded on 2.1.334, sorted by file name.
+func worktreeBodies(t *testing.T) []map[string]any {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join(fixtures334, "*.json"))
+	if err != nil || len(names) == 0 {
+		t.Fatalf("2.1.334 fixtures: %v (%d)", err, len(names))
+	}
+	sort.Strings(names)
+	out := make([]map[string]any, 0, len(names))
+	for _, name := range names {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// TestLoadBodiesIncludeWorktreeShapes: the NFR-01 mix posts the 2.1.334
+// worktree shapes (a WorktreeCreate and a WorktreeRemove payload, a tool
+// event whose cwd is a worktree) to every agent, early enough in its list
+// for a 3 s run (30 posts per agent) to send them.
+func TestLoadBodiesIncludeWorktreeShapes(t *testing.T) {
+	const agents, reach = 20, 30
+	bodies := loadBodiesWith(t, agents, false)
+	for a, list := range bodies {
+		seen := map[string]bool{}
+		for _, b := range list[:min(reach, len(list))] {
+			var m map[string]any
+			if err := json.Unmarshal(b, &m); err != nil {
+				t.Fatal(err)
+			}
+			ev, _ := m["hook_event_name"].(string)
+			cwd, _ := m["cwd"].(string)
+			seen[ev] = true
+			if ev == "PreToolUse" && strings.Contains(cwd, "/.claude/worktrees/") {
+				seen["worktree cwd"] = true
+			}
+		}
+		for _, k := range []string{"WorktreeCreate", "WorktreeRemove", "worktree cwd"} {
+			if !seen[k] {
+				t.Errorf("agent %d: no %s in the first %d bodies", a, k, reach)
+			}
+		}
+	}
+}
+
 // loadBodies gives each agent the recorded fixtures except the skip names
 // and the PermissionRequest, with its own session (4 sessions) and agent id.
 func loadBodies(t *testing.T, agents int, skip ...string) [][][]byte {
@@ -601,6 +653,11 @@ func loadBodiesWith(t *testing.T, agents int, permission bool, skip ...string) [
 	// that grows with the recorded fixtures (the workflow-* spike added
 	// ten), so bodies at the end would never be sent.
 	base := openspecBodies(t)
+	// The payloads recorded on 2.1.334 (add-worktree-labels, FR-75) come
+	// next, for the same reason: worktree cwd values on tool, spawn and stop
+	// events, and the WorktreeCreate and WorktreeRemove payloads that stay
+	// unknown_event notes (ADR-030, FR-13), are in every run's mix.
+	base = append(base, worktreeBodies(t)...)
 	for _, name := range fixtureNames(t) {
 		if (name == "permission-request.json" && !permission) || slices.Contains(skip, name) {
 			continue // a PermissionRequest is held, not observational

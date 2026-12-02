@@ -38,6 +38,8 @@ var handlers = map[event.Kind]handler{
 	event.KindAgentPause:       applyAgentPause,
 	event.KindAgentResume:      applyAgentResume,
 	event.KindWorkflowRun:      applyWorkflowRun,
+	event.KindWorktreeCreate:   applyWorktreeCreate,
+	event.KindWorktreeRemove:   applyWorktreeRemove,
 }
 
 // Apply folds one event into s and returns the result. It is pure: the result

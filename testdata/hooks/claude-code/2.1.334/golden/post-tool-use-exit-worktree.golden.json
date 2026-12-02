@@ -1,0 +1,68 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000015",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "call_id": "toolu_01PG8YeP4DMyLuvQbQSC3QBz",
+        "cwd": "/workspace/project",
+        "duration_ms": 526,
+        "input": {
+          "action": "remove",
+          "discard_changes": true
+        },
+        "input_hash": "d3555ea3b3eed0996ef56d29c3ca3c6ba955e721a4b8289b38a763000f16b79e",
+        "input_len": 42,
+        "output": {
+          "action": "remove",
+          "originalCwd": "/workspace/project",
+          "worktreePath": "/workspace/project/.claude/worktrees/rec-wt",
+          "discardedFiles": 0,
+          "discardedCommits": 0,
+          "restoredCwd": "/workspace/project",
+          "originalCwdMissing": false,
+          "message": "Exited and removed worktree at “/workspace/project/.claude/worktrees/rec-wt”. Session is now back in “/workspace/project”."
+        },
+        "output_hash": "b764416cd93834fd3e76420ea80ebbd96d50e3af55100ce7c2aa4e1f3297a91b",
+        "output_len": 360,
+        "summary": "ExitWorktree",
+        "tool": "ExitWorktree"
+      },
+      "raw_ref": "hook:PostToolUse#de0cb3dd11d8bb0a"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000015",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "call_id": "toolu_01PG8YeP4DMyLuvQbQSC3QBz",
+        "cwd": "/workspace/project",
+        "duration_ms": 526,
+        "input_hash": "d3555ea3b3eed0996ef56d29c3ca3c6ba955e721a4b8289b38a763000f16b79e",
+        "input_len": 42,
+        "output_hash": "b764416cd93834fd3e76420ea80ebbd96d50e3af55100ce7c2aa4e1f3297a91b",
+        "output_len": 360,
+        "summary": "ExitWorktree",
+        "tool": "ExitWorktree"
+      },
+      "raw_ref": "hook:PostToolUse#de0cb3dd11d8bb0a"
+    }
+  ]
+}

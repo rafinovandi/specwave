@@ -1,0 +1,52 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_01BbukqaVFdNY28vRCZo3mj6",
+        "cwd": "/workspace/project",
+        "input": {
+          "command": "pwd",
+          "description": "Print current working directory"
+        },
+        "input_hash": "df4207d7fadece868d238393ffba952f945d1068d9a9cc36d0b7843e57283a54",
+        "input_len": 65,
+        "summary": "pwd",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PreToolUse#666269adbf465312"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.pre",
+      "payload": {
+        "call_id": "toolu_01BbukqaVFdNY28vRCZo3mj6",
+        "cwd": "/workspace/project",
+        "input_hash": "df4207d7fadece868d238393ffba952f945d1068d9a9cc36d0b7843e57283a54",
+        "input_len": 65,
+        "summary": "Bash",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PreToolUse#666269adbf465312"
+    }
+  ]
+}

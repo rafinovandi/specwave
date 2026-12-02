@@ -14,6 +14,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_01M7RqbUCpjPjGUcnxB6snH8",
+        "cwd": "/workspace/project",
         "input": {
           "message": "handback-ok"
         },
@@ -40,6 +41,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_01M7RqbUCpjPjGUcnxB6snH8",
+        "cwd": "/workspace/project",
         "input_hash": "65a88295eb14e2e2ba0a884439cfe8f76aac83c7f72b5cac51ebe84097324873",
         "input_len": 25,
         "summary": "SubagentHandback",

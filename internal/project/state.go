@@ -130,6 +130,7 @@ type Session struct {
 	Harness        string `json:"harness"`
 	HarnessVersion string `json:"harness_version"`
 	Cwd            string `json:"cwd"`
+	Root           string `json:"root"` // first non-empty session.start cwd, never changed: the worktree attribution root (FR-75)
 	PermissionMode string `json:"permission_mode"`
 	StartedAt      Time   `json:"started_at"`
 	EndedAt        Time   `json:"ended_at"` // null while the session runs
@@ -171,12 +172,19 @@ type Agent struct {
 	ActivityCallID string `json:"activity_call_id"`
 	PeakContext    int    `json:"peak_context"`
 	ContextWindow  int    `json:"context_window"`
-	Worktree       string `json:"worktree"`
-	Branch         string `json:"branch"`
-	Paused         bool   `json:"paused"`
-	Notes          []Note `json:"notes"`
-	Runs           int    `json:"runs"`  // number of agent.spawn events
-	Group          string `json:"group"` // id of its run group, "" for none (FR-32)
+	// Worktree is the git worktree the agent works in, "" for none; Branch
+	// its branch, "" when not reported; WorktreeSource how it was found:
+	// explicit (a worktree event) or inferred (the agent's cwd), "" for
+	// none; WorktreeRemoved is set by worktree.remove, which keeps the path
+	// (FR-75, worktree.go).
+	Worktree        string `json:"worktree"`
+	Branch          string `json:"branch"`
+	WorktreeSource  string `json:"worktree_source"`
+	WorktreeRemoved bool   `json:"worktree_removed"`
+	Paused          bool   `json:"paused"`
+	Notes           []Note `json:"notes"`
+	Runs            int    `json:"runs"`  // number of agent.spawn events
+	Group           string `json:"group"` // id of its run group, "" for none (FR-32)
 	// WorkflowRun is the run id of the workflow run the agent belongs to, ""
 	// for none; WorkflowLink is how it was linked: explicit (the harness
 	// named the run) or inferred (one run in flight), "" for none (FR-37).

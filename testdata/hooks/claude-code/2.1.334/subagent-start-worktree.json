@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000013",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000013.jsonl",
+  "cwd": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+  "prompt_id": "978fbbcf-f568-4212-9576-b2db9bbefcc3",
+  "agent_id": "ad0c1dc064091e2ad",
+  "agent_type": "wt-worker",
+  "hook_event_name": "SubagentStart"
+}

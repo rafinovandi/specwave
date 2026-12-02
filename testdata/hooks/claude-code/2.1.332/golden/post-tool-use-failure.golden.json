@@ -13,6 +13,7 @@
       "kind": "tool.fail",
       "payload": {
         "call_id": "toolu_01Nrs4gQHUsMePeXiQsZzgs5",
+        "cwd": "/workspace/project",
         "duration_ms": 660,
         "error": "Exit code 1",
         "input": {
@@ -42,6 +43,7 @@
       "kind": "tool.fail",
       "payload": {
         "call_id": "toolu_01Nrs4gQHUsMePeXiQsZzgs5",
+        "cwd": "/workspace/project",
         "duration_ms": 660,
         "error_hash": "1b906aadfe6deccf36e3f68ff883b4ab36d2218a5c5c808379b34ff18f38e7f2",
         "error_len": 11,

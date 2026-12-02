@@ -278,7 +278,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
 | FR-74 | In the "All changes" view, group changes into lanes by phase: no tasks, in progress, complete, archived. Counts and task progress come from `openspec list --json`. | P1 | Matches the CLI output. |
-| FR-75 | Show the worktree path (shortened) and branch on each agent card when the harness reports them, through the agent's `cwd`. The plugin does not register `WorktreeCreate`: a hook on it replaces Claude Code's worktree creation and must return the path (ARCHITECTURE §10, ADR-030). | P1 | Six parallel agents in six worktrees each show their own. |
+| FR-75 | Show the worktree path (shortened) and branch on each agent card when the harness reports them, through the agent's `cwd`; a `worktree.create` or `worktree.remove` event from any producer also sets and marks it (the branch only comes from such an event). The plugin does not register `WorktreeCreate`: a hook on it replaces Claude Code's worktree creation and must return the path (ARCHITECTURE §10, ADR-030). | P1 | Six parallel agents in six worktrees each show their own. |
 | FR-76 | Selecting a change on the board opens its crew view. | P1 | — |
 
 ### 5.10 Export, replay, demo

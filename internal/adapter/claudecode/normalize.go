@@ -283,7 +283,12 @@ func (a *Adapter) TranscriptPath(sessionID, agentID, hint string) string {
 //	PermissionRequest   approval.request
 //	Stop                note turn_end
 //	Notification        note notification
-//	anything else       note unknown_event with the raw payload
+//	anything else       note unknown_event with the raw payload (also
+//	                    WorktreeCreate and WorktreeRemove, which the plugin
+//	                    never registers, ADR-030)
+//
+// The tool events, agent.spawn and agent.stop carry the calling agent's cwd:
+// worktree labels come from it (FR-75), never from a worktree hook.
 //
 // Payload keys are harness-neutral (ARCHITECTURE §5): cwd, permission_mode,
 // source, reason, transcript_path, transcript_rejected, model, tool,
@@ -657,6 +662,9 @@ func (b *builder) tool(f fields, post bool) obj {
 	p := obj{}
 	p.put("tool", name)
 	p.put("call_id", short(f.str("tool_use_id")))
+	// The calling agent's working directory, which the projector turns into
+	// a worktree label when it is not the session root (FR-75, ADR-030).
+	p.put("cwd", cleanPath(f.str("cwd")))
 	p.put("summary", b.summary(name, in))
 	b.json(p, "input", f.raw("tool_input"))
 	if isAgentTool(name) {
@@ -722,6 +730,9 @@ var (
 func (b *builder) subagent(f fields) []event.Event {
 	if b.event == evSubagentStart {
 		p := obj{}
+		// cwd is the sub-agent's own working directory: the worktree for an
+		// isolation "worktree" agent (fixture 2.1.334, FR-75).
+		p.put("cwd", cleanPath(f.str("cwd")))
 		if hint := f.str("transcript_path"); hint != "" {
 			if path := b.a.TranscriptPath(b.session, b.agent.ID, hint); path != "" {
 				p["transcript_path"] = path
@@ -732,6 +743,7 @@ func (b *builder) subagent(f fields) []event.Event {
 		return b.one(event.KindAgentSpawn, p)
 	}
 	p := obj{"exit": "done"}
+	p.put("cwd", cleanPath(f.str("cwd")))
 	path := f.str("agent_transcript_path")
 	runID, workflow := workflowTranscript(path, b.session, b.agent.ID)
 	b.transcript(p, path, workflow || subagentTranscriptOK(path, b.session, b.agent.ID))

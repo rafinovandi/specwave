@@ -242,7 +242,7 @@ func TestTranscriptPathsRejected(t *testing.T) {
 	if p := payloadOf(t, mustNormalize(t, newTest(true), withFields(t, spawn, map[string]any{"transcript_path": "/w/../x.jsonl"}), meta)[0]); p["transcript_path"] != nil || p["transcript_rejected"] != true {
 		t.Errorf("spawn with bad hint: %v", p)
 	}
-	if p := payloadOf(t, mustNormalize(t, newTest(true), withFields(t, spawn, map[string]any{"transcript_path": nil}), meta)[0]); len(p) != 0 {
+	if p := payloadOf(t, mustNormalize(t, newTest(true), withFields(t, spawn, map[string]any{"transcript_path": nil}), meta)[0]); p["transcript_path"] != nil || p["transcript_rejected"] != nil {
 		t.Errorf("spawn without hint: %v", p)
 	}
 }

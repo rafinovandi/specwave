@@ -19,12 +19,14 @@ field that is not in a recorded fixture. Record every new payload as a fixture u
 `unknown_event` with the raw payload; with capture off only its hash, length, and top-level key
 names (FR-13). `SessionStart` and `SessionEnd` arrive through the `specwave hook` forwarder, all
 others as HTTP hooks (see Wiring below). A `WorktreeCreate`/`WorktreeRemove` payload that does arrive
-is an `unknown_event` note until `add-worktree-labels`, but the plugin never registers either event.
+stays an `unknown_event` note answered `{}` (`add-worktree-labels`, user decision 2026-12-02); the plugin never registers either event.
 
 **Never register `WorktreeCreate` (ADR-030).** A `WorktreeCreate` hook replaces Claude Code's own
 worktree creation: an HTTP hook must return `hookSpecificOutput.worktreePath`, and a failed hook or
 a missing path makes creation fail. `WorktreeRemove` fires only for worktrees such a hook created, so
-it is not registered either. Worktree labels (FR-75) come from the agent's `cwd`.
+it is not registered either. Worktree labels (FR-75) come from the agent's `cwd`. Live reference
+(checked 2026-12-02): `WorktreeCreate` input adds only `name` (a slug, no path), `WorktreeRemove` only
+`worktree_path`; no hook input has a branch field (RESEARCH §5.1).
 
 Common input fields: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `agent_id`,
 `agent_type`, `hook_event_name`, and in the live reference also `prompt_id`, `scratchpad_dir`
@@ -50,10 +52,10 @@ string literals elsewhere). `agent.id` = `agent_id`, else `main`; `agent.type` =
 | `UserPromptSubmit` | note `user_prompt` | `prompt` → `prompt`, `prompt_hash`, `prompt_len` |
 | `UserPromptSubmit`, prompt starts with `<task-notification>` (ids read outside `<result>` only) | note `task_notification` (never user input) | tags `task-id` → `child_id`, `tool-use-id` → `call_id`, `status`, `summary`, `result` → `text` |
 | `UserPromptExpansion` | note `skill` | `command_name` → `skill`, `expansion_type` → `expansion`, `command_source` → `source`, `command_args` → `args`, `prompt` |
-| `PreToolUse` / `PostToolUse` / `PostToolUseFailure` | `tool.pre` / `tool.post` / `tool.fail` | `tool_name` → `tool`, `tool_use_id` → `call_id`, `tool_input` → `input` + `summary`, `tool_response` → `output`, `duration_ms`, `error`, `is_interrupt` → `interrupted` |
+| `PreToolUse` / `PostToolUse` / `PostToolUseFailure` | `tool.pre` / `tool.post` / `tool.fail` | `cwd` (clean absolute only, FR-75), `tool_name` → `tool`, `tool_use_id` → `call_id`, `tool_input` → `input` + `summary`, `tool_response` → `output`, `duration_ms`, `error`, `is_interrupt` → `interrupted` |
 | Agent/Task tool, extra | same | `tool_input.subagent_type` → `child_type`, `.run_in_background` → `background`, `.prompt` → `prompt*`; post: `tool_response.agentId` → `child_id`, `.status` → `status` (`async_launched` for background) |
-| `SubagentStart` | `agent.spawn` | derived `transcript_path` (`<session>/subagents/agent-<id>.jsonl`) |
-| `SubagentStop` | `agent.stop` (`exit: "done"`) | `agent_transcript_path` → `transcript_path`, `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
+| `SubagentStart` | `agent.spawn` | `cwd`, derived `transcript_path` (`<session>/subagents/agent-<id>.jsonl`) |
+| `SubagentStop` | `agent.stop` (`exit: "done"`) | `cwd`, `agent_transcript_path` → `transcript_path`, `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
 | `TaskCreated` / `TaskCompleted` | `task.created` / `task.completed` | `task_id`, `task_subject` → `subject`, `task_description` → `text` |
 | `PermissionRequest` | `approval.request` | `request_id` = event id (no `tool_use_id` sent), `tool_name` → `tool`, `tool_input.command` → `command`, `tool_input` → `input` + `summary` |
 | `Stop` | note `turn_end` | `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
@@ -178,6 +180,16 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
   `Stop`). A background Agent's result arrives as a `UserPromptSubmit` whose `prompt` is a
   `<task-notification>` block, which is not user input (RESEARCH §5.8). `Notification` fires only in
   interactive sessions, not under `claude -p`.
+- `testdata/hooks/claude-code/2.1.334/` is partial (`add-worktree-labels`): an `isolation: "worktree"`
+  sub-agent's `SubagentStart`, `PreToolUse`, `PostToolUse`, `SubagentStop` all carry `cwd` =
+  `<root>/.claude/worktrees/agent-<agentId>`; the orchestrator's stay at the root; the `Agent` call has
+  `tool_input.isolation: "worktree"`; no branch anywhere (branch `worktree-agent-<agentId>` only in
+  model text). Also recorded through a throwaway hook (`worktree-*.json`, sessions `…0014`/`…0015`):
+  `WorktreeCreate` has only `name` (`agent-<agentId>` for a sub-agent, no `agent_id`), `WorktreeRemove`
+  only `worktree_path` (fired by `ExitWorktree`, not when a sub-agent ends); the orchestrator's
+  `EnterWorktree`/`ExitWorktree` move its own `cwd` into the worktree and back. Both payloads stay
+  `unknown_event` notes answered `{}` (user decision 2026-12-02); the plugin contract test exempts
+  these two events from "every recorded event is registered" (`neverRegistered`).
 - `testdata/hooks/claude-code/2.1.333/` is partial (listed in its `README.md`; `TestFixturesCoverFR10`
   requires the full FR-10 set only in `2.1.332/`): `pre-`/`post-tool-use-subagent-handback.json`,
   recorded in auto mode (`permission_mode: "auto"`), `tool_input.message` = the report,

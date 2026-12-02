@@ -13,6 +13,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_012RzVkL5HYpo5ivyK8Wa4hy",
+        "cwd": "/workspace/project",
         "input": {
           "query": "select:TaskCreate,TaskUpdate",
           "max_results": 5
@@ -39,6 +40,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_012RzVkL5HYpo5ivyK8Wa4hy",
+        "cwd": "/workspace/project",
         "input_hash": "cb628da773c42e7883f963d41742c227d61e9b4e333baf566fe48ff0305cd441",
         "input_len": 56,
         "summary": "ToolSearch",

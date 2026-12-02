@@ -1,0 +1,27 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000013",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000013.jsonl",
+  "cwd": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+  "prompt_id": "978fbbcf-f568-4212-9576-b2db9bbefcc3",
+  "permission_mode": "default",
+  "agent_id": "ad0c1dc064091e2ad",
+  "agent_type": "wt-worker",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "pwd",
+    "description": "Print working directory"
+  },
+  "tool_response": {
+    "stdout": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01VpUrCrddxgNRSCNM33PGMc",
+  "duration_ms": 17
+}

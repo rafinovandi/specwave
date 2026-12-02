@@ -13,6 +13,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "cwd": "/workspace/project",
         "input": {
           "name": "wf-two-phase"
         },
@@ -38,6 +39,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "cwd": "/workspace/project",
         "input_hash": "6f396194889bc85415007c706317be40933d172684470bc4ba3798e5a098e7b7",
         "input_len": 23,
         "summary": "Workflow",

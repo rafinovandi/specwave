@@ -18,6 +18,8 @@ export function agent(id: string, over: Partial<Agent> = {}): Agent {
     context_window: 0,
     worktree: '',
     branch: '',
+    worktree_source: '',
+    worktree_removed: false,
     paused: false,
     notes: [],
     runs: 1,

@@ -1,0 +1,20 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000013",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000013.jsonl",
+  "cwd": "/workspace/project",
+  "prompt_id": "978fbbcf-f568-4212-9576-b2db9bbefcc3",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Run pwd and git branch in worktree",
+    "prompt": "Run pwd and git branch in your isolated git worktree and report the results.",
+    "subagent_type": "wt-worker",
+    "run_in_background": false,
+    "isolation": "worktree"
+  },
+  "tool_use_id": "toolu_0133yQ5pQRxkmdrFGgLvkyKA"
+}

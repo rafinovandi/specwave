@@ -1,0 +1,42 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "ad0c1dc064091e2ad",
+        "type": "wt-worker"
+      },
+      "kind": "agent.spawn",
+      "payload": {
+        "cwd": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000013/subagents/agent-ad0c1dc064091e2ad.jsonl"
+      },
+      "raw_ref": "hook:SubagentStart#3e62e4ef77f188ec"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "ad0c1dc064091e2ad",
+        "type": "wt-worker"
+      },
+      "kind": "agent.spawn",
+      "payload": {
+        "cwd": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000013/subagents/agent-ad0c1dc064091e2ad.jsonl"
+      },
+      "raw_ref": "hook:SubagentStart#3e62e4ef77f188ec"
+    }
+  ]
+}
