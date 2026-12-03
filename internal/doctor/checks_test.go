@@ -451,8 +451,11 @@ func ExampleWrite() {
 
 // TestModesHostileName is the round 1 regression for the runtime-files fix
 // (SEC-05, FR-05): names under .specwave/ come from a cloned repository, so
-// the one fix doctor prints must be exactly one command whose only operand
-// is the offending entry, also when the project path holds a space.
+// the one fix doctor prints is either exactly one command whose only operand
+// is the offending entry, in every POSIX shell found on PATH (sh, dash,
+// bash, zsh, fish), or, for a name off the allowlist, the name-free find
+// fix. Running the fix in sh removes the link and nothing else, also when
+// the project path holds a space.
 func TestModesHostileName(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell")
@@ -469,6 +472,13 @@ func TestModesHostileName(t *testing.T) {
 		"-rf d & touch INJECTED | x",
 		"e\u202etouch INJECTED", // bidi override: printed as no name at all
 		"f\ntouch INJECTED",     // newline: printed as no name at all
+		`g\`,                    // backslash: an escape inside fish single quotes
+		`h\'`,                   // backslash before a quote: never closes in fish
+		`i\\j`,                  // two backslashes: one in fish, two in sh
+		`k"l`,                   // double quote
+		"m\u201cn\u201d",        // typographic quotes
+		"a b",                   // allowlisted: named, quoted
+		"plain-name_1.x",        // allowlisted: named, bare
 	} {
 		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
 			project := filepath.Join(t.TempDir(), "s5 proj g")
@@ -494,20 +504,28 @@ func TestModesHostileName(t *testing.T) {
 			}
 
 			rel := filepath.Join(brand.DirName, name)
-			if oneLine(rel) == rel {
-				// Parse the fix as the shell would and list its words.
-				cmd := exec.Command(sh, "-c", "set -- "+r.Fix+"\nprintf '%s\\0' \"$@\"")
-				cmd.Dir = project
-				out, err := cmd.Output()
-				if err != nil {
-					t.Fatalf("fix %q does not parse: %v", r.Fix, err)
+			if printableName(rel) {
+				// Parse the fix as each shell would and list its words.
+				for _, sh := range posixShells(t) {
+					cmd := exec.Command(sh[0], append(sh[1:], "printf '<%s>\\n' "+r.Fix)...)
+					cmd.Dir = project
+					out, err := cmd.Output()
+					if err != nil {
+						t.Fatalf("%s: fix %q does not parse: %v", sh[0], r.Fix, err)
+					}
+					words := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+					want := []string{"<rm>", "<-f>", "<" + rel + ">"}
+					if fmt.Sprint(words) != fmt.Sprint(want) || len(words) != 3 {
+						t.Errorf("%s: fix %q parses as %q, want exactly %q", sh[0], r.Fix, words, want)
+					}
 				}
-				words := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
-				if want := []string{"rm", "-f", rel}; fmt.Sprint(words) != fmt.Sprint(want) || len(words) != 3 {
-					t.Errorf("fix %q parses as %q, want exactly %q", r.Fix, words, want)
+			} else {
+				if r.Fix != "find .specwave ! -type d ! -type f -exec rm -f {} +" {
+					t.Errorf("fix for an unprintable name = %q, want the name-free find fix", r.Fix)
 				}
-			} else if strings.ContainsAny(r.Fix, "\u202e\n") || strings.Contains(r.Fix, "INJECTED") {
-				t.Errorf("fix names an unprintable entry: %q", r.Fix)
+				if strings.Contains(r.Fix, name) {
+					t.Errorf("fix names an unprintable entry: %q", r.Fix)
+				}
 			}
 			if _, err := os.Stat(filepath.Join(project, "INJECTED")); err == nil {
 				t.Fatal("parsing the fix ran an injected command")
@@ -534,6 +552,31 @@ func TestModesHostileName(t *testing.T) {
 	}
 }
 
+// posixShells lists the shells on PATH that TestModesHostileName parses a
+// fix with, each as a command that takes a script after its arguments, with
+// no startup files read. It logs which ones ran.
+func posixShells(t *testing.T) [][]string {
+	t.Helper()
+	var found [][]string
+	var names []string
+	for _, sh := range [][]string{
+		{"sh", "-c"},
+		{"dash", "-c"},
+		{"bash", "--norc", "--noprofile", "-c"},
+		{"zsh", "-f", "-c"},
+		{"fish", "--no-config", "-c"},
+	} {
+		p, err := exec.LookPath(sh[0])
+		if err != nil {
+			continue
+		}
+		found = append(found, append([]string{p}, sh[1:]...))
+		names = append(names, sh[0])
+	}
+	t.Logf("shells: %s", strings.Join(names, " "))
+	return found
+}
+
 // TestRefusedFix covers the server health fix for a runtime entry the
 // server refuses (FR-05, SEC-05): it removes the entry without following
 // it, and is never a chmod, which repairs none of these and, through a
@@ -557,7 +600,27 @@ func TestRefusedFix(t *testing.T) {
 		{"windows", Entry{Path: `.specwave\run\server.json`}, `del ".specwave\run\server.json"`},
 		{"windows", Entry{Path: `.specwave\run`, Dir: true}, `rmdir /S ".specwave\run"`},
 		{"windows", Entry{Path: `.specwave\$(x)`, Dir: true}, "dir /AL /S .specwave"},
+		{"linux", Entry{Path: `.specwave/x\'`, Dir: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: `.specwave/a\b`, Dir: true, Foreign: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: ".specwave/it's", Dir: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: `.specwave/a"b`, Dir: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: ".specwave/$x", Dir: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: ".specwave/a`b`", Dir: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: ".specwave/caf\u00e9", Dir: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: "-x", Dir: true}, "ls -laR .specwave"},
+		{"linux", Entry{Path: ".specwave/it's"}, "find .specwave ! -type d ! -type f -exec rm -f {} +"},
+		{"windows", Entry{Path: `.specwave\a b`, Dir: true}, `rmdir /S ".specwave\a b"`},
+		{"windows", Entry{Path: ".specwave\\a\u201cb\u201d", Dir: true}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: ".specwave\\a\u201eb", Dir: true}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: ".specwave\\a\u2018b\u2019", Dir: true}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: ".specwave\\caf\u00e9", Dir: true}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: ".specwave\\a\u201cb", LinkToDir: true}, "dir /AL /S .specwave"},
 		{"windows", Entry{}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: `.specwave\x `, Dir: true}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: `.specwave\x.`, Dir: true}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: `.specwave\run \x`, Dir: true, Foreign: true}, "dir /AL /S .specwave"},
+		{"windows", Entry{Path: `.specwave\x `, LinkToDir: true}, "dir /AL /S .specwave"},
+		{"linux", Entry{Path: ".specwave/x.", Dir: true}, "rm -r .specwave/x."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.goos+" "+tt.e.Path, func(t *testing.T) {
@@ -614,9 +677,14 @@ func TestLinksToDir(t *testing.T) {
 	}
 }
 
-// TestRemoveFix covers the quoting of the remove fix for each target shell
-// (FR-05, SEC-05; SEC review, rounds 1 and 2).
+// TestRemoveFix covers the remove fix for each target shell (FR-05,
+// SEC-05; SEC review rounds 1 and 2, and the archive review): a name is
+// printed only when every rune is on the allowlist, else the fix names no
+// entry. Nothing is escaped, since fish reads \' and \\ inside single
+// quotes and PowerShell reads the typographic quotes as quotes.
 func TestRemoveFix(t *testing.T) {
+	const find = "find .specwave ! -type d ! -type f -exec rm -f {} +"
+	const dirAL = "dir /AL /S .specwave"
 	tests := []struct {
 		goos, rel string
 		dir       bool
@@ -624,25 +692,151 @@ func TestRemoveFix(t *testing.T) {
 	}{
 		{"linux", ".specwave/run/server.json", false, "rm -f .specwave/run/server.json"},
 		{"linux", ".specwave/a b", false, `rm -f '.specwave/a b'`},
-		{"linux", ".specwave/it's", false, `rm -f '.specwave/it'\''s'`},
-		{"linux", ".specwave/a;echo x;#", false, `rm -f '.specwave/a;echo x;#'`},
-		{"linux", "-x", false, `rm -f '-x'`},
-		{"darwin", ".specwave/\u009bx", false, "find .specwave ! -type d ! -type f -exec rm -f {} +"},
+		{"linux", ".specwave/run/a b", false, `rm -f '.specwave/run/a b'`},
+		{"darwin", "my proj/.specwave/x", false, `rm -f 'my proj/.specwave/x'`},
+		{"linux", `.specwave/x\'`, false, find},
+		{"linux", `.specwave/a\\b`, false, find},
+		{"linux", `.specwave/a\b`, false, find},
+		{"linux", ".specwave/it's", false, find},
+		{"linux", `.specwave/a"b`, false, find},
+		{"linux", ".specwave/a;echo x;#", false, find},
+		{"linux", "-x", false, find},
+		{"linux", "", false, find},
+		{"linux", ".specwave/caf\u00e9", false, find},
+		{"linux", ".specwave/a\u201cb\u201d", false, find},
+		{"linux", ".specwave/a+b", false, find},
+		{"darwin", ".specwave/\u009bx", false, find},
 		{"windows", `.specwave\run\server.json`, false, `del ".specwave\run\server.json"`},
-		{"windows", `.specwave\a & echo x`, false, `del ".specwave\a & echo x"`},
+		{"windows", `.specwave\a b`, false, `del ".specwave\a b"`},
+		{"windows", `.specwave\a b`, true, `rmdir ".specwave\a b"`},
+		{"windows", `.specwave\a & echo x`, false, dirAL},
 		{"windows", `.specwave\cache`, true, `rmdir ".specwave\cache"`},
-		{"windows", `.specwave\%PATH%`, false, "dir /AL /S .specwave"},
-		{"windows", `.specwave\a!b`, true, "dir /AL /S .specwave"},
-		{"windows", ".specwave\\a\u202eb", false, "dir /AL /S .specwave"},
-		{"windows", `.specwave\$(calc)`, true, "dir /AL /S .specwave"},
-		{"windows", ".specwave\\a`b", false, "dir /AL /S .specwave"},
-		{"windows", `.specwave\a[1]`, false, "dir /AL /S .specwave"},
+		{"windows", `.specwave\%PATH%`, false, dirAL},
+		{"windows", `.specwave\a!b`, true, dirAL},
+		{"windows", ".specwave\\a\u202eb", false, dirAL},
+		{"windows", `.specwave\$(calc)`, true, dirAL},
+		{"windows", ".specwave\\a`b", false, dirAL},
+		{"windows", `.specwave\a[1]`, false, dirAL},
+		{"windows", ".specwave\\a\u201cb\u201d", false, dirAL},
+		{"windows", ".specwave\\a\u201cb\u201d", true, dirAL},
+		{"windows", ".specwave\\a\u201eb", false, dirAL},
+		{"windows", ".specwave\\a\u201eb", true, dirAL},
+		{"windows", ".specwave\\a\u2018b\u2019", false, dirAL},
+		{"windows", ".specwave\\a\u2018b\u2019", true, dirAL},
+		{"windows", ".specwave\\a\u201ab\u201b", false, dirAL},
+		{"windows", ".specwave\\it's", false, dirAL},
+		{"windows", "-x", true, dirAL},
+		// Win32 strips a trailing space or dot from each path part, so
+		// these would name a neighbouring entry (stage 5 F2).
+		{"windows", `.specwave\x `, false, dirAL},
+		{"windows", `.specwave\x `, true, dirAL},
+		{"windows", `.specwave\x.`, false, dirAL},
+		{"windows", `.specwave\x.`, true, dirAL},
+		{"windows", `.specwave\run \server.json`, false, dirAL},
+		{"windows", `.specwave\run.\server.json`, false, dirAL},
+		{"windows", `.specwave/x.`, false, dirAL},
+		{"windows", `.specwave\..`, true, dirAL},
+		{"windows", `.specwave\.x`, false, `del ".specwave\.x"`},
+		{"windows", `.specwave\a.b`, false, `del ".specwave\a.b"`},
+		{"linux", ".specwave/x ", false, `rm -f '.specwave/x '`},
+		{"linux", ".specwave/x.", false, "rm -f .specwave/x."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.goos+" "+tt.rel, func(t *testing.T) {
 			withGOOS(t, tt.goos)
-			if got := removeFix(tt.rel, tt.dir); got != tt.want {
+			got := removeFix(tt.rel, tt.dir)
+			if got != tt.want {
 				t.Errorf("removeFix(%q, %v) = %q, want %q", tt.rel, tt.dir, got, tt.want)
+			}
+			if (got == find || got == dirAL) == printableName(tt.rel) {
+				t.Errorf("removeFix(%q) = %q disagrees with printableName = %v", tt.rel, got, printableName(tt.rel))
+			}
+		})
+	}
+}
+
+// TestPrintableName pins the allowlist behind every remove fix (FR-05,
+// SEC-05, design D1 to D4): ASCII letters and digits, . _ - /, the space,
+// and \ on Windows only; never empty, never a leading -.
+func TestPrintableName(t *testing.T) {
+	both := []struct {
+		rel  string
+		want bool
+	}{
+		{"ABCXYZ", true},
+		{"abcxyz", true},
+		{"0189", true},
+		{".specwave/run/server.json", true},
+		{"a_b-c.d", true},
+		{"my proj/.specwave", true},
+		{"a-", true},
+		{"", false},
+		{"-x", false},
+		{"-", false},
+		{"it's", false},
+		{`a"b`, false},
+		{"a\u2018b", false}, // PowerShell single quotes U+2018..U+201B
+		{"a\u2019b", false},
+		{"a\u201ab", false},
+		{"a\u201bb", false},
+		{"a\u201cb", false}, // PowerShell double quotes U+201C..U+201E
+		{"a\u201db", false},
+		{"a\u201eb", false},
+		{"%PATH%", false},
+		{"a!b", false},
+		{"$x", false},
+		{"a`b", false},
+		{"a[1]", false},
+		{"a;b", false},
+		{"a*", false},
+		{"~/x", false},
+		{"a+b", false},
+		{"caf\u00e9", false},
+		{"a\x01b", false},
+		{"a\tb", false},
+		{"a\nb", false},
+		{"a\u202eb", false}, // right-to-left override
+		{"a\u00a0b", false}, // no-break space, not the space
+		{"a\uff0fb", false}, // fullwidth solidus, not /
+		{"a\xffb", false},
+	}
+	for _, os := range []string{"linux", "darwin", "windows"} {
+		for _, tt := range both {
+			t.Run(fmt.Sprintf("%s %q", os, tt.rel), func(t *testing.T) {
+				withGOOS(t, os)
+				if got := printableName(tt.rel); got != tt.want {
+					t.Errorf("printableName(%q) = %v, want %v", tt.rel, got, tt.want)
+				}
+			})
+		}
+	}
+	for _, tt := range []struct {
+		os, rel string
+		want    bool
+	}{
+		{"linux", `a\b`, false},
+		{"darwin", `x\'`, false},
+		{"linux", `.specwave\run`, false},
+		{"windows", `.specwave\run\server.json`, true},
+		{"windows", `.specwave\a b`, true},
+		{"windows", `x\'`, false},
+		{"windows", `-\x`, false},
+		{"windows", `.specwave\x `, false},
+		{"windows", `.specwave\x.`, false},
+		{"windows", `.specwave\x\ `, false},
+		{"windows", `.specwave\..\x`, false},
+		{"windows", `.specwave\.\x`, false},
+		{"windows", `x./y`, false},
+		{"windows", `.specwave`, true},
+		{"windows", `.specwave\.cache\a.b`, true},
+		{"windows", `.specwave\a b\c`, true},
+		{"linux", ".specwave/x ", true},
+		{"linux", ".specwave/x.", true},
+	} {
+		t.Run(fmt.Sprintf("%s %q", tt.os, tt.rel), func(t *testing.T) {
+			withGOOS(t, tt.os)
+			if got := printableName(tt.rel); got != tt.want {
+				t.Errorf("printableName(%q) = %v, want %v", tt.rel, got, tt.want)
 			}
 		})
 	}

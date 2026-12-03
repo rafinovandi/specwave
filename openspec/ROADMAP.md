@@ -112,6 +112,7 @@ Changes found after the 40 v0.1 changes were archived. Each keeps its own row he
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
 | 41 | `fix-npx-bare-docs` | `npm-launcher` (MODIFIED: "Pass arguments and exit code through", scenario "No arguments") | FR-02, TRD §4.1 and §7.3 `open_browser`; user decision 2026-12-03: keep the code, change the documents. A bare `npx @santekno/specwave` passes no arguments, prints the usage and exits `2`; the live dashboard is `npx @santekno/specwave serve`. README, `npm/README.md`, TRD, CONFIG, ARCHITECTURE §10 and ADR-027 (decision unchanged, corrected command, dated note) are corrected; a launcher test pins zero-argument pass-through. No code behaviour change, no new ADR or risk | release-engineer (+ docs-keeper) | 36, 02 (both archived) |
+| 42 | `fix-doctor-remove-quoting` | `cli-diagnostics` (delta) | FR-05, SEC-05: the remove fix for a refused `.specwave/` entry names it only when every character is on an ASCII allowlist (letters, digits, `. _ - /`, the platform separator, space; no leading `-`), else the name-free fix; replaces the POSIX single-quote escaping that fish misreads and the Windows deny list that missed the typographic quotes (security follow-up from the `add-cli-diagnostics` archive review) — **SEC** | go-backend | 32 (archived) |
 
 ## Release gate
 

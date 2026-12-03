@@ -27,7 +27,11 @@ const ConfigFile = "config.yaml"
 // and never follows a link. A missing root passes: nothing has been
 // written yet. On Windows the Unix mode bits mean nothing, so it only looks
 // for links. Entries are named relative to the project directory (the
-// parent of root, where doctor runs), and a fix that names one quotes it.
+// parent of root, where doctor runs). A fix names an entry only when
+// printableName accepts it (ASCII letters and digits, . _ - /, the space,
+// \ on Windows, no leading -, and on Windows no part ending in a space or
+// a dot); any other entry gets a fix that names none (removeFix,
+// removeDirFix).
 func Modes(root string) Result {
 	fi, err := os.Lstat(root)
 	if errors.Is(err, fs.ErrNotExist) {
