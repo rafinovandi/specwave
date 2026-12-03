@@ -13,31 +13,45 @@
 // How a failure is made while the server keeps its token: a loopback proxy
 // (support/proxy.ts) cuts the open stream mid-flight, holds the reconnect, or
 // refuses it. page.route answers a stream only where the real server never
-// sends what the scenario needs (an event at or before the cursor). No panel
-// renders the store yet (add-crew-canvas and later), so the store's cursor is
-// read where the client sends it: the Last-Event-ID of its next reconnect.
+// sends what the scenario needs (an event at or before the cursor). The store's
+// cursor is read where the client sends it, the Last-Event-ID of its next
+// reconnect: no panel shows a cursor.
+//
+// `specwave demo` (add-demo-session) is a second server the two token tests
+// also run against: the demo link carries `#token=<token>&replay=<speed>`, and
+// the replay driver must keep the token exactly as the live one does (SEC-02:
+// in memory only, never in a URL, storage, or the page). Each starts its own
+// demo from a scratch project directory on a clean machine (support/demo.ts:
+// a PATH with only fake openspec and claude, an empty HOME, no egress on
+// macOS), --port 0, never 4777, and leaves the directory empty.
 //
 // Not in e2e (covered elsewhere):
 // - "Golden session folds identically": web/src/state/parity.test.ts folds
 //   every testdata/sessions log in TypeScript; go test ./internal/project
-//   (TestGoldenSessions) holds the Go side.
+//   (TestGoldenSessions) holds the Go side. The demo session is one of those
+//   goldens (demo.expected.json) and is rendered in a browser by
+//   demo-session › Demo content is complete (add-demo-session spec).
 // - "Unknown event kind": web/src/state/store.test.ts › unknown kinds (NFR-07)
-//   and the goldens in both languages; nothing renders the state yet.
+//   and the goldens in both languages; a live server never sends one (hook
+//   ingest turns an unknown event into a `note`) and a replayed one only moves
+//   the cursor, which no panel shows.
 // - "Strings the browser reads differently from the server": parity.test.ts ›
 //   utf8-replacement and parity-hazards; Go TestGoldenSessions/utf8-replacement.
 // - "OpenSpec status and the CLI over inference": store.test.ts › change.sync
 //   and stage events (FR-22 to FR-26) and parity.test.ts › reconcile-basic,
 //   reconcile-hazards, reconcile-precedence; Go TestGoldenSessions/reconcile-*
-//   and internal/project sync_test.go. No panel renders stages yet.
+//   and internal/project sync_test.go. The stage pipeline region is empty on
+//   this base (add-stage-pipeline-ui), so no view shows the statuses.
 // - "Burst of events": web/src/state/stream.test.ts › batching and latency
 //   (200 events/s, each shown within 1 s of its publish time); a burst against
 //   the real server is a load run, outside this spec.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Page, Route, TestInfo } from '@playwright/test';
 import { NAME } from '../../src/brand';
 import { expect, settle, test } from '../support/fixtures';
+import { cleanMachine, startDemo, toolsRun, type CleanMachine, type DemoServer } from '../support/demo';
 import { startProxy } from '../support/proxy';
 import { outRoot, repoRoot } from '../support/server';
 
@@ -284,6 +298,45 @@ async function open(page: Page, url: string): Promise<void> {
   expect(res?.status(), 'GET / status').toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: msg('app.title') })).toBeVisible();
   await settle(page);
+}
+
+// -------------------------------------------------------------------- demo
+
+let machine: CleanMachine | undefined;
+
+/**
+ * Runs `specwave demo --open=false` (the bundled session, a read-only replay)
+ * from an empty scratch project directory on the clean machine, calls `run`
+ * with it, then interrupts it and checks it exited 0, ran no tool, and wrote
+ * no file (FR-73). --open=false: open_browser defaults to true, and the
+ * browser under test is Playwright's, never the user's.
+ */
+async function withDemo<T>(info: TestInfo, tag: string, run: (srv: DemoServer) => Promise<T>): Promise<T> {
+  machine ??= cleanMachine(join(OUT, 'demo', 'clean-machine'));
+  const project = join(OUT, 'demo', `${info.project.name}-${tag}`);
+  rmSync(project, { recursive: true, force: true });
+  mkdirSync(project, { recursive: true });
+  const srv = await startDemo(['demo', '--open=false'], project, machine);
+  expect(srv.port, 'a free port, never the live server port').not.toBe(4777);
+  let result: T;
+  try {
+    result = await run(srv);
+  } catch (err) {
+    await srv.stop();
+    throw err;
+  }
+  expect(await srv.stop(), 'demo exit code after an interrupt').toBe(0);
+  expect(toolsRun(machine), 'tools the demo ran').toEqual([]);
+  expect(readdirSync(project), 'files the demo wrote').toEqual([]);
+  return result;
+}
+
+/** Opens a demo link: the replay controls show once the recording is loaded. */
+async function openDemoLink(page: Page, link: string): Promise<void> {
+  const res = await page.goto(link);
+  expect(res?.status(), 'GET / status').toBe(200);
+  await expect(page.getByRole('heading', { level: 1, name: msg('app.title') })).toBeVisible();
+  await expect(page.getByTestId('replay-controls'), 'replay controls (the demo loaded)').toBeVisible({ timeout: 20_000 });
 }
 
 // ------------------------------------------------------------------ tests
@@ -781,6 +834,40 @@ test('dashboard-live-state › Token not persisted', { tag: ['@SEC-02'] }, async
     for (const c of w.calls) expect(c.url, c.path).not.toContain(token);
     expect(readFileSync(SERVER_LOG, 'utf8'), 'server log').not.toContain(token);
   });
+
+  await withDemo(info, 'token', async (srv) => {
+    const dw = await watch(page);
+    const seen = requests.length;
+
+    await step('WHEN the dashboard is opened from the link `specwave demo` printed, which carries the token and the replay speed in the fragment', async () => {
+      await page.goto('about:blank'); // a new document
+      await openDemoLink(page, srv.link);
+      await expectShown(page, 'connected');
+    });
+
+    await step('THEN the address bar keeps only the replay speed, the page does not hold the token, and neither storage nor cookies do', async () => {
+      expect(page.url()).toBe(`${srv.base}/#replay=${srv.speed}`);
+      expect(await page.evaluate(() => document.documentElement.outerHTML), 'not in the page').not.toContain(srv.token);
+      const stores = await page.evaluate(() => ({
+        local: JSON.stringify({ ...localStorage }),
+        session: JSON.stringify({ ...sessionStorage }),
+        cookie: document.cookie,
+      }));
+      for (const [where, value] of Object.entries(stores)) expect(value, where).not.toContain(srv.token);
+      expect(await page.context().cookies()).toEqual([]);
+      expect(JSON.stringify(await page.context().storageState()), 'storage state').not.toContain(srv.token);
+      await scanView('demo, token removed from the address bar');
+    });
+
+    await step('THEN the demo server receives the token only as an Authorization: Bearer header, never in a URL', async () => {
+      expect(streams(dw).length, 'the recording is read from /v1/stream').toBeGreaterThanOrEqual(1);
+      for (const c of dw.calls) {
+        expect(c.authorization, c.path).toBe(`Bearer ${srv.token}`);
+        expect(c.url, c.path).not.toContain(srv.token);
+      }
+      for (const r of requests.slice(seen)) expect(r, 'what the demo server sees of the URL').not.toContain(srv.token);
+    });
+  });
 });
 
 test('dashboard-live-state › Page opened without a token', { tag: ['@SEC-02', '@FR-83'] }, async ({ page, step, scanView, baseURL }, info) => {
@@ -820,5 +907,25 @@ test('dashboard-live-state › Page opened without a token', { tag: ['@SEC-02', 
     await page.waitForTimeout(1000);
     expect(w.calls.length, 'no /v1/ request after the reload').toBe(before);
     await scanView('offline after a reload');
+  });
+
+  await withDemo(info, 'notoken', async (srv) => {
+    const dw = await watch(page);
+
+    await step('WHEN a demo link is opened with the replay speed but no token', async () => {
+      await page.goto('about:blank');
+      const res = await page.goto(`${srv.base}/#replay=${srv.speed}`);
+      expect(res?.status(), 'GET / status').toBe(200);
+      await expect(page.getByRole('heading', { level: 1, name: msg('app.title') })).toBeVisible();
+      await settle(page);
+    });
+
+    await step('THEN it makes no request for session data, and the indicator shows Offline with the instruction to open the dashboard link again', async () => {
+      await expectShown(page, 'offline');
+      await expect(hint(page)).toHaveText(msg('conn.hint.no-token'));
+      await page.waitForTimeout(1000);
+      expect(dw.calls, 'no /v1/ request').toEqual([]);
+      await scanView('demo, offline, no token');
+    });
   });
 });
