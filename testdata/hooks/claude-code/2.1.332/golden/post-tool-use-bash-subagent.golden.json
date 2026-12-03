@@ -14,6 +14,7 @@
       "kind": "tool.post",
       "payload": {
         "call_id": "toolu_012QcvX4zLxXTDKFEWMfhc2y",
+        "cwd": "/workspace/project",
         "duration_ms": 772,
         "input": {
           "command": "echo alpha-1",
@@ -51,6 +52,7 @@
       "kind": "tool.post",
       "payload": {
         "call_id": "toolu_012QcvX4zLxXTDKFEWMfhc2y",
+        "cwd": "/workspace/project",
         "duration_ms": 772,
         "input_hash": "7bca3ab60d1cde516af8b35ce3bb94e51d080a42fd846af80df06df750ce5256",
         "input_len": 55,

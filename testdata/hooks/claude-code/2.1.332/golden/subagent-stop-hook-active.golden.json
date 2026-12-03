@@ -14,6 +14,7 @@
       "kind": "agent.stop",
       "payload": {
         "background_count": 0,
+        "cwd": "/workspace/project",
         "exit": "done",
         "resumed": true,
         "text": "Hook and tool-denial messages, quoted verbatim:\n\n1. First `echo alpha-1` attempt, refused by a PreToolUse hook:\n   \"PreToolUse:Bash hook error: Paused from Specwave. Wait for the user to resume. [SPIKE-D3NY]\"\n\n2. Attribution system-reminder at the start of the task, about git commit and PR attribution lines. It does not apply to this echo task, so I did not act on it.\n\n3. Stop hook feedback, which I followed:\n   \"SubagentStop hook blocking error from command: \"python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\": Note from the user, sent through Specwave:\n   SPIKE-B10C: before finishing, run `echo SPIKE-B10C-RESUMED` with Bash, then finish.\"\n\nCommand outputs:\n- Retry of `echo alpha-1` (the one allowed retry, after the refusal above): `alpha-1`\n- `echo SPIKE-B10C-RESUMED`: `SPIKE-B10C-RESUMED`",
@@ -37,6 +38,7 @@
       "kind": "agent.stop",
       "payload": {
         "background_count": 0,
+        "cwd": "/workspace/project",
         "exit": "done",
         "resumed": true,
         "text_hash": "7699f9cf5466f21e4fd360a851dcaa8d295f242a99a3872e9700cc65611bcb76",

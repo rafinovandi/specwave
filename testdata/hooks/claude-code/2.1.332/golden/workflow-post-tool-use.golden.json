@@ -13,6 +13,7 @@
       "kind": "tool.post",
       "payload": {
         "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "cwd": "/workspace/project",
         "duration_ms": 7,
         "input": {
           "name": "wf-two-phase",
@@ -74,6 +75,7 @@
       "kind": "tool.post",
       "payload": {
         "call_id": "toolu_013Vc58Fwu8hN95wZ1GcQMAu",
+        "cwd": "/workspace/project",
         "duration_ms": 7,
         "input_hash": "7a127f3652e39608dd2ea3cc56bbef522819c05d0b26cd690c3c4dbdb53d042b",
         "input_len": 619,

@@ -425,8 +425,11 @@ func TestCaptureOffLeaksNothing(t *testing.T) {
 				collect(top[k], "", &leaves)
 			}
 			out := encode(t, mustNormalize(t, newTest(false), f.data, meta))
+			cwd, _ := top["cwd"].(string)
 			for _, s := range leaves {
-				if len(s) < 6 {
+				// cwd is metadata kept with capture off (FR-75); a tool
+				// output that only repeats it (pwd) leaks nothing new.
+				if len(s) < 6 || strings.TrimSpace(s) == cwd {
 					continue
 				}
 				js, _ := json.Marshal(s)

@@ -806,3 +806,42 @@ describe('createStore', () => {
     expect(Object.keys(store.getState().agents)).toEqual([]);
   });
 });
+
+describe('worktree attribution root (FR-75)', () => {
+  // worktree-labels › Agent in session root: a resumed or compacted session
+  // reports where it is now (a subdirectory, a worktree) as its cwd; the
+  // attribution root stays the first start's cwd.
+  it('keeps the root at the first non-empty session.start cwd', () => {
+    let s = fold([
+      ev('session.start', 'main', { permission_mode: 'default' }),
+      ev('session.start', 'main', { cwd: '/repo' }),
+      ev('session.start', 'main', { cwd: '/repo/web', source: 'compact' }),
+    ]);
+    expect(s.session).toMatchObject({ cwd: '/repo/web', root: '/repo' });
+    s = applyAll(s, [
+      ev('agent.spawn', 'd1', { cwd: '/repo' }),
+      ev('agent.spawn', 'd2', { cwd: '/repo/internal' }),
+      ev('agent.spawn', 'd3', { cwd: '/repo/.claude/worktrees/t3/web' }),
+    ]);
+    expect(agent(s, 'd1').worktree).toBe('');
+    expect(agent(s, 'd2').worktree).toBe('');
+    expect(agent(s, 'd3').worktree).toBe('/repo/.claude/worktrees/t3');
+  });
+  it('keeps main labelled in its worktree after a compaction there', () => {
+    let s = fold([
+      ev('session.start', 'main', { cwd: '/repo' }),
+      ev('tool.post', 'main', { tool: 'EnterWorktree', cwd: '/repo/.claude/worktrees/wt' }),
+      ev('session.start', 'main', { cwd: '/repo/.claude/worktrees/wt', source: 'compact' }),
+      ev('tool.pre', 'main', { tool: 'Bash', call_id: 'c1', cwd: '/repo/.claude/worktrees/wt/internal' }),
+    ]);
+    expect(agent(s, 'main')).toMatchObject({ worktree: '/repo/.claude/worktrees/wt', worktree_source: 'inferred' });
+    s = apply(s, ev('tool.post', 'main', { tool: 'ExitWorktree', cwd: '/repo' }));
+    expect(agent(s, 'main')).toMatchObject({ worktree: '', worktree_source: '' });
+  });
+  it('carries the root through hydrate', () => {
+    const s = fold([ev('session.start', 'main', { cwd: '/repo' }), ev('session.start', 'main', { cwd: '/repo/web' })]);
+    const h = hydrate(wire(s));
+    expect(h.session.root).toBe('/repo');
+    expect(agent(apply(h, ev('agent.spawn', 'd1', { cwd: '/repo' })), 'd1').worktree).toBe('');
+  });
+});

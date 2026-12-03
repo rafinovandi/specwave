@@ -14,6 +14,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_01GfLR8cwYjsbS6ix7Zpd3mT",
+        "cwd": "/workspace/project",
         "input": {
           "command": "echo wf-alpha",
           "description": "Echo test string"
@@ -41,6 +42,7 @@
       "kind": "tool.pre",
       "payload": {
         "call_id": "toolu_01GfLR8cwYjsbS6ix7Zpd3mT",
+        "cwd": "/workspace/project",
         "input_hash": "d2f1e490d7e4702f4ed64fe33c15a8ac2bd3af00f944055c11014a18118bfb74",
         "input_len": 60,
         "summary": "Bash",

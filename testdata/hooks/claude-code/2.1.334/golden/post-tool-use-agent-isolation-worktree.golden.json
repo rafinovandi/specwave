@@ -1,0 +1,144 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_0133yQ5pQRxkmdrFGgLvkyKA",
+        "child_id": "ad0c1dc064091e2ad",
+        "child_type": "wt-worker",
+        "cwd": "/workspace/project",
+        "duration_ms": 3671,
+        "input": {
+          "description": "Run pwd and git branch in worktree",
+          "prompt": "Run pwd and git branch in your isolated git worktree and report the results.",
+          "subagent_type": "wt-worker",
+          "run_in_background": false,
+          "isolation": "worktree"
+        },
+        "input_hash": "5ca09974ab7c6f19badaa53439fafa7bd3d7bfc46d6c4bddd77a7eebc4de3cf0",
+        "input_len": 217,
+        "output": {
+          "status": "completed",
+          "prompt": "Run pwd and git branch in your isolated git worktree and report the results.",
+          "agentId": "ad0c1dc064091e2ad",
+          "agentType": "wt-worker",
+          "toolsUsed": [
+            "Bash"
+          ],
+          "harnessNoteCount": 1,
+          "harnessTailCount": 0,
+          "harnessSectionHash": "7d14dfe8705d8ad3",
+          "content": [
+            {
+              "type": "text",
+              "text": "\u003ctools-used-before-summary\u003eBash\u003c/tools-used-before-summary\u003e\n"
+            },
+            {
+              "type": "text",
+              "text": "Here are the outputs of the two commands.\n\n`pwd`:\n```\n/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad\n```\n\n`git branch --show-current`:\n```\nworktree-agent-ad0c1dc064091e2ad\n```"
+            }
+          ],
+          "resolvedModel": "claude-sonnet-5-5",
+          "totalDurationMs": 3670,
+          "totalTokens": 4191,
+          "totalToolUseCount": 2,
+          "usage": {
+            "output_tokens_details": {
+              "thinking_tokens": 0
+            },
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 341,
+            "cache_read_input_tokens": 3670,
+            "output_tokens": 178,
+            "server_tool_use": {
+              "web_search_requests": 0,
+              "web_fetch_requests": 0
+            },
+            "service_tier": "standard",
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 341
+            },
+            "inference_geo": "global",
+            "iterations": [
+              {
+                "input_tokens": 2,
+                "output_tokens": 178,
+                "cache_read_input_tokens": 3670,
+                "cache_creation_input_tokens": 341,
+                "cache_creation": {
+                  "ephemeral_5m_input_tokens": 341,
+                  "ephemeral_1h_input_tokens": 0
+                },
+                "type": "message"
+              }
+            ],
+            "speed": "standard",
+            "fallback_credit": null
+          },
+          "toolStats": {
+            "readCount": 0,
+            "searchCount": 0,
+            "bashCount": 2,
+            "editFileCount": 0,
+            "linesAdded": 0,
+            "linesRemoved": 0,
+            "otherToolCount": 0
+          },
+          "canContinueAgent": true
+        },
+        "output_hash": "1e24b3af57b867dbb1227d53b8391989f81323f8fed028826348a8380b6610f8",
+        "output_len": 1458,
+        "prompt": "Run pwd and git branch in your isolated git worktree and report the results.",
+        "prompt_hash": "30c3de1cde640281cd8555d3e0c3e4f440dc0922c028e93fe1f01810292f3cfe",
+        "prompt_len": 76,
+        "status": "completed",
+        "summary": "Run pwd and git branch in worktree",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PostToolUse#cd2b3c1013627237"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "main"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "background": false,
+        "call_id": "toolu_0133yQ5pQRxkmdrFGgLvkyKA",
+        "child_id": "ad0c1dc064091e2ad",
+        "child_type": "wt-worker",
+        "cwd": "/workspace/project",
+        "duration_ms": 3671,
+        "input_hash": "5ca09974ab7c6f19badaa53439fafa7bd3d7bfc46d6c4bddd77a7eebc4de3cf0",
+        "input_len": 217,
+        "output_hash": "1e24b3af57b867dbb1227d53b8391989f81323f8fed028826348a8380b6610f8",
+        "output_len": 1458,
+        "prompt_hash": "30c3de1cde640281cd8555d3e0c3e4f440dc0922c028e93fe1f01810292f3cfe",
+        "prompt_len": 76,
+        "status": "completed",
+        "summary": "Agent",
+        "tool": "Agent"
+      },
+      "raw_ref": "hook:PostToolUse#cd2b3c1013627237"
+    }
+  ]
+}

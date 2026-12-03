@@ -1,0 +1,67 @@
+{
+  "capture_on": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "ad0c1dc064091e2ad",
+        "type": "wt-worker"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "call_id": "toolu_01VpUrCrddxgNRSCNM33PGMc",
+        "cwd": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+        "duration_ms": 17,
+        "input": {
+          "command": "pwd",
+          "description": "Print working directory"
+        },
+        "input_hash": "c7e2bc23246257af356c8a1d9e343594b7235081af355fbb39df7dede6526b37",
+        "input_len": 57,
+        "output": {
+          "stdout": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+          "stderr": "",
+          "interrupted": false,
+          "isImage": false,
+          "noOutputExpected": false
+        },
+        "output_hash": "afdc6fffee425937e49f77b5553b2193c6d088436d820c45f99800b1005e220f",
+        "output_len": 146,
+        "summary": "pwd",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PostToolUse#30e7c777dcfa127d"
+    }
+  ],
+  "capture_off": [
+    {
+      "v": 0,
+      "id": "01M8G2AXQP0000000000000000",
+      "ts": "2026-11-28T03:14:15.926Z",
+      "harness": "claude-code",
+      "harness_version": "2.1.334",
+      "session_id": "00000000-0000-4000-8000-000000000013",
+      "agent": {
+        "id": "ad0c1dc064091e2ad",
+        "type": "wt-worker"
+      },
+      "kind": "tool.post",
+      "payload": {
+        "call_id": "toolu_01VpUrCrddxgNRSCNM33PGMc",
+        "cwd": "/workspace/project/.claude/worktrees/agent-ad0c1dc064091e2ad",
+        "duration_ms": 17,
+        "input_hash": "c7e2bc23246257af356c8a1d9e343594b7235081af355fbb39df7dede6526b37",
+        "input_len": 57,
+        "output_hash": "afdc6fffee425937e49f77b5553b2193c6d088436d820c45f99800b1005e220f",
+        "output_len": 146,
+        "summary": "Bash",
+        "tool": "Bash"
+      },
+      "raw_ref": "hook:PostToolUse#30e7c777dcfa127d"
+    }
+  ]
+}

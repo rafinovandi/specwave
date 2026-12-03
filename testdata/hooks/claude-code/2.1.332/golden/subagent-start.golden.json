@@ -13,6 +13,7 @@
       },
       "kind": "agent.spawn",
       "payload": {
+        "cwd": "/workspace/project",
         "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001/subagents/agent-a66ac15846127ede3.jsonl"
       },
       "raw_ref": "hook:SubagentStart#09fb0fa4ccd8d8af"
@@ -32,6 +33,7 @@
       },
       "kind": "agent.spawn",
       "payload": {
+        "cwd": "/workspace/project",
         "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001/subagents/agent-a66ac15846127ede3.jsonl"
       },
       "raw_ref": "hook:SubagentStart#09fb0fa4ccd8d8af"

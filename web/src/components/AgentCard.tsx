@@ -4,6 +4,7 @@ import { ContextMeter } from './ContextMeter';
 import { fmt } from './format';
 import { SteerCardBadges } from './SteerCardBadges';
 import { StatusBadge, type BadgeStatus } from './StatusBadge';
+import { CardWorktrees } from './WorktreeLabel';
 
 /**
  * The name a card goes by: "Orchestrator" for `main`, else the agent type (the id when it has none);
@@ -56,9 +57,11 @@ function memberCounts(card: Card): [BadgeStatus, number][] {
 
 /**
  * One agent, or one run group of a role (FR-30, FR-32): type, model when
- * known, status as a word and an icon, current activity, a run count, and the
- * peak-context meter. A card is a `treeitem` of the crew tree. Every agent
- * string (type, model, activity) is a text node (SEC-09).
+ * known, status as a word and an icon, current activity, the worktree (FR-75;
+ * one per run when a group's runs work in different worktrees), a run count,
+ * and the peak-context meter. A card is a `treeitem` of the crew
+ * tree. Every agent string (type, model, activity, path, branch) is a text
+ * node (SEC-09).
  */
 export function AgentCard({ card, parentName, selected, tabbable, onOpen, onFocusCard, setEl, session = '' }: Props) {
   const a = card.agent;
@@ -120,6 +123,7 @@ export function AgentCard({ card, parentName, selected, tabbable, onOpen, onFocu
         <p class={a.activity === '' ? 'sw-agent__act sw-agent__act--none' : 'sw-agent__act'} data-testid="agent-activity">
           {a.activity === '' ? t('card.noActivity') : a.activity}
         </p>
+        <CardWorktrees agent={a} members={card.members} />
         <ContextMeter peak={a.peak_context} window={a.context_window} />
         {card.runs > 1 && (
           <div class="sw-agent__foot">

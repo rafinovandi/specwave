@@ -15,6 +15,7 @@
         "background": false,
         "call_id": "toolu_013bzrgzm9zGTTQLdZrtHkid",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "input": {
           "description": "Spike A echo run",
           "prompt": "Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.",
@@ -48,6 +49,7 @@
         "background": false,
         "call_id": "toolu_013bzrgzm9zGTTQLdZrtHkid",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "input_hash": "3b52ef04e6bc4ce8ae7c6269aea98f660f57e41b2fbb2fb1a1fb2d69a45ddb40",
         "input_len": 182,
         "prompt_hash": "524731556437d082526073d6a98b0a1e5699befc022b4aa4dc24d657b3295363",

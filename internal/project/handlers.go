@@ -8,12 +8,19 @@ import (
 // Any other value, or none, means it finished (FR-34).
 var stopFailed = map[string]bool{"error": true, "failed": true}
 
-// applySessionStart records cwd and permission mode, keeps the first start
-// time, reopens an ended session (a resumed or compacted session starts
+// applySessionStart records cwd and permission mode, keeps the first
+// non-empty cwd as the session root (the worktree attribution root, FR-75:
+// a resumed or compacted session reports the directory it is in now, a
+// subdirectory or a worktree, so a later cwd never moves the root), keeps
+// the first start time, reopens an ended session (a resumed or compacted session starts
 // again), and marks the event's agent running, or blocked while it has a
 // pending request.
 func applySessionStart(s *State, e event.Event, p payload, ag *Agent) {
-	setIf(&s.Session.Cwd, p.text("cwd"))
+	cwd := p.text("cwd")
+	setIf(&s.Session.Cwd, cwd)
+	if s.Session.Root == "" {
+		s.Session.Root = cwd
+	}
 	setIf(&s.Session.PermissionMode, p.ident("permission_mode"))
 	if s.Session.StartedAt.IsZero() {
 		s.Session.StartedAt = Time{e.TS}
@@ -59,6 +66,7 @@ func applyAgentSpawn(s *State, e event.Event, p payload, ag *Agent) {
 	ag.StartedAt = Time{e.TS}
 	ag.EndedAt = Time{}
 	clearActivity(ag)
+	attributeCwd(s, p, ag)
 }
 
 // applyAgentStop ends a run: failed when exit is "error" or "failed",
@@ -77,6 +85,7 @@ func applyAgentStop(s *State, e event.Event, p payload, ag *Agent) {
 	clearActivity(ag)
 	ag.EndedAt = Time{e.TS}
 	ag.Paused = false
+	attributeCwd(s, p, ag)
 }
 
 // applyAgentPause pauses a live agent of an open session (FR-6C). A pause
@@ -116,6 +125,7 @@ func applyToolPre(s *State, _ event.Event, p payload, ag *Agent) {
 	if ag.Status == AgentQueued {
 		setLive(s, ag)
 	}
+	attributeCwd(s, p, ag)
 }
 
 // applyToolEnd handles tool.post and tool.fail: it clears the activity when
@@ -132,6 +142,7 @@ func applyToolEnd(s *State, _ event.Event, p payload, ag *Agent) {
 	if ag.Status == AgentQueued {
 		setLive(s, ag)
 	}
+	attributeCwd(s, p, ag)
 }
 
 // setLive marks an agent that is (again) alive: blocked while it has a

@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000015",
+  "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000015.jsonl",
+  "cwd": "/workspace/project/.claude/worktrees/rec-wt",
+  "prompt_id": "fecc354f-138b-42f4-8a8b-170da325af2a",
+  "hook_event_name": "WorktreeRemove",
+  "worktree_path": "/workspace/project/.claude/worktrees/rec-wt"
+}

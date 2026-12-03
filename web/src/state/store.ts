@@ -30,6 +30,7 @@ import type {
   WorkflowRun,
   WorkflowStatus,
 } from './types';
+import { cwdUpdate, worktreeSourceOf } from './worktree';
 
 // Caps (internal/project/state.go).
 export const MAX_AGENTS = 512;
@@ -89,7 +90,7 @@ function copyDict<T>(d: Dict<T>): Dict<T> {
 
 function emptySession(): Session {
   return {
-    id: '', harness: '', harness_version: '', cwd: '', permission_mode: '',
+    id: '', harness: '', harness_version: '', cwd: '', root: '', permission_mode: '',
     started_at: null, ended_at: null, end_reason: '',
   };
 }
@@ -538,7 +539,8 @@ class Draft {
       this.agents()[id] = this.own<Agent>({
         id, type: '', model: '', parent_id: '', parent_source: '', change_id: '',
         status: 'queued', activity: '', activity_call_id: '', peak_context: 0, context_window: 0,
-        worktree: '', branch: '', paused: false, notes: [], runs: 0, group: '',
+        worktree: '', branch: '', worktree_source: '', worktree_removed: false,
+        paused: false, notes: [], runs: 0, group: '',
         workflow_run: '', workflow_link: '', started_at: e.ts, ended_at: null,
       });
     }
@@ -598,6 +600,9 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     const s = d.session();
     const cwd = ptext(e.payload, 'cwd');
     if (cwd !== '') s.cwd = cwd;
+    // The root is the first non-empty cwd: a resumed or compacted session
+    // reports where it is now, which never moves the root (FR-75).
+    if (s.root === '') s.root = cwd;
     const mode = pident(e.payload, 'permission_mode');
     if (mode !== '') s.permission_mode = mode;
     if (s.started_at === null) s.started_at = e.ts;
@@ -638,6 +643,7 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     a.started_at = e.ts;
     a.ended_at = null;
     clearActivity(a);
+    attributeCwd(d, e, id);
   }],
 
   ['agent.stop', (d, e, id) => {
@@ -649,6 +655,7 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     clearActivity(a);
     a.ended_at = e.ts;
     a.paused = false;
+    attributeCwd(d, e, id);
   }],
 
   // A pause (FR-6C) needs an open session and an agent that is not done or failed.
@@ -669,10 +676,29 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     a.activity = ptext(e.payload, 'summary') || ptext(e.payload, 'tool');
     a.activity_call_id = pident(e.payload, 'call_id');
     if (a.status === 'queued') d.setLive(id);
+    attributeCwd(d, e, id);
   }],
 
   ['tool.post', toolEnd],
   ['tool.fail', toolEnd],
+
+  // Worktree rules (FR-75, internal/project/worktree.go).
+  ['worktree.create', (d, e, id) => {
+    const path = ptext(e.payload, 'path');
+    if (id === null || path === '') return;
+    Object.assign(d.agent(id), {
+      worktree: path, branch: pident(e.payload, 'branch'), worktree_source: 'explicit', worktree_removed: false,
+    });
+  }],
+
+  ['worktree.remove', (d, e, id) => {
+    let path = ptext(e.payload, 'path');
+    if (path === '' && id !== null) path = (d.s.agents[id] as Agent).worktree;
+    if (path === '') return;
+    for (const [k, a] of Object.entries(d.s.agents)) {
+      if (a.worktree === path && !a.worktree_removed) d.agent(k).worktree_removed = true;
+    }
+  }],
 
   ['approval.request', (d, e, agentId) => {
     const rid = pident(e.payload, 'request_id') || e.id;
@@ -973,6 +999,13 @@ function toolEnd(d: Draft, e: Ev, id: string | null): void {
   const a = d.agent(id);
   if (a.activity_call_id === '' || call === '' || call === a.activity_call_id) clearActivity(a);
   if (a.status === 'queued') d.setLive(id);
+  attributeCwd(d, e, id);
+}
+
+/** The cwd rule after agent.spawn, agent.stop and tool.* (FR-75): see worktree.ts. */
+function attributeCwd(d: Draft, e: Ev, id: string): void {
+  const u = cwdUpdate(d.s.agents[id] as Agent, d.s.session.root, ptext(e.payload, 'cwd'));
+  if (u !== null) Object.assign(d.agent(id), u);
 }
 
 /** A msg.* event joins the ring; its text is cut to 2,000 code points (FR-44). */
@@ -1047,7 +1080,7 @@ export function hydrate(raw: unknown): State {
   return {
     session: {
       id: str(s.id), harness: str(s.harness), harness_version: str(s.harness_version),
-      cwd: str(s.cwd), permission_mode: str(s.permission_mode),
+      cwd: str(s.cwd), root: str(s.root), permission_mode: str(s.permission_mode),
       started_at: time(s.started_at), ended_at: time(s.ended_at), end_reason: str(s.end_reason),
     },
     changes: dictOf(root.changes, (c): Change => ({
@@ -1062,7 +1095,9 @@ export function hydrate(raw: unknown): State {
       status: (str(a.status) || 'queued') as AgentStatus,
       activity: str(a.activity), activity_call_id: str(a.activity_call_id),
       peak_context: num(a.peak_context), context_window: num(a.context_window),
-      worktree: str(a.worktree), branch: str(a.branch), paused: a.paused === true,
+      worktree: str(a.worktree), branch: str(a.branch),
+      worktree_source: worktreeSourceOf(a.worktree_source), worktree_removed: a.worktree_removed === true,
+      paused: a.paused === true,
       notes: (Array.isArray(a.notes) ? a.notes : []).flatMap((n) => {
         const o = obj(n);
         return o === null ? [] : [{

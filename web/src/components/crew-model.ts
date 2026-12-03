@@ -124,7 +124,8 @@ function runAgent(key: string, w: WorkflowRun): Agent {
   return {
     id: key, type: '', model: '', parent_id: '', parent_source: '', change_id: '',
     status: w.status === 'unknown' ? 'queued' : w.status, activity: '', activity_call_id: '',
-    peak_context: 0, context_window: 0, worktree: '', branch: '', paused: false, notes: [], runs: 0, group: '',
+    peak_context: 0, context_window: 0, worktree: '', branch: '', worktree_source: '', worktree_removed: false,
+    paused: false, notes: [], runs: 0, group: '',
     workflow_run: '', workflow_link: '', started_at: w.started_at, ended_at: w.ended_at,
   };
 }

@@ -22,12 +22,16 @@ export type StageStatus = 'queued' | 'running' | 'done' | 'blocked' | 'failed';
 /** A workflow run's projected status (FR-36); a launch shows as running. */
 export type WorkflowStatus = 'running' | 'done' | 'failed' | 'unknown';
 export type WorkflowLink = 'explicit' | 'inferred' | '';
+/** How an agent's worktree was found (FR-75): a worktree event, or its cwd. */
+export type WorktreeSource = 'explicit' | 'inferred' | '';
 
 export interface Session {
   id: string;
   harness: string;
   harness_version: string;
   cwd: string;
+  /** The first non-empty session.start cwd, never moved: the worktree attribution root (FR-75). */
+  root: string;
   permission_mode: string;
   started_at: Time;
   ended_at: Time;
@@ -71,6 +75,10 @@ export interface Agent {
   context_window: number;
   worktree: string;
   branch: string;
+  /** explicit (a worktree event), inferred (the agent's cwd), or "" (FR-75). */
+  worktree_source: WorktreeSource;
+  /** Set by worktree.remove; the path and branch stay. */
+  worktree_removed: boolean;
   paused: boolean;
   notes: Note[];
   runs: number;

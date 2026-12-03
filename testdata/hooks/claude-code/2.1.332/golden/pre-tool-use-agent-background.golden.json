@@ -15,6 +15,7 @@
         "background": true,
         "call_id": "toolu_014ySvM2jt6GPn31J6Aefe6z",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "input": {
           "description": "Spike agent A echo task",
           "prompt": "Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.",
@@ -48,6 +49,7 @@
         "background": true,
         "call_id": "toolu_014ySvM2jt6GPn31J6Aefe6z",
         "child_type": "spike-a",
+        "cwd": "/workspace/project",
         "input_hash": "9e562d068541919b2e1d5ec436e5d59cc3972565576598ba8f815d8d9105bfad",
         "input_len": 188,
         "prompt_hash": "524731556437d082526073d6a98b0a1e5699befc022b4aa4dc24d657b3295363",

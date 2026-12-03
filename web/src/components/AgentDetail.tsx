@@ -9,6 +9,7 @@ import { fmt, formatClock, formatCount, formatDuration } from './format';
 import { meterPercent, meterVisible } from './meter';
 import { StatusBadge } from './StatusBadge';
 import { SteerComposer } from './SteerComposer';
+import { WorktreeDetail } from './WorktreeLabel';
 
 const KIND_KEYS: Record<string, MessageKey> = {
   'msg.brief': 'msgkind.msg.brief',
@@ -73,7 +74,8 @@ function tokenUsage(a: Agent) {
 
 /**
  * The detail panel for one card (FR-35): role, parent, timing, tasks, token
- * usage, and the latest messages. A non-modal panel beside the canvas, so the
+ * usage, the worktree (FR-75; per run in a run group's member list), and the
+ * latest messages. A non-modal panel beside the canvas, so the
  * canvas stays visible; focus moves into it on Enter and Escape closes it
  * (the canvas returns focus to the card). All agent text is a text node.
  */
@@ -137,6 +139,11 @@ export function AgentDetail({ card, state, parent, onClose, panelRef }: Props) {
         {!card.isRoot && <Row label={t('detail.tasks')}>{tasks}</Row>}
         <Row label={t('detail.tokens')}>{tokenUsage(a)}</Row>
         {card.runs > 1 && <Row label={t('detail.runs')}>{card.runs}</Row>}
+        {card.members.length <= 1 && a.worktree !== '' && (
+          <Row label={t('detail.worktree')}>
+            <WorktreeDetail agent={a} />
+          </Row>
+        )}
       </dl>
       {card.workflow === null && <SteerComposer key={`${state.session.id}\u0000${card.agent.id}`} card={card} state={state} />}
       {card.members.length > 1 && (
@@ -149,6 +156,7 @@ export function AgentDetail({ card, state, parent, onClose, panelRef }: Props) {
               <li key={m.id}>
                 <StatusBadge status={displayStatus(m)} />
                 <span class="sw-detail__mid">{m.id}</span>
+                {m.worktree !== '' && <WorktreeDetail agent={m} testId="detail-member-worktree" />}
               </li>
             ))}
           </ul>

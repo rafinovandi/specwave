@@ -14,6 +14,7 @@
       "kind": "agent.stop",
       "payload": {
         "background_count": 1,
+        "cwd": "/workspace/project",
         "exit": "done",
         "resumed": false,
         "text": "wf-typed",
@@ -42,6 +43,7 @@
       "kind": "agent.stop",
       "payload": {
         "background_count": 1,
+        "cwd": "/workspace/project",
         "exit": "done",
         "resumed": false,
         "text_hash": "773036e5ef496446ba56bbb3ce88c34a014772d8a7bc1839979f776890bd692f",
