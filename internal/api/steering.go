@@ -26,14 +26,28 @@ type steering struct {
 	// memory (liveAgent).
 	holders *steer.Holders
 	in      *Ingest
+	// submit is a test seam (IngestOptions.steerSubmit) for every
+	// agent.resume commit made through resumed: the user resume of the
+	// DELETE route, a pause expiring on the hook path (Check) or in the
+	// sweep, and the restart resume of a reopened session. nil means
+	// in.pipe.Submit, as in production.
+	submit func(e event.Event, submit func(event.Event) bool) bool
 }
 
 // publisher records each folded event in s.holders, then hands it to next.
-// Observe is O(1), never blocks, and never panics out (the pipeline
-// recovers a publisher panic anyway).
+// A folded agent.stop or session.end also ends its in-flight record in the
+// pause table and cancels the owed resumes it lifts (Pauses.EndFolded,
+// fix-pause-resume-retry). Both are short and never block on I/O, and
+// neither panics out (the pipeline recovers a publisher panic anyway).
 func (s *steering) publisher(next pipeline.Publisher) pipeline.Publisher {
 	return pipeline.PublisherFunc(func(e event.Event, data []byte) {
 		s.holders.Observe(e)
+		switch e.Kind {
+		case event.KindAgentStop:
+			s.pauses.EndFolded(e.SessionID, e.Agent.ID)
+		case event.KindSessionEnd:
+			s.pauses.EndFolded(e.SessionID, "")
+		}
 		if next != nil {
 			next.Publish(e, data)
 		}
@@ -131,6 +145,32 @@ func (s *steering) RespondSettle(_ context.Context, h Hook) ([]byte, func(bool),
 	return nil, nil, false
 }
 
+// submitHook submits one normalized event of a hook (the hook handler's
+// pipeline.Submit). An agent.stop or session.end is recorded in the pause
+// table as an end in flight before it is submitted, and the record is
+// removed again when the ingest queue refuses it (Pauses.BeginEnd,
+// CancelEnd; the publisher removes it once the end is folded). A restart
+// resume for that agent is then neither submitted nor held by the
+// session's recovery, and the sweep commits no resume for it, so no
+// agent.resume follows the end in the log, even when the end is the first
+// hook that reopens the session (fix-pause-resume-retry). O(1), no I/O.
+func (s *steering) submitHook(e event.Event) bool {
+	agent := ""
+	switch e.Kind {
+	case event.KindAgentStop:
+		agent = e.Agent.ID
+	case event.KindSessionEnd:
+	default:
+		return s.in.pipe.Submit(e)
+	}
+	recorded := s.pauses.BeginEnd(e.SessionID, agent)
+	ok := s.in.pipe.Submit(e)
+	if !ok && recorded {
+		s.pauses.CancelEnd(e.SessionID, agent)
+	}
+	return ok
+}
+
 // paused reports whether the agent of e is paused now. A pause past its
 // expiry lifts here, logging agent.resume with reason expired.
 func (s *steering) paused(e event.Event) bool {
@@ -139,7 +179,13 @@ func (s *steering) paused(e event.Event) bool {
 
 // resumed returns the commit that submits agent.resume with reason.
 func (s *steering) resumed(reason string) func(steer.Pause) bool {
-	return func(p steer.Pause) bool { return s.in.pipe.Submit(s.rec.Resumed(p, reason)) }
+	return func(p steer.Pause) bool {
+		e := s.rec.Resumed(p, reason)
+		if s.submit != nil {
+			return s.submit(e, s.in.pipe.Submit)
+		}
+		return s.in.pipe.Submit(e)
+	}
 }
 
 // renderPause asks the harness adapter for the pause refusal of the
@@ -163,8 +209,9 @@ func (s *steering) renderPause(harness string, e event.Event) ([]byte, func(bool
 
 // sweep lifts the expired pauses every tick until ctx ends, logging
 // agent.resume with reason expired for each (interaction.pause_max_seconds,
-// FR-6C), and retries the resumes that could not be submitted before. It
-// runs on its own goroutine, off the hook path.
+// FR-6C), and retries the resumes that could not be submitted before: those
+// of expired pauses and the restart resumes of reopened sessions (recovered,
+// fix-pause-resume-retry). It runs on its own goroutine, off the hook path.
 func (s *steering) sweep(ctx context.Context, every time.Duration, done chan<- struct{}) {
 	defer close(done)
 	t := time.NewTicker(every)
@@ -250,12 +297,25 @@ func (s *steering) recovered(sessionID string, st project.State) {
 	// A pause the log shows that this server does not hold (a restart
 	// cleared it, fail open) has ended: log it as expired so the
 	// projection, and a replay, show the agent resumed (add-soft-pause).
+	// When the ingest queue refuses it, the pause table holds it as an
+	// owed resume that the sweep retries (fix-pause-resume-retry); a
+	// resume already owed from an earlier reopen is not submitted again,
+	// and none is submitted or held for an agent whose agent.stop, or whose
+	// session's session.end, the hook path has already queued (submitHook):
+	// that end lifts the pause. Only at the table's cap is it lost (one
+	// warning, no ids).
+	full := false
 	for _, id := range ids {
 		if !st.Agents[id].Paused {
 			continue
 		}
 		p := steer.Pause{SessionID: sessionID, AgentID: id, Harness: harness}
-		s.pauses.ResumeUnheld(sessionID, id, func() bool { return s.in.pipe.Submit(s.rec.Resumed(p, steer.ReasonExpired)) })
+		if _, err := s.pauses.ResumeUnheld(p, s.resumed(steer.ReasonExpired)); err == steer.ErrFull {
+			full = true
+		}
+	}
+	if full {
+		s.in.log.Warn("restart resume not retried: pause table full")
 	}
 	var agents []steer.RecoveredAgent
 	for _, id := range ids {

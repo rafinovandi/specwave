@@ -124,7 +124,9 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   (`queued`/`running`/`blocked`) while `session.ended_at` is `null`; `agent.resume` (`reason`
   `user` or `expired`) → `false`; `agent.stop` → that agent `false`; `session.end` → **every**
   agent `false` (the server drops pauses there without an event; a restart logs `agent.resume`
-  `expired` for a pause the reopened log shows).
+  `expired` for a pause the reopened log shows, held as an owed resume and retried by the expiry
+  sweep when the queue is full, once; an `agent.stop`/`session.end` the hook path queued first means
+  none is sent or held, so no `agent.resume` follows an end; `fix-pause-resume-retry`).
 - `change.sync` (`sync.go`): each member read only when valid. `openspec` object replaces
   `State.openspec` (four strings cut to 256; non-object ignored). `completedTasks`/`totalTasks`:
   JSON integer 0..1,000,000 (`3.0` is 3). `status`: only a JSON string, cut to 256, kept as `Change.status` (`""` until set). `stages`: the eight ids by name, five statuses, `queued`

@@ -201,7 +201,7 @@ func (h hookHandler) serve(r *http.Request, harness string, st *hookState) []byt
 		defer held.cancel() // no-op once held; the event was not accepted, or a panic
 	}
 	for _, e := range evs {
-		if !h.in.pipe.Submit(e) {
+		if !h.in.submitHook(e) {
 			hook.Accepted = false
 		}
 	}

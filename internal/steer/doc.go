@@ -83,6 +83,26 @@
 // ADR-013). Flags live in memory only, so a restart lifts every pause (fail
 // open).
 //
+// A pause whose agent.resume (expired) could not be submitted (a full
+// ingest queue) stops denying at once and stays in the table as an owed
+// resume, which every Expire retries until it is submitted, then forgets.
+// The pause a reopened session's log shows but the table does not hold (a
+// restart cleared it) gets the same treatment through ResumeUnheld
+// (fix-pause-resume-retry): one agent.resume (expired), owed and retried
+// when the queue refuses it. An owed resume is committed at most once; the
+// agent's stop (Drop) or its session's end (DropSession) cancels it, a new
+// Pause replaces it, and a user Resume leaves it to Expire. It takes one of
+// the MaxPaused slots; at the cap it is not held and stays best effort.
+// The hook path records each agent.stop and session.end it submits as an
+// end in flight (BeginEnd, before the submit; EndFolded or CancelEnd
+// remove it): while one is recorded, ResumeUnheld neither commits nor holds
+// a resume for that agent and Expire commits none, so no agent.resume
+// follows an end in the log, even when the end is the hook that reopens the
+// session (at most MaxEnding records; past that, best effort). An end the
+// queue then refuses (CancelEnd) leaves nothing owed: when the reopen ran
+// while it was recorded, the restart resume is lost and the projection keeps
+// the agent paused (best effort, as before; nothing is denied).
+//
 // # Events
 //
 // Recorder builds the steer.queued, steer.delivered, steer.expired, and
