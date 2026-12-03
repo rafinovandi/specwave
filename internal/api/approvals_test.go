@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,6 +45,7 @@ type approvalEnv struct {
 	*liveEnv
 	in     *Ingest
 	broker *approval.Broker
+	holds  *holdWatch
 	srv    *http.Server
 	served chan struct{}
 	dir    string
@@ -86,7 +88,8 @@ func newApprovalEnv(t *testing.T, o approvalOpt) *approvalEnv {
 		t.Fatal(err)
 	}
 	in.SetResponders(o.responders...)
-	broker := approval.New(approval.Options{Hold: o.hold, Viewers: events, Emit: in.Pipeline().Submit})
+	holds := &holdWatch{Viewers: events}
+	broker := approval.New(approval.Options{Hold: o.hold, Viewers: holds, Emit: in.Pipeline().Submit})
 	srv := &http.Server{
 		Handler: NewHandler(Options{
 			Port: port, Token: goodToken, Ingest: in, Hub: events, Store: st, Live: in.Pipeline(), Approvals: broker,
@@ -106,10 +109,37 @@ func newApprovalEnv(t *testing.T, o approvalOpt) *approvalEnv {
 	}()
 	env := &approvalEnv{
 		liveEnv: &liveEnv{t: t, url: "http://127.0.0.1:" + strconv.Itoa(port), port: port, hub: events, store: st},
-		in:      in, broker: broker, srv: srv, served: served, dir: dir,
+		in:      in, broker: broker, holds: holds, srv: srv, served: served, dir: dir,
 	}
 	t.Cleanup(func() { env.shutdown() })
 	return env
+}
+
+// holdWatch is the broker's view of the hub's viewers, counting the
+// broker's reads. The broker reads the viewer count only in Hold: once when
+// a hold starts (the snapshot whose change ends the hold when the last
+// viewer leaves) and again after each change it sees.
+type holdWatch struct {
+	approval.Viewers
+	reads atomic.Int64
+}
+
+func (w *holdWatch) ViewerState() (int, <-chan struct{}) {
+	n, changed := w.Viewers.ViewerState()
+	w.reads.Add(1) // after the read: a change from now on reaches the hold
+	return n, changed
+}
+
+// waitHeld waits until n holds have started. The approval.request event
+// reaches the stream before the handler calls Hold, so a test that acts on
+// the hold once it sees the event (closes the last viewer, shuts down) waits
+// here first; otherwise Hold may start after the act, find no viewer, and
+// record the request released by no_viewer.
+// Only valid while no viewer joins or leaves between the requests and the
+// wait, so every read counted is a hold starting.
+func (env *approvalEnv) waitHeld(n int) {
+	env.t.Helper()
+	waitFor(env.t, strconv.Itoa(n)+" holds started", func() bool { return env.holds.reads.Load() >= int64(n) })
 }
 
 // shutdown stops the server as serve does: Shutdown (waiting for handlers),
@@ -461,6 +491,7 @@ func TestApprovalLastViewerLeaves(t *testing.T) {
 	c := env.viewer()
 	ch := env.postPermission(context.Background(), fixture(t, "permission-request.json"))
 	id := c.requestID()
+	env.waitHeld(1)
 	c.close()
 	r := waitHook(t, ch, 5*time.Second)
 	auditApproval(t, r, false)
@@ -484,6 +515,7 @@ func TestApprovalShutdownReleases(t *testing.T) {
 		chans = append(chans, env.postPermission(context.Background(), fixture(t, "permission-request.json")))
 		ids = append(ids, c.requestID())
 	}
+	env.waitHeld(len(ids))
 	stopped := make(chan struct{})
 	go func() {
 		env.shutdown()
