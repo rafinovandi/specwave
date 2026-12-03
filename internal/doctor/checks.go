@@ -314,33 +314,29 @@ var RecordPath = filepath.Join(brand.DirName, "run", "server.json")
 // removeFix returns one command that removes the entry at rel, a path
 // relative to the project directory where doctor runs; dir reports that the
 // entry is a link to a directory. Names under .specwave/ are untrusted (a
-// cloned repository can commit .specwave/), so the name is quoted for the
-// shell the fix targets and can never end the command or start another.
+// cloned repository can commit .specwave/), so nothing is ever escaped: the
+// fix names the entry only when printableName accepts rel, which leaves no
+// character that sh, bash, zsh, dash, fish, cmd.exe, or PowerShell reads
+// differently inside the fix's quotes (SEC-05).
 //
-// A name that oneLine would change (a control, format, or separator
-// character) cannot be printed as typed, so the fix then names no entry: on
-// POSIX it removes every entry under .specwave/ that is neither a directory
-// nor a regular file, which the server refuses anyway; on Windows it lists
-// the links.
+// Any other name gets a fix that names no entry: on POSIX it removes every
+// entry under .specwave/ that is neither a directory nor a regular file,
+// which the server refuses anyway and which is the only class of entry an
+// untrusted name reaches this function with (a link or an irregular
+// entry); on Windows it lists the links.
 func removeFix(rel string, dir bool) string {
-	if oneLine(rel) != rel {
+	if !printableName(rel) {
 		if goos == "windows" {
 			return windowsLinksFix
 		}
 		return "find " + brand.DirName + " ! -type d ! -type f -exec rm -f {} +"
 	}
 	if goos == "windows" {
-		// The Windows fixes are cmd.exe commands: inside double quotes only
-		// % and ! (and " itself, which no Windows file name holds) are
-		// special there. Pasted into PowerShell, where del and rmdir are
-		// Remove-Item, $ and the backtick expand inside double quotes and
-		// [ ] are wildcards, so a name holding any of these gets a command
-		// that lists the links instead of naming one. rmdir removes a
+		// The Windows fixes are cmd.exe commands, and pasted into
+		// PowerShell del and rmdir are Remove-Item; printableName leaves
+		// nothing that either reads inside double quotes. rmdir removes a
 		// directory link without touching its target, where del would
 		// delete the target's files.
-		if strings.ContainsAny(rel, windowsUnquotable) {
-			return windowsLinksFix
-		}
 		if dir {
 			return `rmdir "` + rel + `"`
 		}
@@ -349,24 +345,52 @@ func removeFix(rel string, dir bool) string {
 	return "rm -f " + shellQuote(rel)
 }
 
-// windowsUnquotable holds the characters a Windows fix never prints
-// inside its double quotes: special to cmd.exe (% ! ") or to PowerShell
-// ($ ` [ ]).
-const windowsUnquotable = "%!\"$`[]"
+// printableName reports whether rel may be printed inside a fix. It must
+// not be empty or start with - (a command would read it as an option,
+// quoted or not), and every rune must be an ASCII letter or digit, . _ - /,
+// the space, or on Windows the separator \. This is an allowlist on
+// purpose: inside single quotes (sh, fish) or double quotes (cmd.exe,
+// PowerShell) none of these is special, whereas \ and ' are escapes in
+// fish's single quotes, and PowerShell also reads U+2018..U+201E as quote
+// characters, so a deny list would only be as complete as its last review.
+//
+// On Windows no path part (between \ or / separators) may end in a space
+// or a dot: Win32 path handling strips those, so del ".specwave\x " would
+// act on .specwave\x, a neighbouring entry, and a part of . or .. would
+// leave the entry altogether. A leading dot, as in .specwave, is kept.
+func printableName(rel string) bool {
+	if rel == "" || rel[0] == '-' {
+		return false
+	}
+	for _, r := range rel {
+		switch {
+		case 'A' <= r && r <= 'Z', 'a' <= r && r <= 'z', '0' <= r && r <= '9':
+		case r == '.', r == '_', r == '-', r == '/', r == ' ':
+		case r == '\\' && goos == "windows":
+		default:
+			return false
+		}
+	}
+	if goos == "windows" {
+		for _, part := range strings.FieldsFunc(rel, func(r rune) bool { return r == '\\' || r == '/' }) {
+			if last := part[len(part)-1]; last == ' ' || last == '.' {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // removeDirFix returns one command that removes the directory at rel and
 // everything below it without following a link inside (rm -r never does;
 // nor does rmdir /S, which removes a junction, not its target). A directory
 // owned by another user can only be removed with that user's rights, hence
-// sudo. A name that cannot be printed safely gets inspectFix.
+// sudo. A name printableName refuses gets inspectFix.
 func removeDirFix(rel string, foreign bool) string {
-	if oneLine(rel) != rel {
+	if !printableName(rel) {
 		return inspectFix()
 	}
 	if goos == "windows" {
-		if strings.ContainsAny(rel, windowsUnquotable) {
-			return inspectFix()
-		}
 		return `rmdir /S "` + rel + `"`
 	}
 	fix := "rm -r " + shellQuote(rel)
@@ -404,17 +428,14 @@ func refusedFix(e Entry) string {
 // windowsLinksFix lists the links and junctions under .specwave/.
 const windowsLinksFix = "dir /AL /S " + brand.DirName
 
-// plainArg matches a POSIX shell word that needs no quoting.
-var plainArg = regexp.MustCompile(`^[A-Za-z0-9._/+-]+$`)
-
-// shellQuote returns s as one POSIX shell word: unchanged when it holds
-// only plain characters, else in single quotes, each single quote inside
-// written as quote, backslash, quote, quote.
+// shellQuote returns s, which printableName accepted, as one POSIX shell
+// word: bare without a space, else in single quotes. Nothing inside needs
+// escaping in sh or fish, since printableName admits no ' and no \.
 func shellQuote(s string) string {
-	if plainArg.MatchString(s) && !strings.HasPrefix(s, "-") {
+	if !strings.Contains(s, " ") {
 		return s
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return "'" + s + "'"
 }
 
 // StartFix starts the server and opens an authenticated dashboard tab.
