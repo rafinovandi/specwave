@@ -147,8 +147,11 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
   `"$CLAUDE_PLUGIN_ROOT/bin/specwave" hook || true` (`SessionStart` runs `serve` then `hook`, as in
   `hooks.json`); harness timeouts 3 s, and 160 s for `PermissionRequest`. Every command carries the same
   `[ -z "$CLAUDE_PROJECT_DIR" ] || cd "$CLAUDE_PROJECT_DIR" 2>/dev/null;` prefix as `hooks.json`.
-- **`specwave hook [--harness claude-code]` (TRD §7.1):** ≤ 1 MiB stdin; port from
-  `.specwave/run/server.json` in the cwd; POSTs to `127.0.0.1` only (no proxy, no redirects, host in
+- **`specwave hook [--harness claude-code]` (TRD §7.1):** ≤ 1 MiB stdin; port and pid from
+  `.specwave/run/server.json` in the cwd, sent only while that pid is a running process of the same
+  user (Unix `kill(pid, 0) == nil`, `EPERM` refused; a root or `CAP_KILL` forwarder may signal every
+  process, so for it only "running" is checked, ADR-066 remaining risk 3; Windows running + token user SID equal; no,
+  zero, negative, or > 2147483647 pid refused before any system call; ADR-066), else nothing sent, exit 0; POSTs to `127.0.0.1` only (no proxy, no redirects, host in
   the file ignored). Budget 2 s, or `approval.hold_seconds` + 5 s for `PermissionRequest` (hold
   from `internal/config`, 120 on any config error or warning, clamped 1..140, so ≤ 145 s, inside
   160 s). Prints the reply only if 2xx and empty or exactly one

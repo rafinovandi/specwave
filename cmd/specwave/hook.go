@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -125,7 +126,7 @@ func forwardHook(ctx context.Context, e env, cfg hookConfig) {
 		return
 	}
 
-	port, err := withDeadline(ctx, readDeadline, func() (int, error) { return hookPort(pathsFor(e.dir)) })
+	port, err := withDeadline(ctx, readDeadline, func() (int, error) { return hookTarget(pathsFor(e.dir), ownProcessAlive) })
 	if err != nil {
 		hookDebugf(cfg, "no server for this project (%v); nothing forwarded", err)
 		return
@@ -234,13 +235,28 @@ func readHookStdin(ctx context.Context, r io.Reader, deadline time.Time) ([]byte
 	})
 }
 
-// hookPort reads only the port from server.json. Nothing in a runtime tree
-// the forwarder did not create is trusted (SEC-05): .specwave/ and run/ must
-// be private directories of this user, and server.json a private regular
-// file, read without following a symlink and without blocking. Any host
-// recorded there is ignored: the forwarder connects to forward.Host alone
-// (SEC-01, SEC-04).
-func hookPort(p runtimePaths) (int, error) {
+// maxPID is the largest pid any supported OS hands out (pid_t is a signed
+// 32-bit number on Unix; Windows pids are far below it). A recorded pid
+// above it names no process and is refused before any system call
+// (ADR-066).
+const maxPID = math.MaxInt32
+
+// hookTarget returns the port of this project's server from server.json.
+// Nothing in a runtime tree the forwarder did not create is trusted (SEC-05):
+// .specwave/ and run/ must be private directories of this user, and
+// server.json a private regular file, read without following a symlink and
+// without blocking. Any host recorded there is ignored: the forwarder
+// connects to forward.Host alone (SEC-01, SEC-04).
+//
+// The record is used only while its pid is a running process of this user,
+// as alive reports (ownProcessAlive in production, ADR-066). A crashed
+// server leaves its record behind, and whatever binds the port afterwards
+// must not receive the payload, above all a PermissionRequest (SEC-07). The
+// check runs after the port check and before any dial, on the one read of
+// the record. A pid above maxPID is refused before alive is asked: the
+// system call would see only its low 32 bits, so 2^32 would read as pid 0
+// (the caller's process group) and 2^32 plus a live pid as that process.
+func hookTarget(p runtimePaths, alive func(pid int) bool) (int, error) {
 	for _, d := range []string{p.root, p.run} {
 		if err := checkPrivateDir(d); err != nil {
 			return 0, err
@@ -251,6 +267,7 @@ func hookPort(p runtimePaths) (int, error) {
 		return 0, err
 	}
 	var rec struct {
+		PID  int `json:"pid"`
 		Port int `json:"port"`
 	}
 	if err := json.Unmarshal(data, &rec); err != nil {
@@ -258,6 +275,12 @@ func hookPort(p runtimePaths) (int, error) {
 	}
 	if rec.Port < 1 || rec.Port > 65535 {
 		return 0, fmt.Errorf("%s records port %d", p.serverJSON, rec.Port)
+	}
+	if rec.PID <= 0 || rec.PID > maxPID {
+		return 0, fmt.Errorf("%s records pid %d", p.serverJSON, rec.PID)
+	}
+	if alive == nil || !alive(rec.PID) {
+		return 0, fmt.Errorf("%s records pid %d, which is not a running process of this user", p.serverJSON, rec.PID)
 	}
 	return rec.Port, nil
 }

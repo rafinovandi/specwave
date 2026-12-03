@@ -18,6 +18,19 @@ func processAlive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
+// ownProcessAlive reports whether pid is a running process of the user who
+// runs this one (ADR-066). Unlike processAlive, EPERM counts as not alive:
+// the hook forwarder has no /healthz check after it, and another user must
+// not be able to stand in for a crashed server by taking its pid. A pid
+// above maxPID is refused before the system call, which would see only its
+// low 32 bits (2^32 would become kill(0, 0), the caller's process group).
+// The owner check is the kernel's signal permission: for a caller that may
+// signal every process (root, CAP_KILL) it only checks that pid is running
+// (ADR-066, remaining risk 3 in ARCHITECTURE §11).
+func ownProcessAlive(pid int) bool {
+	return pid > 0 && pid <= maxPID && syscall.Kill(pid, 0) == nil
+}
+
 // terminate asks the server to shut down gracefully.
 func terminate(p *os.Process) error {
 	return p.Signal(syscall.SIGTERM)

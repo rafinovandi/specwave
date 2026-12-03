@@ -870,3 +870,191 @@ func TestBinaryHookRoundTrip(t *testing.T) {
 	}
 	t.Logf("binary round trip: %s", r.elapsed)
 }
+
+// writeRuntimeRecord writes record verbatim as dir's server.json, through the
+// same 0600 atomic writer serve uses.
+func writeRuntimeRecord(t *testing.T, dir, record string) {
+	t.Helper()
+	p, err := ensureRuntimeDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFileAtomic(p.serverJSON, []byte(record)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// hookSendsNothing pipes payload into `hook` in dir, first silent, then with
+// SPECWAVE_DEBUG=1, and checks that srv received nothing, stdout is empty,
+// the exit code is 0, stderr is empty without debug, and with debug it is one
+// `specwave hook:` line saying nothing was forwarded and naming want.
+func hookSendsNothing(t *testing.T, dir string, srv *fakeHookServer, payload, want string) {
+	t.Helper()
+	before := len(srv.requests())
+	t.Setenv(hookDebugEnv, "")
+	code, out, errOut := hookRun(t, dir, strings.NewReader(payload))
+	if code != exitOK || out != "" || errOut != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and silence", code, out, errOut)
+	}
+	t.Setenv(hookDebugEnv, "1")
+	code, out, errOut = hookRun(t, dir, strings.NewReader(payload))
+	t.Setenv(hookDebugEnv, "")
+	if code != exitOK || out != "" {
+		t.Errorf("debug: exit %d, stdout %q; want 0 and nothing", code, out)
+	}
+	prefix := brand.Name + " hook: "
+	if lines := strings.Split(strings.TrimSuffix(errOut, "\n"), "\n"); len(lines) != 1 ||
+		!strings.HasPrefix(lines[0], prefix) || !strings.Contains(lines[0], "nothing forwarded") ||
+		!strings.Contains(lines[0], want) {
+		t.Errorf("debug stderr = %q; want one %q line saying nothing was forwarded and naming %q", errOut, prefix, want)
+	}
+	if n := len(srv.requests()) - before; n != 0 {
+		t.Errorf("listener got %d requests, want none", n)
+	}
+}
+
+// TestHookRefusesDeadServerPID is the scenario "Recorded server process is
+// dead" (ADR-066; SEC-07, SEC-04, FR-06, NFR-05): a crashed server's record
+// names a pid that has exited, and whatever listens on its port gets
+// nothing, above all no PermissionRequest.
+func TestHookRefusesDeadServerPID(t *testing.T) {
+	srv := startFakeHookServer(t, 0)
+	pid := exitedPID(t)
+	// processAlive, the looser check serve uses, is independent of the one
+	// under test: if it sees the pid, the OS already reused it.
+	if processAlive(pid) {
+		t.Skipf("pid %d was reused before the check", pid)
+	}
+	dir := t.TempDir()
+	writeRuntimeRecord(t, dir, `{"pid":`+strconv.Itoa(pid)+`,"host":"127.0.0.1","port":`+strconv.Itoa(srv.port)+`}`)
+	srv.setRespond(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(respAllow)) })
+	hookSendsNothing(t, dir, srv, permissionRq, "pid "+strconv.Itoa(pid))
+}
+
+// TestHookRefusesUnusablePID is the scenario "No usable pid recorded"
+// (SEC-05, SEC-07, NFR-05).
+func TestHookRefusesUnusablePID(t *testing.T) {
+	srv := startFakeHookServer(t, 0)
+	port := strconv.Itoa(srv.port)
+	for _, tt := range []struct{ name, record, want string }{
+		{"no pid", `{"host":"127.0.0.1","port":` + port + `}`, "pid 0"},
+		{"pid null", `{"pid":null,"port":` + port + `}`, "pid 0"},
+		{"pid 0", `{"pid":0,"port":` + port + `}`, "pid 0"},
+		{"pid -5", `{"pid":-5,"port":` + port + `}`, "pid -5"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRuntimeRecord(t, dir, tt.record)
+			hookSendsNothing(t, dir, srv, permissionRq, tt.want)
+			hookSendsNothing(t, dir, srv, postToolUse, tt.want)
+		})
+	}
+}
+
+// TestHookRefusesNonNumericPID: a pid that is not a JSON number makes the
+// record unreadable, so nothing is sent either (SEC-05, SEC-07, NFR-05).
+func TestHookRefusesNonNumericPID(t *testing.T) {
+	srv := startFakeHookServer(t, 0)
+	dir := t.TempDir()
+	writeRuntimeRecord(t, dir, `{"pid":"`+strconv.Itoa(os.Getpid())+`","port":`+strconv.Itoa(srv.port)+`}`)
+	hookSendsNothing(t, dir, srv, permissionRq, "parse")
+}
+
+// TestHookRefusesPIDOutsideOSRange belongs to the requirement "Forwarder
+// sends only to the recorded live server" (ADR-066; SEC-07, SEC-05, NFR-05):
+// the pid must name a running process, and no process has a pid beyond the
+// OS's range (pid_t is 32 bits on Unix, a DWORD on Windows). The system call
+// sees only the low 32 bits, so a liveness check alone would take 4294967296
+// as pid 0 (the caller's process group), 4294967295 as -1 (every process the
+// user may signal), and 2^32 plus a live pid as that process. A record the
+// forwarder did not write (the project tree is not trusted, SEC-05) must not
+// get a PermissionRequest to a squatter that way. On a 32-bit int the record
+// does not decode, which refuses it too.
+func TestHookRefusesPIDOutsideOSRange(t *testing.T) {
+	srv := startFakeHookServer(t, 0)
+	srv.setRespond(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(respAllow)) })
+	port := strconv.Itoa(srv.port)
+	for _, tt := range []struct{ name, pid string }{
+		{"low bits 0", "4294967296"},
+		{"low bits -1", "4294967295"},
+		{"low bits own pid", strconv.FormatInt(1<<32+int64(os.Getpid()), 10)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRuntimeRecord(t, dir, `{"pid":`+tt.pid+`,"host":"127.0.0.1","port":`+port+`}`)
+			hookSendsNothing(t, dir, srv, permissionRq, tt.pid)
+		})
+	}
+}
+
+// TestHookForwardsToLiveServerPID is the scenario "Recorded server process is
+// alive" (FR-06): a record naming a running process of this user (the test
+// process) is forwarded byte for byte and the contract reply printed, as
+// before.
+func TestHookForwardsToLiveServerPID(t *testing.T) {
+	t.Setenv(hookDebugEnv, "")
+	srv := startFakeHookServer(t, 0)
+	srv.setRespond(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(respNote)) })
+	dir := t.TempDir()
+	writeRuntimeRecord(t, dir, `{"pid":`+strconv.Itoa(os.Getpid())+`,"host":"127.0.0.1","port":`+strconv.Itoa(srv.port)+`}`)
+	code, out, errOut := hookRun(t, dir, strings.NewReader(postToolUse))
+	if code != exitOK || errOut != "" || out != respNote {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, respNote)
+	}
+	reqs := srv.requests()
+	if len(reqs) != 1 || string(reqs[0].body) != postToolUse {
+		t.Fatalf("server got %d requests (%+v), want the payload once", len(reqs), reqs)
+	}
+}
+
+// TestHookTargetChecksPIDBeforeDial: hookTarget asks alive about the recorded
+// pid only after the port check, and returns the port only when alive says
+// yes; a nil check refuses (SEC-07).
+func TestHookTargetChecksPIDBeforeDial(t *testing.T) {
+	dir := t.TempDir()
+	writeRuntimeRecord(t, dir, `{"pid":4242,"port":5901}`)
+	p := pathsFor(dir)
+	var asked []int
+	yes := func(pid int) bool { asked = append(asked, pid); return true }
+	no := func(pid int) bool { asked = append(asked, pid); return false }
+	if port, err := hookTarget(p, yes); err != nil || port != 5901 {
+		t.Errorf("alive: hookTarget = %d, %v; want 5901", port, err)
+	}
+	if port, err := hookTarget(p, no); err == nil || port != 0 {
+		t.Errorf("not alive: hookTarget = %d, %v; want 0 and an error", port, err)
+	}
+	if port, err := hookTarget(p, nil); err == nil || port != 0 {
+		t.Errorf("nil check: hookTarget = %d, %v; want 0 and an error", port, err)
+	}
+	if len(asked) != 2 || asked[0] != 4242 || asked[1] != 4242 {
+		t.Errorf("alive asked about %v, want [4242 4242]", asked)
+	}
+	asked = nil
+	writeRuntimeRecord(t, dir, `{"pid":4242,"port":0}`)
+	if _, err := hookTarget(p, yes); err == nil || len(asked) != 0 {
+		t.Errorf("port 0: err %v, alive asked %v; want a refusal before the pid check", err, asked)
+	}
+}
+
+// TestHookTargetBoundsPIDBeforeCheck: hookTarget itself refuses a pid above
+// maxPID without asking alive, so the bound holds whatever check is passed
+// in (F1 of fix-forwarder-server-pid; ADR-066, SEC-07). The largest
+// in-range pid is still handed to the check.
+func TestHookTargetBoundsPIDBeforeCheck(t *testing.T) {
+	dir := t.TempDir()
+	p := pathsFor(dir)
+	var asked []int
+	yes := func(pid int) bool { asked = append(asked, pid); return true }
+	for _, pid := range []string{"2147483648", "4294967295", "4294967296", strconv.FormatInt(1<<32+int64(os.Getpid()), 10)} {
+		asked = nil
+		writeRuntimeRecord(t, dir, `{"pid":`+pid+`,"port":5901}`)
+		if port, err := hookTarget(p, yes); err == nil || port != 0 || len(asked) != 0 {
+			t.Errorf("pid %s: hookTarget = %d, %v, alive asked %v; want 0, an error, and no check", pid, port, err, asked)
+		}
+	}
+	asked = nil
+	writeRuntimeRecord(t, dir, `{"pid":2147483647,"port":5901}`)
+	if port, err := hookTarget(p, yes); err != nil || port != 5901 || len(asked) != 1 || asked[0] != maxPID {
+		t.Errorf("pid 2147483647: hookTarget = %d, %v, alive asked %v; want 5901 and one check", port, err, asked)
+	}
+}

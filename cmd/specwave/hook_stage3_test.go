@@ -167,7 +167,7 @@ func TestStage3ForwarderFailsOpen(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		port     string // "none": no server.json; "refused"; "hang"; "" fake server
+		port     string // "none": no server.json; "refused"; "hang"; "dead": fake server, exited pid; "" fake server
 		respond  func(http.ResponseWriter, *http.Request)
 		stdin    []byte
 		want     string // exact stdout
@@ -191,6 +191,10 @@ func TestStage3ForwarderFailsOpen(t *testing.T) {
 				_ = c.Close()
 			}
 		}, wantSent: 1, maxTime: 2600 * time.Millisecond},
+		// Server crashed and left its record (fix-forwarder-server-pid,
+		// ADR-066; SEC-07, SEC-04): the recorded pid has exited and another
+		// process listening on the port answers allow; nothing is sent.
+		{name: "stale record, dead pid, squatter answers allow", port: "dead", stdin: []byte(permissionRq), respond: write(200, respAllow), wantSent: 0, maxTime: 2600 * time.Millisecond},
 		// Malformed JSON stdin with a server up: forwarded unchanged; the
 		// server's {} is passed through.
 		{name: "malformed JSON stdin", stdin: []byte(`{"hook_event_name":"PostToolUse",`), want: respEmptyObject, wantSent: 1},
@@ -246,6 +250,12 @@ func TestStage3ForwarderFailsOpen(t *testing.T) {
 				srv.setRespond(tt.respond)
 				switch tt.port {
 				case "none":
+				case "dead":
+					pid := exitedPID(t)
+					if processAlive(pid) {
+						t.Skipf("pid %d was reused before the check", pid)
+					}
+					writeRuntimeRecord(t, dir, fmt.Sprintf(`{"pid":%d,"host":"127.0.0.1","port":%d}`, pid, srv.port))
 				case "refused":
 					writeRuntimeFile(t, dir, "127.0.0.1", refused)
 				case "hang":
@@ -331,7 +341,9 @@ func writeRuntimeFileB(b *testing.B, dir string, port int) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	s := serverInfo{PID: 1, Host: "127.0.0.1", Port: port, TokenHash: "sha256:00", StartedAt: time.Unix(0, 0), Version: "test"}
+	// The benchmark's own pid: the forwarder sends only to a live process of
+	// this user (ADR-066).
+	s := serverInfo{PID: os.Getpid(), Host: "127.0.0.1", Port: port, TokenHash: "sha256:00", StartedAt: time.Unix(0, 0), Version: "test"}
 	if err := writeServerInfo(p.serverJSON, s); err != nil {
 		b.Fatal(err)
 	}
