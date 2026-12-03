@@ -284,6 +284,29 @@ test('Demo flag: the binary gets the arguments and the launcher returns its exit
   assert.equal(fs.readFileSync(out, 'utf8'), fake.expectOut);
 });
 
+// Spec: npm-launcher › Pass arguments and exit code through › No arguments (FR-02).
+// A bare `npx @santekno/specwave` passes no argument: the launcher adds no
+// default subcommand, and the binary's usage exit code (2) comes back.
+test('No arguments: the binary gets none and the launcher returns its exit code', async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  const result = await run({
+    ...s.options,
+    argv: [],
+    spawn: (bin, args, opts) => {
+      s.spawns.push({ bin, args, opts });
+      const child = new EventEmitter();
+      child.kill = () => {};
+      setImmediate(() => child.emit('exit', 2, null));
+      return child;
+    },
+  });
+  assert.deepEqual(result, { code: 2, signal: null });
+  assert.equal(s.spawns.length, 1);
+  assert.deepEqual(s.spawns[0].args, [], 'no arguments, and no default subcommand such as serve');
+  assert.ok(Array.isArray(s.spawns[0].args));
+  assert.equal(s.spawns[0].opts.stdio, 'inherit');
+});
+
 test('a binary that cannot start is an error, not a crash', async (t) => {
   const s = await setup(t, { pinned: good, served: good });
   const result = await run({

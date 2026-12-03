@@ -82,6 +82,39 @@ test('npx-style run: downloads once, verifies, passes args and exit code, then r
   assert.ok(!fs.existsSync(cached), 'deleted');
 });
 
+// Spec: npm-launcher › Pass arguments and exit code through › No arguments (FR-02).
+// `node bin/specwave.js` with no arguments (a bare `npx @santekno/specwave`):
+// the fake binary prints `fake:` and nothing after it, so it got no argument
+// (one empty argument prints the same line; the launcher suite pins the exact
+// empty list), and the launcher exits with its code. The Windows fake is
+// cmd.exe, which starts a shell without arguments, so this runs on POSIX; the
+// launcher suite covers the zero-argument spawn on every platform.
+test('No arguments: the binary sees none and the launcher exits with its exit code', { skip: process.platform === 'win32' }, async (t) => {
+  const target = hostTarget();
+  if (!target) return t.skip('this machine is not a release target');
+  const fake = executable();
+  const asset = assetName(target);
+  const dir = tempDir();
+  const host = await releaseHost({ files: { [`/v${VERSION}/${asset}`]: fake.bytes } });
+  t.after(async () => {
+    await host.close();
+    removeDir(dir);
+  });
+  const entry = copyPackage(dir, { version: VERSION, assets: { [asset]: sha256(fake.bytes) } });
+  const env = {
+    PATH: process.env.PATH,
+    HOME: dir,
+    XDG_CACHE_HOME: path.join(dir, 'cache'),
+    SPECWAVE_RELEASE_BASE_URL: host.base,
+    NODE_EXTRA_CA_CERTS: host.caFile(dir),
+    FAKE_EXIT: '2',
+  };
+  const result = await launch(entry, [], env);
+  assert.equal(result.stdout, 'fake:\n', 'the binary received no arguments');
+  assert.equal(result.code, 2, result.stderr);
+  assert.equal(result.signal, null);
+});
+
 // FR-02 (Pass arguments and exit code through): a binary that a signal ends
 // has no exit code; the launcher process ends with the same signal, so the
 // shell that ran `npx` sees what it would have seen from the binary.

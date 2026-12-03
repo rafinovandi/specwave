@@ -7,10 +7,12 @@ Launcher for **Specwave for OpenSpec**, a local, real-time dashboard for OpenSpe
 ## Use
 
 ```bash
-npx @santekno/specwave            # live dashboard on 127.0.0.1:4777
+npx @santekno/specwave serve      # live dashboard on 127.0.0.1:4777
 npx @santekno/specwave --demo     # replay a bundled session, no agent needed
 npx @santekno/specwave version    # specwave 0.1.0 (...)
 ```
+
+A bare `npx @santekno/specwave` passes no arguments: the binary prints its usage and exits `2`, and the launcher exits with that code. Add `serve` for the dashboard or `--demo` for the demo.
 
 Every argument, the standard streams, signals (`Ctrl-C`) and the exit code go to the binary unchanged. On Windows the console sends `Ctrl-C` to the binary itself, so the launcher forwards nothing there; it waits for the binary to shut down and returns its exit code. A global install (`npm install -g @santekno/specwave`) gives the shorter command `specwave`.
 

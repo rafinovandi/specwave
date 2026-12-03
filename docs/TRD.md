@@ -137,11 +137,11 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 /plugin marketplace remove specwave
 
 # Or without the plugin manager
-npx @santekno/specwave            # starts the server on 127.0.0.1:4777 and opens the browser
+npx @santekno/specwave serve      # starts the server on 127.0.0.1:4777 and opens the browser
 npx @santekno/specwave --demo     # replays a bundled session; needs no agent at all
 ```
 
-The first `npx` run downloads the binary for the platform over HTTPS, checks its SHA-256 against the value pinned in the package, and caches it in `${XDG_CACHE_HOME:-$HOME/.cache}/specwave/<version>/`, the folder the plugin launcher also uses; later runs need no network. A binary that fails the check is deleted, never run, and the command exits 1 with the expected and actual values (ARCHITECTURE §10, §14, ADR-047). The package ships no install script, so `npx` and `--ignore-scripts` behave the same. `--demo` is passed to the binary as `specwave --demo`, which serves the bundled demo session (§7.1, FR-73).
+The first `npx` run downloads the binary for the platform over HTTPS, checks its SHA-256 against the value pinned in the package, and caches it in `${XDG_CACHE_HOME:-$HOME/.cache}/specwave/<version>/`, the folder the plugin launcher also uses; later runs need no network. A binary that fails the check is deleted, never run, and the command exits 1 with the expected and actual values (ARCHITECTURE §10, §14, ADR-046). The package ships no install script, so `npx` and `--ignore-scripts` behave the same. `--demo` is passed to the binary as `specwave --demo`, which serves the bundled demo session (§7.1, FR-73). The launcher passes every argument unchanged and adds no default subcommand (FR-02), so a bare `npx @santekno/specwave` passes no arguments: the binary prints its usage and exits `2`, and the launcher exits with that code (corrected 2026-12-03, `fix-npx-bare-docs`).
 
 ### 4.2 Live session
 
@@ -381,7 +381,7 @@ Precedence, per key: flags > environment (`SPECWAVE_*`) > `./.specwave/config.ya
 | Key | Default | Environment | Meaning |
 |---|---|---|---|
 | `port` | `4777` | `SPECWAVE_PORT` | Listen port on `127.0.0.1`, `0`–`65535`; `0` picks a free port. Flag: `serve --port`. |
-| `open_browser` | `true` | `SPECWAVE_OPEN_BROWSER` | Open the dashboard on start. Applies to an interactive foreground `serve`, `npx @santekno/specwave`, and `specwave replay` (which also takes `--open`, and always prints its link): `serve --detach` and `serve --quiet` never open a browser unless `--open` is passed, so the plugin's `SessionStart` hook (`serve --detach --quiet`) never does (user decision 2026-11-28). While it is `true`, such a `serve` behaves as if `--open` was given, also when it attaches; `--open` always opens and `--open=false` never does (§7.1). |
+| `open_browser` | `true` | `SPECWAVE_OPEN_BROWSER` | Open the dashboard on start. Applies to an interactive foreground `serve` (also `npx @santekno/specwave serve`) and `specwave replay` (which also takes `--open`, and always prints its link): `serve --detach` and `serve --quiet` never open a browser unless `--open` is passed, so the plugin's `SessionStart` hook (`serve --detach --quiet`) never does (user decision 2026-11-28). While it is `true`, such a `serve` behaves as if `--open` was given, also when it attaches; `--open` always opens and `--open=false` never does (§7.1). |
 | `approval.hold_seconds` | `120` | `SPECWAVE_APPROVAL_HOLD_SECONDS` | Maximum hold for a permission request, `1`–`140`. A larger value stops `serve` with a message citing the 150 s `PermissionRequest` hook timeout; it is never clamped (user decision 2026-11-28, ARCHITECTURE §7.4). |
 | `interaction.steer` | `false` | `SPECWAVE_INTERACTION_STEER` | Enable steering notes and pause. |
 | `interaction.pause_max_seconds` | `600` | `SPECWAVE_INTERACTION_PAUSE_MAX_SECONDS` | A pause lifts by itself after this long, `1`–`86400`. |

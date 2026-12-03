@@ -48,13 +48,15 @@ These commands work once v0.1.0 is released. Until then the plugin has no publis
 /plugin install specwave@specwave
 
 # or
-npx @santekno/specwave          # live dashboard on 127.0.0.1:4777
+npx @santekno/specwave serve    # live dashboard on 127.0.0.1:4777
 npx @santekno/specwave --demo   # replay a bundled session, no agent needed
 specwave demo                   # the same with an installed binary (read-only, on a free port)
 
 # or, on macOS and Linux: the binary into ~/.local/bin, checked against the release's checksums.txt
 curl -fsSL https://raw.githubusercontent.com/santekno/specwave/main/scripts/install.sh | sh
 ```
+
+A bare `npx @santekno/specwave` passes no arguments, so the binary prints its usage and exits `2`; add `serve` for the dashboard or `--demo` for the demo.
 
 Every release carries a raw binary and an archive per platform, `checksums.txt`, a cosign signature, SBOMs, and a provenance attestation; [docs/RELEASING.md](docs/RELEASING.md#verifying-a-release-users) shows how to verify them.
 
