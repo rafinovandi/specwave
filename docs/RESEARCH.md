@@ -129,7 +129,7 @@ OpenSpecUI is the most complete OpenSpec frontend, so its feature list is the na
 | OpenSpecUI feature | Decision | Reason |
 |---|---|---|
 | Change board with lanes by phase and CLI-reported progress | **Adopt** (v0.1) | The data already arrives through `openspec list --json` |
-| Static export | **Already planned** | Specwave's export is also replayable |
+| Static export | **Adopt** (v0.1, shipped by `add-html-export`) | Specwave's export is also replayable |
 | Git view with worktrees | **Adopt a slice** (v0.1) | Show worktree and branch on each agent card; that is what parallel apply needs |
 | Artifact viewing | **Adopt read-only** (v0.2) | Only with the link that matters: click a task, see the agent working on it |
 | Bearer-token protection | **Already planned** | TRD SEC-02 |
@@ -348,7 +348,7 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 - Whether a first session misses early events while the async `SessionStart` command downloads the binary. Expected and accepted. **[inference]**
 - Whether later Claude Code releases keep the `AI_AGENT=claude-code_<ver>_harness` variable in the command-hook environment. It is not in the hooks reference (recorded on 2.1.332, §5.1), yet FR-14 depends on it; re-check when the tested version in TRD §9 moves.
 - Five `tool_input` keys used for the activity summary (`file_path`, `notebook_path`, `url`, `pattern`, `path`) are known only from the hooks reference; record an `Edit`, `Write`, `Read`, `Grep`, and `WebFetch` call to confirm them (§5.1).
-- Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session. Needs the hook ingest route (`add-hook-ingest`); the projector exists since `add-state-projector` (2026-11-28) (`add-hook-forwarder` task 4.3).
+- ~~Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session~~: yes. The 34 recorded 2.1.332 payloads (11 sessions) run through the `hooks/hooks.command.json` commands on port 5900 and over HTTP hooks give equal event logs and equal `/v1/sessions` and `/v1/state` documents, ids and timestamps normalised (`add-hook-forwarder` task 4.3, rerun by QA). **[verified]** 2 Dec 2026, on recorded payloads; a live Claude Code session through the forwarder is not yet checked.
 - The `Skill` tool's input field names (`skill`, `args`) on the stage detector's path; the OpenSpec 2.2 and 1.17 skill names themselves were recorded on 30 Nov 2026 (§5.5). **[reported]**
 - ~~Accuracy of parent/child correlation under parallel fan-out~~: final tree right in 7/7 re-addressed recorded fixtures (46 agents), 44/46 parents and 23/46 briefs right at `agent.spawn` (§5.2). **[verified]** on fixtures, 30 Nov 2026.
 - Start order of `SubagentStart` events under a real parallel fan-out. The fixtures use chosen orders. **[inference]** Follow-up: record a live six-way fan-out and compare.

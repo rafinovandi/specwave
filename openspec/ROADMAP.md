@@ -58,11 +58,11 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 |---|---|---|---|---|---|
 | 13 | `add-parent-correlation` — archived 2026-12-01 (#22) | `crew-correlation` | FR-31, FR-32, FR-40, FR-41, ARCH §7.2, ADR-043 (results written into the log; correlator right after the stage detector in the session pipeline) | go-backend | 09, 10 |
 | 14 | `add-context-meter` — archived 2026-12-01 (#23) | `context-metering` | FR-50, FR-52, ARCH §7.3 | go-backend | 10 |
-| 15 | `add-ui-live-state` | `dashboard-live-state` | FR-83, FR-85, reducer parity (TS reducer, `utf8-replacement` golden, incl. the `stage.*` and `change.sync` mirror, from 19, the `steer.*` rules moved from 25, and the pause rules from 26), ARCH §12, ADR-052 — **SEC** | frontend | 05, 12 |
-| 16 | `add-crew-canvas` | `crew-canvas` | FR-30, FR-33, FR-35, FR-51, FR-85 | frontend | 13, 14, 15 |
-| 17 | `add-message-stream` | `message-stream` | FR-42, FR-43 | frontend | 13, 15 |
+| 15 | `add-ui-live-state` — archived 2026-12-03 (#33, task 5.2 #58) | `dashboard-live-state` | FR-83, FR-85, reducer parity (TS reducer, `utf8-replacement` golden, incl. the `stage.*` and `change.sync` mirror, from 19, the `steer.*` rules moved from 25, and the pause rules from 26), ARCH §12, ADR-052 — **SEC** | frontend | 05, 12 |
+| 16 | `add-crew-canvas` — archived 2026-12-03 (#40) | `crew-canvas` | FR-30, FR-33, FR-35, FR-51, FR-85 | frontend | 13, 14, 15 |
+| 17 | `add-message-stream` — archived 2026-12-03 (#42) | `message-stream` | FR-42, FR-43 | frontend | 13, 15 |
 | 39 | `spike-workflow-hooks` — archived 2026-12-01 (#28) | none (`skip_specs`) | Claude Code `Workflow` tool and workflow agents as seen by hooks (`/workflows`): `Workflow` payloads, `SubagentStart` for workflow agents, `background_tasks`, run end signal; recorded fixtures `testdata/hooks/claude-code/<version>/workflow-*.json`; RESEARCH §5.2, TRD §13 risk row (added 2026-11-30 by user request) | harness-adapter | — |
-| 40 | `add-workflow-runs` | `workflow-runs` | New FR-36, FR-37 (P1, user decision 2026-11-30: in v0.1, does not hold the release gate); new event kind `workflow.run` (final name from 39, ADR-059); workflow run groups in the projector and crew canvas, agents linked to a run only on evidence (TRD R2); NFR-07 | go-backend + harness-adapter + frontend | 39, 10, 13, 16 |
+| 40 | `add-workflow-runs` — archived 2026-12-03 (#46) | `workflow-runs` | New FR-36, FR-37 (P1, user decision 2026-11-30: in v0.1, does not hold the release gate); new event kind `workflow.run` (final name from 39, ADR-059); workflow run groups in the projector and crew canvas, agents linked to a run only on evidence (TRD R2); NFR-07 | go-backend + harness-adapter + frontend | 39, 10, 13, 16 |
 
 ### Wave 3 — Stages (M3)
 
@@ -70,38 +70,38 @@ The apply and archive pipeline (risk levels, stages, test scope, gates, PR body,
 |---|---|---|---|---|---|
 | 18 | `add-stage-detection` — archived 2026-12-01 (#24) | `openspec-stage-detection` | FR-20, FR-21, ARCH §7.1, R3, ADR-045; skill and Bash detection emit `stage.enter/exit` marked `payload.source` and a coalesced reconcile request; risk moderate (decision 2026-11-30: the projector and TypeScript fold of `stage.*` moved to 19) | openspec-integration | 07, 10 |
 | 19 | `add-openspec-reconciler` — archived 2026-12-01 (#27) | `openspec-reconciliation` | FR-22, FR-24, FR-25, FR-26; projector fold of `stage.*` and `change.sync` (CLI over inference, moved from 18 on 2026-11-30; the TypeScript mirror moved to 15 on 2026-12-01); takes 18's reconcile requests | openspec-integration + go-backend | 18 |
-| 20 | `add-stage-pipeline-ui` | `stage-pipeline-view` | FR-23, FR-25 notice | frontend | 15, 19 |
-| 21 | `add-change-board` | `change-board` | FR-74, FR-76; carries the CLI `status` word on the projection `Change` (additive, poller writes it into `change.sync`) | frontend + go-backend | 19, 20 |
-| 22 | `add-worktree-labels` | `worktree-labels` | FR-75 | harness-adapter + go-backend + frontend | 07, 16 |
+| 20 | `add-stage-pipeline-ui` — archived 2026-12-03 (#53) | `stage-pipeline-view` | FR-23, FR-25 notice | frontend | 15, 19 |
+| 21 | `add-change-board` — archived 2026-12-03 (#56) | `change-board` | FR-74, FR-76; carries the CLI `status` word on the projection `Change` (additive, poller writes it into `change.sync`) | frontend + go-backend | 19, 20 |
+| 22 | `add-worktree-labels` — archived 2026-12-03 (#54) | `worktree-labels` | FR-75 | harness-adapter + go-backend + frontend | 07, 16 |
 
 ### Wave 4 — Approvals and steering (M4)
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
 | 23 | `add-approval-broker` — archived 2026-12-01 (#31) | `approval-broker` | FR-60…FR-65, SEC-07 (structural: only the broker answers a `PermissionRequest`), ARCH §7.4, `internal/approval` (`event` only), `POST /v1/approvals/{id}/decision` (`200`, `400`, `401`, `404`, `409`), `approval.decision` outcomes `allow`/`deny`/`expired`/`released` with `by` and `duration_ms`, adapter `Permission`/`Decision`, hold window used as given (ADR-024), ADR-049 — **SEC** | go-backend (+ harness-adapter, qa-engineer) | 10, 11, 12 (10 and 12 in flight when applied; stacked on 12) |
-| 24 | `add-approval-inbox-ui` | `approval-inbox` | FR-63, FR-65, FR-66 | frontend | 15, 23 |
-| 25 | `add-steering-queue` | `agent-steering` | FR-67…FR-6B, FR-6D, SEC-11 — **SEC** | go-backend | 03, 10, 11 |
-| 26 | `add-soft-pause` | `agent-pause` | FR-6C, SEC-12 — **SEC** | go-backend | 25 |
-| 27 | `add-steer-composer-ui` | `steer-composer` | FR-6A, FR-80 composer | frontend | 16, 25, 26 |
+| 24 | `add-approval-inbox-ui` — archived 2026-12-03 (#43) | `approval-inbox` | FR-63, FR-65, FR-66 | frontend | 15, 23 |
+| 25 | `add-steering-queue` — archived 2026-12-03 (#34) | `agent-steering` | FR-67…FR-6B, FR-6D, SEC-11 — **SEC** | go-backend | 03, 10, 11 |
+| 26 | `add-soft-pause` — archived 2026-12-03 (#35) | `agent-pause` | FR-6C, SEC-12 — **SEC** | go-backend | 25 |
+| 27 | `add-steer-composer-ui` — archived 2026-12-03 (#51) | `steer-composer` | FR-6A, FR-80 composer | frontend | 16, 25, 26 |
 
 ### Wave 5 — Export, replay, demo (M5)
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
 | 28 | `add-secret-redaction` — archived 2026-12-01 (#18) | `secret-redaction` | SEC-06 masking in `internal/redact` (rule table over every payload string, fixed `[redacted]`, `redacted` count, fail closed to hash and length, ADR-038), `store.capture_content` verified end to end; SEC-09 stays with the UI changes; pipeline wiring, NFR-01 load test and hook-path fail-open checks in 10 — **SEC** | go-backend | 07 (moved before 10 by user decision 2026-11-28; ingest wires it in) |
-| 29 | `add-html-export` | `session-export` | FR-70, FR-71, inlined events re-encoded through `event.Decode` + `MarshalJSON` (ARCH §6 canonical-log contract); `specwave export`, token-gated `GET /v1/export`, export page opened by the replay driver (#45) with its CSP as a meta tag with a script hash (user decision 2026-12-02, ADR-061) — **SEC** | go-backend + frontend (offline check: qa-engineer) | 15, 28, 30 |
-| 30 | `add-session-replay` | `session-replay` | FR-72, `specwave replay` | frontend | 15 |
-| 31 | `add-demo-session` | `demo-session` | FR-73; also wires `scripts/install-test.sh` step 6 (headless `specwave demo`, compare with `testdata/sessions/demo.expected.json` on the install matrix) and the release-tag `SPECWAVE_REQUIRE_DEMO=1` check, moved from 37 (user decision 2026-11-30); the demo log is assembled from the recorded 2.1.332 payloads with synthetic content, not a live recording (user decision 2026-12-02, ADR-064) | qa-engineer | 23, 30 (and 37 merged first) |
+| 29 | `add-html-export` — archived 2026-12-03 (#47) | `session-export` | FR-70, FR-71, inlined events re-encoded through `event.Decode` + `MarshalJSON` (ARCH §6 canonical-log contract); `specwave export`, token-gated `GET /v1/export`, export page opened by the replay driver (#45) with its CSP as a meta tag with a script hash (user decision 2026-12-02, ADR-061) — **SEC** | go-backend + frontend (offline check: qa-engineer) | 15, 28, 30 |
+| 30 | `add-session-replay` — archived 2026-12-03 (#45) | `session-replay` | FR-72, `specwave replay` | frontend | 15 |
+| 31 | `add-demo-session` — archived 2026-12-03 (#52) | `demo-session` | FR-73; also wires `scripts/install-test.sh` step 6 (headless `specwave demo`, compare with `testdata/sessions/demo.expected.json` on the install matrix) and the release-tag `SPECWAVE_REQUIRE_DEMO=1` check, moved from 37 (user decision 2026-11-30); the demo log is assembled from the recorded 2.1.332 payloads with synthetic content, not a live recording (user decision 2026-12-02, ADR-064) | qa-engineer | 23, 30 (and 37 merged first) |
 
 ### Wave 6 — Release (M6)
 
 | # | Change | Capability | Covers | Owner | Depends on |
 |---|---|---|---|---|---|
-| 32 | `add-cli-diagnostics` | `cli-diagnostics` | FR-05, `specwave status` (reads `run/token`, ADR-051), `specwave doctor` — **SEC** | go-backend | 02, 12 |
-| 33 | `add-hook-forwarder` — merged (#10), archive waits on task 4.3 | `hook-forwarder` | `specwave hook` (TRD §7.1), R1 fallback, `hooks/hooks.command.json`, FR-06, NFR-05, SEC-01, SEC-04, SEC-12; `SessionStart`/`SessionEnd` command hooks for `add-claude-code-plugin` (ADR-028) — **SEC**. Pulled forward 2026-11-28 by user decision, ahead of its wave, because 04 needs it | harness-adapter | 10 (built against a fake hook route; only the end-to-end check, task 4.3, waits for 10 and 09: it can run once `add-hook-ingest` is on main) |
-| 34 | `add-specwave-skill` | `specwave-skill` | FR-90…FR-92 (FR-91 uses `serve --open` from 11) | harness-adapter | 04, 29, 32 |
-| 35 | `add-ui-i18n` | `dashboard-i18n` | FR-82, `ui.language` (client side: `setConfiguredLang`; the `/v1/state` settings field is in 12); EN/ID switcher with full accessible names; Indonesian status words Terblokir, Antre, Kedaluwarsa need native-speaker review before v0.1.0 | frontend | 15 (settings field: 12) |
-| 36 | `add-npm-launcher` — merged (#26), archive waits on task 5.2 (`--demo` needs `add-demo-session`) | `npm-launcher` | FR-02, NFR-12; dependency-free Node launcher `@santekno/specwave` (`npm/`), pins in `npm/checksums.json` from `bin/checksums.txt` (`scripts/pin-npm-checksums.sh`), cache shared with the plugin launcher, `npm` publish job gated by `NPM_PUBLISH` and the R6 checkpoint (ADR-046) — **SEC** | release-engineer | 37 (merged, #17) |
+| 32 | `add-cli-diagnostics` — archived 2026-12-03 (#36) | `cli-diagnostics` | FR-05, `specwave status` (reads `run/token`, ADR-051), `specwave doctor` — **SEC** | go-backend | 02, 12 |
+| 33 | `add-hook-forwarder` — archived 2026-12-03 (#10, task 4.3 #48) | `hook-forwarder` | `specwave hook` (TRD §7.1), R1 fallback, `hooks/hooks.command.json`, FR-06, NFR-05, SEC-01, SEC-04, SEC-12; `SessionStart`/`SessionEnd` command hooks for `add-claude-code-plugin` (ADR-028) — **SEC**. Pulled forward 2026-11-28 by user decision, ahead of its wave, because 04 needs it | harness-adapter | 10 (built against a fake hook route; the end-to-end check, task 4.3, ran against 10 and 09 on main on 2026-12-02, #48) |
+| 34 | `add-specwave-skill` — archived 2026-12-03 (#50) | `specwave-skill` | FR-90…FR-92 (FR-91 uses `serve --open` from 11) | harness-adapter | 04, 29, 32 |
+| 35 | `add-ui-i18n` — archived 2026-12-03 (#39, task 6.3 #49) | `dashboard-i18n` | FR-82, `ui.language` (client side: `setConfiguredLang`; the `/v1/state` settings field is in 12); EN/ID switcher with full accessible names; Indonesian status words Terblokir, Antre, Kedaluwarsa need native-speaker review before v0.1.0 | frontend | 15 (settings field: 12) |
+| 36 | `add-npm-launcher` — archived 2026-12-03 (#26) | `npm-launcher` | FR-02, NFR-12; dependency-free Node launcher `@santekno/specwave` (`npm/`), pins in `npm/checksums.json` from `bin/checksums.txt` (`scripts/pin-npm-checksums.sh`), cache shared with the plugin launcher, `npm` publish job gated by `NPM_PUBLISH` and the R6 checkpoint (ADR-046) — **SEC** | release-engineer | 37 (merged, #17) |
 | 37 | `add-release-pipeline` — archived 2026-12-01 (#17) | `release-artifacts` | FR-03, NFR-08, NFR-12, TRD §11 CI; raw binaries `specwave_<version>_<os>_<arch>[.exe]` beside the archives (user decision 2026-11-28), `bin/checksums.txt` written with `scripts/pin-checksums.sh` from 04 before the tag (build → pin → tag, content-reproducible binaries, ADR-039; ARCH §14, ADR-029), tag-only `release.yml`, SHA-pinned actions + Dependabot, `docs/RELEASING.md` — **SEC** | release-engineer | 01, 04 (both archived; 04 provides `scripts/pin-checksums.sh` and `bin/checksums.txt`). The demo check in the install matrix reports as skipped on PRs and fails non-prerelease tags until 31, which owns the headless `specwave demo` replay and comparison in `scripts/install-test.sh` step 6 (user decision 2026-11-30); 37 merges without it |
 | 38 | `add-project-hygiene-docs` — archived 2026-11-28 (#3) | none (`skip_specs`) | TRD §14 | release-engineer | — |
 
