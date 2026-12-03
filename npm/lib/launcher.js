@@ -37,8 +37,16 @@ class Interrupted extends Error {
 }
 
 // File system semantics (modes, owners) follow the machine the launcher runs
-// on, not the platform option that tests use to pick an asset.
+// on, not the platform option that tests use to pick an asset. run() hands
+// this value on as the `windows` option, which the cached-file checks and the
+// signal handling read; the folder checks read the constant.
 const WINDOWS = process.platform === 'win32';
+
+// The mode of a cached binary: owner read, write and execute, like the 0700
+// folder around it (SEC-05, ADR-069). The plugin launchers write and accept
+// the same mode, so the cache stays shared. The download's temp file is 0600
+// until its SHA-256 matches.
+const BINARY_MODE = 0o700;
 
 // signalsFor(deps) lists the signals the launcher listens for. Listening keeps
 // the launcher alive until the binary has ended, so it can return the binary's
@@ -152,6 +160,28 @@ function unlinkQuietly(file) {
   }
 }
 
+// modeText(mode) is the permission bits as four octal digits, e.g. 0755.
+function modeText(mode) {
+  return (mode & 0o7777).toString(8).padStart(4, '0');
+}
+
+// checkCachedFile throws, after deleting the file, unless the cached binary
+// belongs to this user and neither group nor others can write it. The check
+// runs before the SHA-256: a writer who held a handle while the file was
+// writable can write after any repair and after the hash, so such a file is
+// replaced, not repaired. Off Windows only; there are no mode bits there.
+function checkCachedFile(bin, st, ctx) {
+  if (ctx.windows) return;
+  const uid = typeof ctx.getuid === 'function' ? ctx.getuid() : null;
+  const foreign = uid !== null && st.uid !== uid;
+  if (!foreign && (st.mode & 0o022) === 0) return;
+  unlinkQuietly(bin);
+  throw new LauncherError(
+    `${bin} (mode ${modeText(st.mode)}${foreign ? `, owned by uid ${st.uid}` : ''}) can be changed by someone else, ` +
+      'so it was deleted and was not run. Run the command again to download a fresh copy.',
+  );
+}
+
 function mismatch(what, expected, actual) {
   return new LauncherError(
     `checksum mismatch for ${what}\n` +
@@ -185,6 +215,7 @@ async function resolve(ctx) {
       unlinkQuietly(bin);
       throw new LauncherError(`${bin} is not a regular file; it was deleted. Run the command again to download a fresh copy.`);
     }
+    checkCachedFile(bin, st, ctx);
     const actual = await sha256File(bin);
     if (actual !== pin) {
       unlinkQuietly(bin);
@@ -192,7 +223,18 @@ async function resolve(ctx) {
       err.message += ' Run the command again to download a fresh copy.';
       throw err;
     }
-    if (!WINDOWS && (st.mode & 0o111) === 0) fs.chmodSync(bin, 0o755);
+    // Nobody else can have written this file, so after the hash matched the
+    // looser mode of an earlier launcher (0755, or no execute bit) is set to
+    // the one mode; a failed chmod means it is not run.
+    if (!ctx.windows && (st.mode & 0o7777) !== BINARY_MODE) {
+      try {
+        fs.chmodSync(bin, BINARY_MODE);
+      } catch (err) {
+        throw new LauncherError(
+          `cannot set the mode of ${bin} (now ${modeText(st.mode)}) to ${modeText(BINARY_MODE)}: ${err.message}\nIt was not run.`,
+        );
+      }
+    }
     return bin;
   }
 
@@ -231,7 +273,8 @@ async function resolve(ctx) {
     throw new LauncherError(
       `cannot download ${url}: ${err.message}\n` +
         `Behind a proxy, set HTTPS_PROXY. To install by hand, download that file, check that its SHA-256 is\n` +
-        `${pin}, and save it as ${bin}`,
+        `${pin}, and save it as ${bin}` +
+        (ctx.windows ? '' : `\nThen make it owner-only: chmod 700 ${bin}\n(a copy that group or others can write is deleted, not run).`),
     );
   } finally {
     for (const [signal, handler] of handlers) ctx.proc.removeListener(signal, handler);
@@ -243,7 +286,7 @@ async function resolve(ctx) {
 
   try {
     if (got.sha256 !== pin) throw mismatch(`the downloaded ${asset}`, pin, got.sha256);
-    if (!WINDOWS) fs.chmodSync(tmp, 0o755);
+    if (!ctx.windows) fs.chmodSync(tmp, BINARY_MODE);
     fs.renameSync(tmp, bin);
   } catch (err) {
     unlinkQuietly(tmp);
@@ -309,6 +352,7 @@ async function run(options) {
     env: process.env,
     platform: process.platform,
     windows: WINDOWS,
+    getuid: typeof process.getuid === 'function' ? () => process.getuid() : null,
     arch: process.arch,
     homedir: os.homedir,
     proc: process,

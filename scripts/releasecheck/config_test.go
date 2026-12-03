@@ -332,6 +332,74 @@ func TestWorkflowTriggers(t *testing.T) {
 	}
 }
 
+// release-artifacts › Export template tested as built (FR-70, SEC-08,
+// ADR-061): in the job that runs the Go tests, the web bundle is built before
+// any of them (else they embed the committed placeholder), and the strict
+// export template run (`make test-built`) follows the build. The Makefile's
+// test-built target is that strict run, and `make all` builds before it tests.
+func TestExportTemplateTestedAsBuilt(t *testing.T) {
+	ci := yamlMap(t, ".github/workflows/ci.yml")
+	job := asMap(t, asMap(t, ci["jobs"], "ci.yml jobs")["lint-test"], "ci.yml jobs.lint-test")
+	steps := asList(t, job["steps"], "ci.yml jobs.lint-test.steps")
+	isMake := func(f []string, target string) bool {
+		return len(f) > 1 && f[0] == "make" && slices.Contains(f[1:], target)
+	}
+	build, strict := -1, -1
+	var goTests []int
+	for i, st := range steps {
+		run, _ := asMap(t, st, "ci.yml jobs.lint-test step")["run"].(string)
+		for _, line := range strings.Split(run, "\n") {
+			f := strings.Fields(line)
+			if isMake(f, "build") && build < 0 {
+				build = i
+			}
+			if isMake(f, "test-built") && strict < 0 {
+				strict = i
+			}
+			if (len(f) > 1 && f[0] == "go" && f[1] == "test") || isMake(f, "test") || isMake(f, "go-test") || isMake(f, "all") {
+				goTests = append(goTests, i)
+			}
+		}
+	}
+	switch {
+	case build < 0:
+		t.Fatal("ci.yml lint-test: no step runs make build")
+	case strict < 0:
+		t.Error("ci.yml lint-test: no step runs make test-built (the strict export template run)")
+	case strict < build:
+		t.Errorf("ci.yml lint-test: make test-built (step %d) runs before make build (step %d)", strict, build)
+	}
+	if len(goTests) == 0 {
+		t.Error("ci.yml lint-test: no step runs the Go tests")
+	}
+	for _, i := range goTests {
+		if i < build {
+			t.Errorf("ci.yml lint-test: step %d runs Go tests before make build (step %d), so they embed the placeholder", i, build)
+		}
+	}
+
+	var all, recipe string
+	lines := strings.Split(string(readFile(t, "Makefile")), "\n")
+	for i, line := range lines {
+		if v, ok := strings.CutPrefix(line, "all:"); ok {
+			all = v
+		}
+		if strings.HasPrefix(line, "test-built:") && i+1 < len(lines) {
+			recipe = lines[i+1]
+		}
+	}
+	for _, want := range []string{"go test ", "-run '^TestExportTemplate$$'", " ./internal/web/ ", "-args -require-built-export"} {
+		if !strings.Contains(recipe, want) {
+			t.Errorf("Makefile test-built recipe %q lacks %q", recipe, want)
+		}
+	}
+	order := strings.Fields(all)
+	b, tst, tb := slices.Index(order, "build"), slices.Index(order, "test"), slices.Index(order, "test-built")
+	if b < 0 || tst < b || tb < b {
+		t.Errorf("Makefile all: %q, want build before test and test-built", order)
+	}
+}
+
 func TestDependabot(t *testing.T) {
 	cfg := yamlMap(t, ".github/dependabot.yml")
 	var got []string

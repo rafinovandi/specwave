@@ -8,7 +8,7 @@
 #      re-verified against bin/checksums.txt on every run;
 #   3. otherwise the release asset, downloaded to a temp file in the cache
 #      directory, verified against the SHA-256 pinned in bin/checksums.txt,
-#      made executable and renamed into place.
+#      made owner-only executable (0700) and renamed into place.
 # Then it execs the binary with the arguments it was given.
 #
 # Fail open (FR-06, NFR-05): whenever no verified binary can be provided it
@@ -19,8 +19,11 @@
 # Stdin is never read, so a hook payload reaches the binary untouched.
 #
 # The cache is used only when its specwave/ and <version>/ directories are
-# real directories owned by this user that no one else can write. PATH is
-# reduced to its absolute entries before any command runs.
+# real directories owned by this user that no one else can write. The cached
+# binary is mode 0700; a copy that another user owns or that group or others
+# can write is deleted, not run (ADR-069), and one that is looser but
+# unwritable (0755 from an earlier launcher) is set to 0700 once its hash
+# matches. PATH is reduced to its absolute entries before any command runs.
 #
 # On Windows (Git Bash, MSYS, Cygwin) it hands over to bin/specwave.ps1.
 #
@@ -193,6 +196,33 @@ private_dir() {
 	return 1
 }
 
+# private_file FILE: succeeds when FILE is a regular file (not a symlink)
+# owned by this user with no group or other write permission. A cached binary
+# that fails this is deleted and never run (ADR-069): whoever could write it
+# may have written it after any hash.
+private_file() {
+	[ -f "$1" ] && [ ! -L "$1" ] || return 1
+	# shellcheck disable=SC2046
+	set -- $(ls -ldn -- "$1" 2>/dev/null)
+	[ "$#" -ge 3 ] && [ "$3" = "$(id -u)" ] || return 1
+	case $1 in
+	-????w* | -???????w*) return 1 ;;
+	-*) return 0 ;;
+	esac
+	return 1
+}
+
+# owner_only FILE: succeeds when FILE's mode is exactly rwx------ (a trailing
+# @ or + that ls adds for extended attributes or ACLs is ignored).
+owner_only() {
+	# shellcheck disable=SC2046
+	set -- $(ls -ldn -- "$1" 2>/dev/null)
+	case ${1:-} in
+	-rwx------*) return 0 ;;
+	esac
+	return 1
+}
+
 # --- 1. a matching binary on PATH --------------------------------------------
 
 IFS=:
@@ -243,11 +273,16 @@ for d in "$name_dir" "$cache_dir"; do
 	fi
 done
 
+# A cached binary is a regular file of this user's that nobody else can write
+# (private_file, checked before it is hashed) with the pinned SHA-256. One that
+# is looser than 0700 but unwritable (the 0755 of earlier launchers) is set to
+# 0700 once the hash matched; if that fails it is not run.
 if [ -e "$bin" ] || [ -L "$bin" ]; then
-	if [ -f "$bin" ] && [ ! -L "$bin" ] && [ -x "$bin" ] && [ "$(sha256 "$bin")" = "$pinned" ]; then
+	if private_file "$bin" && [ -x "$bin" ] && [ "$(sha256 "$bin")" = "$pinned" ]; then
+		owner_only "$bin" || chmod 700 "$bin" 2>/dev/null || fail "cannot set the mode of $bin to 0700; not run"
 		start "$bin" "$@"
 	fi
-	rm -f "$bin" 2>/dev/null # stale or altered copy: fetch a fresh one
+	rm -f "$bin" 2>/dev/null # stale, altered or writable copy: fetch a fresh one
 fi
 
 # --- 3. download, verify, cache ----------------------------------------------
@@ -281,7 +316,7 @@ if [ "$got" != "$pinned" ]; then
 	fail "checksum mismatch for $asset: got $got, pinned $pinned; deleted it and will not run it"
 fi
 
-chmod 755 "$tmp" 2>/dev/null || fail "cannot make $tmp executable"
+chmod 700 "$tmp" 2>/dev/null || fail "cannot make $tmp executable"
 # A first run may wait for an OS security scan, so the new binary gets 10 s.
 reports_version "$tmp" 10 || fail "downloaded $asset verified but does not run here or is not version $version"
 mv -f "$tmp" "$bin" 2>/dev/null || fail "cannot move the verified binary into $cache_dir"

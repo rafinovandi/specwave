@@ -10,7 +10,9 @@
 #
 # Fail open (FR-06, NFR-05): whenever no verified binary can be provided it
 # prints exactly one line on stderr, nothing on stdout, and exits 0. A binary
-# that does not match its pinned checksum is deleted and never executed.
+# that does not match its pinned checksum is deleted and never executed. The
+# cached binary is mode 0700 off Windows; a copy that another user owns or
+# that group or others can write is deleted, not run (ADR-069).
 #
 # For the "hook" subcommand it skips the download, writes nothing on stderr
 # unless SPECWAVE_DEBUG=1, and exits 0 even when the binary cannot start.
@@ -144,6 +146,30 @@ function Test-PrivateDir([string]$Dir) {
     $mode = $fields[0]
     if ($mode.Length -lt 10 -or $mode[0] -ne 'd' -or $mode[5] -eq 'w' -or $mode[8] -eq 'w') { return $false }
     return $true
+}
+
+# Test-PrivateFile FILE: the cached binary is a regular file, not a link; off
+# Windows it must also belong to this user with no group or other write. A
+# cached binary that fails this is deleted and never run (ADR-069): whoever
+# could write it may have written it after any hash. Test-Runnable keeps
+# vetting PATH candidates, which are trusted by their version string.
+function Test-PrivateFile([string]$Path) {
+    if (-not [IO.File]::Exists($Path)) { return $false }
+    if (([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+    if ($onWindows) { return $true }
+    $fields = ("$(& ls -ldn -- $Path 2>$null)".Trim()) -split '\s+'
+    $uid = "$(& id -u 2>$null)".Trim()
+    if ($fields.Count -lt 3 -or -not $uid -or $fields[2] -ne $uid) { return $false }
+    $mode = $fields[0]
+    if ($mode.Length -lt 10 -or $mode[0] -ne '-' -or $mode[5] -eq 'w' -or $mode[8] -eq 'w') { return $false }
+    return $true
+}
+
+# Test-OwnerOnly FILE: the mode is exactly rwx------ (a trailing @ or + that
+# ls adds for extended attributes or ACLs is ignored).
+function Test-OwnerOnly([string]$Path) {
+    $mode = (("$(& ls -ldn -- $Path 2>$null)".Trim()) -split '\s+')[0]
+    return ($mode -and $mode.Length -ge 10 -and $mode.Substring(0, 10) -ceq '-rwx------')
 }
 
 function Remove-Quietly([string]$Path) {
@@ -289,10 +315,22 @@ try {
         }
 
         if ([IO.File]::Exists($cached)) {
-            if ((Test-Runnable $cached) -and (Get-Sha256 $cached) -eq $pinned) {
+            # Private before hashed: a copy another user owns or others can
+            # write is deleted, not run. One that is looser than 0700 but
+            # unwritable (the 0755 of earlier launchers) is set to 0700 once
+            # its hash matched; if that fails it is not run.
+            if ((Test-PrivateFile $cached) -and (Test-Runnable $cached) -and (Get-Sha256 $cached) -eq $pinned) {
                 $bin = $cached
+                if (-not $onWindows -and -not (Test-OwnerOnly $cached)) {
+                    $tightened = $false
+                    try {
+                        & chmod 700 $cached 2>$null
+                        $tightened = ($LASTEXITCODE -eq 0)
+                    } catch { }
+                    if (-not $tightened) { Stop-Launcher "cannot set the mode of $cached to 0700; not run" }
+                }
             } else {
-                # stale or altered copy: fetch a fresh one
+                # stale, altered or writable copy: fetch a fresh one
                 Remove-Quietly $cached
             }
         }
@@ -306,7 +344,7 @@ try {
             try {
                 $null = [IO.Directory]::CreateDirectory($cacheDir)
                 if (-not $onWindows) {
-                    & chmod 700 $nameDir $cacheDir
+                    & chmod 700 $nameDir $cacheDir 2>$null
                     if ($LASTEXITCODE -ne 0) { throw 'chmod failed' }
                 }
             } catch {
@@ -337,7 +375,7 @@ try {
                 }
                 if (-not $problem -and -not $onWindows) {
                     try {
-                        & chmod 755 $tmp
+                        & chmod 700 $tmp 2>$null
                         if ($LASTEXITCODE -ne 0) { $problem = "cannot make $tmp executable" }
                     } catch {
                         $problem = "cannot make $tmp executable"
