@@ -117,9 +117,9 @@ func TestHookRefusesWorldReadablePort9(t *testing.T) {
 	must(t, err)
 	must(t, os.WriteFile(p.serverJSON, []byte(`{"port":9}`), 0o600))
 	must(t, os.Chmod(p.serverJSON, 0o644))
-	port, err := hookPort(p)
+	port, err := hookTarget(p, ownProcessAlive)
 	if !errors.Is(err, errUnsafePath) || port != 0 {
-		t.Fatalf("hookPort = %d, %v; want 0 and errUnsafePath", port, err)
+		t.Fatalf("hookTarget = %d, %v; want 0 and errUnsafePath", port, err)
 	}
 	t.Setenv(hookDebugEnv, "1")
 	code, out, errOut := hookRun(t, dir, strings.NewReader(postToolUse))
@@ -341,4 +341,23 @@ func withoutDebug() []string {
 		}
 	}
 	return env
+}
+
+// TestHookRefusesOtherUsersPID is the scenario "Recorded pid belongs to
+// another user" (SEC-07, NFR-05): pid 1 (launchd or init) runs as root, so
+// for any other user kill(1, 0) gives EPERM and the record is refused
+// (ADR-066).
+func TestHookRefusesOtherUsersPID(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may signal pid 1, so it counts as a process of this user")
+	}
+	if err := syscall.Kill(1, 0); !errors.Is(err, syscall.EPERM) {
+		t.Skipf("kill(1, 0) = %v, want EPERM; pid 1 is not another user's process here", err)
+	}
+	srv := startFakeHookServer(t, 0)
+	srv.setRespond(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(respPreNote)) })
+	dir := t.TempDir()
+	writeRuntimeRecord(t, dir, `{"pid":1,"host":"127.0.0.1","port":`+strconv.Itoa(srv.port)+`}`)
+	hookSendsNothing(t, dir, srv, preToolUse, "pid 1")
+	hookSendsNothing(t, dir, srv, permissionRq, "pid 1")
 }
