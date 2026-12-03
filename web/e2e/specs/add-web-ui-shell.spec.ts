@@ -19,7 +19,7 @@ import type { Locator, Page } from '@playwright/test';
 import { NAME } from '../../src/brand';
 import { expect, settle, test } from '../support/fixtures';
 
-const CSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'";
+const CSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 const THEME_KEY = `${NAME}.theme`;
 
 // Token values from web/tokens/tokens.json (light, and both dark blocks).

@@ -432,7 +432,7 @@ The `CrewEvent` schema is specified in ARCHITECTURE.md §5.
 | SEC-05 | Runtime files are created with mode `0600`, directories `0700`. |
 | SEC-06 | Redact by default on export (FR-71). Apply secret-pattern masking (API keys, bearer tokens, private keys, `.env` values, credentials in URLs) to captured content before it is stored or reaches the UI (ARCHITECTURE §11). |
 | SEC-07 | Never auto-approve. A dashboard decision is a human action tied to the token. Settings-level `deny` rules are never overridden. Structural: the hook handler never asks a responder about a `PermissionRequest`, so only the approval broker, after a token-gated decision, can return a decision body; timeout, no viewer, last viewer leaving, shutdown, and any error answer with an empty body (ARCHITECTURE §7.4, ADR-049). |
-| SEC-08 | Serve the UI with a strict Content-Security-Policy: no remote scripts, no inline event handlers, no `eval`. |
+| SEC-08 | Serve the UI with a strict Content-Security-Policy: no remote scripts, no inline event handlers, no `eval`, and no framing by another origin (`frame-ancestors 'none'`). |
 | SEC-09 | All agent-originated text is rendered as text, never as HTML. |
 | SEC-10 | No telemetry, analytics, or remote logging. |
 | SEC-11 | Steering notes are text typed by the token holder, nothing else. Specwave never composes, rewrites, or auto-sends a note, and never forwards one agent's output as a note. Every note and its delivery is logged. |

@@ -277,6 +277,7 @@ export async function loadRecording(opts: LoadOptions): Promise<CrewEvent[]> {
   const res = await doFetch(`${opts.baseUrl ?? ''}/v1/stream`, {
     headers: { Authorization: `Bearer ${opts.token}`, Accept: 'text/event-stream' },
     cache: 'no-store',
+    credentials: 'omit',
     ...(opts.signal === undefined ? {} : { signal: opts.signal }),
   });
   if (res.status === 401) throw new RecordingError('unauthorized', 'unauthorized');

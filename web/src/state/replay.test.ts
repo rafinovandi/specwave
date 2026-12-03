@@ -358,6 +358,20 @@ describe('the recording (loadRecording, startReplay)', () => {
     expect(seen[0]!.url).not.toContain('tok');
   });
 
+  // dashboard-live-state › Replay fetch sends no credentials (SEC-02).
+  it('sends the recording request without ambient credentials: a bearer header, no cookie, no token in the URL', async () => {
+    const seen: { url: string; init: RequestInit }[] = [];
+    const fetcher = (async (url: string, init: RequestInit) => {
+      seen.push({ url, init });
+      return streamOf(events.map(frame).join(''));
+    }) as unknown as typeof fetch;
+    await loadRecording({ token: 'tok', fetch: fetcher });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.init.credentials).toBe('omit');
+    expect((seen[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+    expect(seen[0]!.url).not.toContain('token=');
+  });
+
   it('maps refusals to a reason, and a resync to a failure', async () => {
     const f = (status: number) => (async () => streamOf('', status)) as unknown as typeof fetch;
     await expect(loadRecording({ token: 't', fetch: f(401) })).rejects.toMatchObject({ reason: 'unauthorized' });

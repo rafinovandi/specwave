@@ -7,7 +7,7 @@ import { replayActive, replayRequest, startReplay } from './replay';
 import { createStore } from './store';
 import { rebuildPauseNotices, steerEnabled, steerFlag, trackPauseNotices } from './steer';
 import { startLive, type Live } from './stream';
-import { takeToken } from './token';
+import { clearToken, takeToken } from './token';
 import type { Connection } from './types';
 
 export const liveStore = createStore();
@@ -25,6 +25,18 @@ export function uiLanguage(settings: unknown): string {
 }
 
 /**
+ * The one `onConnection` handler of both drivers: shows the state, and drops
+ * the token from memory when the server refused it (`401` or `403`), so a
+ * later approval, note, or pause makes no request (SEC-02). `failures` (a
+ * server that is only down) keeps it: the same token works when the server
+ * comes back (FR-83).
+ */
+export function handleConnection(c: Connection): void {
+  connection.set(c);
+  if (c.state === 'offline' && (c.reason === 'unauthorized' || c.reason === 'forbidden')) clearToken();
+}
+
+/**
  * Reads the token from the URL fragment (removing it from the address bar)
  * and starts the live driver. Without a token the dashboard cannot read
  * session data, so the connection shows offline with the reason.
@@ -39,7 +51,7 @@ export function startDashboardLive(): void {
   live = startLive({
     store: liveStore,
     token,
-    onConnection: (c) => connection.set(c),
+    onConnection: handleConnection,
     onSettings: (s) => {
       setConfiguredLang(uiLanguage(s));
       steerEnabled.set(steerFlag(s));
@@ -64,6 +76,6 @@ export function startDashboardReplay(): boolean {
     connection.set({ state: 'offline', reason: 'no-token' });
     return true;
   }
-  void startReplay({ store: liveStore, token, speed, onConnection: (c) => connection.set(c), onSeek: (shown) => rebuildPauseNotices(shown) });
+  void startReplay({ store: liveStore, token, speed, onConnection: handleConnection, onSeek: (shown) => rebuildPauseNotices(shown) });
   return true;
 }
