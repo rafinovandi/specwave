@@ -11,7 +11,7 @@
 
 ---
 
-> **Status: early development.** Nothing is installable from a release yet. What builds from source today (see [Development](#development)): the `serve`, `stop`, `hook`, `status`, `doctor`, and `version` commands, the dashboard shell (no live data yet), the API's token and `Host`/`Origin` guard, configuration loading, the `specwave hook` forwarder, and the Claude Code plugin files (manifests, `hooks/hooks.json`, and the `bin/` launchers), which can be tried from a checkout. Hook ingest and the rest are defined in the documents below and are still to be built.
+> **Status: pre-release.** Every v0.1 feature below builds from source (see [Development](#development)), but nothing is installable from a release yet: no version has been tagged, `bin/checksums.txt` pins no binary, and the npm package is unpublished. From a checkout you get the `serve`, `stop`, `hook`, `status`, `doctor`, `export`, `replay`, `demo`, and `version` commands; hook ingest into a local event log; the live dashboard (crew canvas, message stream, stage pipeline, change board, worktree labels, approval inbox, the steering composer behind `interaction.steer`, replay, HTML export, English and Bahasa Indonesia); and the Claude Code plugin files (manifests, `hooks/hooks.json`, the `/specwave` skill, and the `bin/` launchers), which can be tried from a checkout.
 
 To preview the landing page, open `site/index.html` in a browser, or enable GitHub Pages for this repository (branch `main`, folder `/`) and visit `/site/`.
 
@@ -130,7 +130,7 @@ make release-snapshot              # GoReleaser snapshot of a release into dist/
 ./dist/specwave stop
 ```
 
-While `serve` runs, the dashboard shell (empty regions, no live data yet) is at `http://127.0.0.1:<port>/`, 4777 by default. A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`, `web/dist`, and the staged copy in `internal/web/bundle/dist`. Settings come from flags, `SPECWAVE_*` variables, `./.specwave/config.yaml`, and `~/.config/specwave/config.yaml`; see [docs/CONFIG.md](docs/CONFIG.md).
+While `serve` runs, the live dashboard is at `http://127.0.0.1:<port>/`, 4777 by default. It needs the token in the `#token=…` link that a foreground `serve`, or `serve --open`, prints; without it the page shows offline. `./dist/specwave demo` shows it with the bundled demo session, no agent needed. A second `serve` in the same project attaches to the running server instead of starting another. `make clean` removes `dist/`, `web/dist`, `web/dist-export`, and the staged copies in `internal/web/bundle/dist` and `internal/web/bundle/export/dist`. Settings come from flags, `SPECWAVE_*` variables, `./.specwave/config.yaml`, and `~/.config/specwave/config.yaml`; see [docs/CONFIG.md](docs/CONFIG.md).
 
 ### Running on another port
 

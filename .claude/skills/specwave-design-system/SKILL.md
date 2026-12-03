@@ -38,8 +38,18 @@ focus ring pairs that must reach 3:1; add a pair there when a component uses a n
 ## Shell
 
 Shipped by `add-web-ui-shell` (`web/src/components/`): `App` (the six FR-80 regions), `Header`
-(mark, name, connection indicator, theme toggle), `Region` (landmark labelled by its heading; `nav` for the change
-switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add-ui-live-state` adds `ConnectionIndicator`; `add-stage-pipeline-ui` adds `StagePipeline` (eight stages, status word + icon, `aria-current="step"`), `OpenSpecNotice`, and the shared selection (`state/selection.ts`, browser memory only, never the URL fragment). Reuse `Region` and
+(mark, name, connection indicator, language switcher, theme toggle, view toggle), `Region` (landmark labelled by its heading; `nav` for the change
+switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add-ui-live-state` adds `ConnectionIndicator`; `add-stage-pipeline-ui` adds `StagePipeline` (eight stages, status word + icon, `aria-current="step"`), `OpenSpecNotice`, and the shared selection (`state/selection.ts`, browser memory only, never the URL fragment), written by
+`ChangeSwitcher` (listbox, arrows, Enter, type-ahead); `add-change-board` adds `ViewToggle` (crew or board view, in
+memory only, `state/view.ts`), `ChangeBoard` (four labelled lanes from the pure `laneOf` in `state/lanes.ts`, archived
+collapsed past 10) and `ChangeCard` (titles as text nodes); `add-message-stream` adds `MessageStream` (newest first,
+at most 150 in the DOM) and `HandoffSpark` (queued hand-offs played one at a time; under reduced motion announced
+instead); `add-approval-inbox-ui` adds `ApprovalInbox` (pending cards, Approve, inline Deny reason, decided list),
+`AgentText` (bidi and format controls shown as visible U+ escapes, SEC-09), `RequestBadge`, and `state/approval.ts`
+(bearer header only); `add-worktree-labels` adds `WorktreeLabel` (short path, branch, the word "removed"; full path in
+the accessible name); `add-steer-composer-ui` adds `SteerComposer` and `SteerCardBadges`; `add-session-replay` adds
+`ReplayControls` (speeds, pause, scrub; playback state as word and icon); `add-html-export` adds `ExportNotice`
+(redacted or with content, word and icon); `add-ui-i18n` adds `LanguageSwitcher`. Reuse `Region` and
 `EmptyState` for new regions rather than new wrappers.
 
 ## Theme
@@ -52,8 +62,8 @@ word ("Theme: Light" / "Theme: Dark").
 
 ## Status vocabulary
 
-Agent: `queued`, `running`, `blocked`, `done`, `failed`, and `paused` (a badge only; no projection rule sets it until `add-soft-pause`), and `unknown` (a workflow run with no end signal, FR-36; badge word and icon, `status.unknown`). Stage: `queued`, `running`, `done`,
-`blocked`, `failed`. Note: `queued`, `delivered`, `expired`. Approval (`RequestBadge`): `Waiting for you`, `Approved`, `Denied`,
+Agent: `queued`, `running`, `blocked`, `done`, `failed`, and `paused` (not a status value: the badge shows from the agent's `paused` flag on a queued or running agent, set by `agent.pause` and cleared by `agent.resume`, `agent.stop`, or `session.end`, FR-6C, ADR-053), and `unknown` (a workflow run with no end signal, FR-36; badge word and icon, `status.unknown`). Stage: `queued`, `running`, `done`,
+`blocked`, `failed`. Note: `queued`, `delivered`, `expired`, `withdrawn`. Approval (`RequestBadge`): `Waiting for you`, `Approved`, `Denied`,
 `Expired, sent to terminal` (`status.requestExpired`, not the note's `status.expired`), `Released, sent to terminal`, `Already resolved`, `No longer waiting`,
 `Closed`; each kind has its own icon shape. Every status shows a **word and an
 icon**, never colour alone (FR-85). The word comes from i18n.
