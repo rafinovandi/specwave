@@ -213,7 +213,7 @@ func TestBinaryServeTwiceLeavesOneProcess(t *testing.T) {
 	if got, _ := readServerInfo(pathsFor(dir).serverJSON); got.PID != first.Process.Pid {
 		t.Errorf("record replaced: %+v", got)
 	}
-	if !processAlive(first.Process.Pid) {
+	if !pidInUse(first.Process.Pid) {
 		t.Error("first server died")
 	}
 }
@@ -333,7 +333,7 @@ func TestBinaryDetach(t *testing.T) {
 	if r3.code != 0 || !strings.Contains(r3.stdout, "stopped") {
 		t.Fatalf("stop: exit %d stdout %q stderr %q", r3.code, r3.stdout, r3.stderr)
 	}
-	waitFor(t, 5*time.Second, "detached server exit", func() bool { return !processAlive(s.PID) })
+	waitFor(t, 5*time.Second, "detached server exit", func() bool { return !pidInUse(s.PID) })
 	if portOpen(port) {
 		t.Error("port still open after stop")
 	}

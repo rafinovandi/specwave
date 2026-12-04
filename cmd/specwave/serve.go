@@ -183,8 +183,9 @@ func validateBind(host string, unsafeBind bool) (ip, warning string, err error) 
 }
 
 // runningServer returns the live server recorded in server.json. A record
-// whose pid is dead or whose /healthz does not answer with that pid is stale
-// and is removed, with the token file it names. A live pid gets a few probe
+// whose pid is dead (on Unix also a zombie or another user's process,
+// ADR-071) or whose /healthz does not answer with that pid is stale and is
+// removed, with the token file it names. A live pid gets a few probe
 // attempts first, so a busy server is not mistaken for a dead one.
 func runningServer(ctx context.Context, p runtimePaths) (serverInfo, bool) {
 	s, err := readServerInfo(p.serverJSON)

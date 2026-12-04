@@ -188,14 +188,15 @@ var (
 )
 
 // liveServerPatient is liveServer with retries while the pid is alive.
-// A dead pid fails at once: there is nothing to wait for.
+// A pid that is not this user's running process fails at once: there is
+// nothing to wait for.
 func liveServerPatient(ctx context.Context, s serverInfo) bool {
 	wait := probeBackoff
 	for attempt := 1; ; attempt++ {
 		if liveServer(ctx, s) {
 			return true
 		}
-		if attempt >= probeAttempts || !processAlive(s.PID) {
+		if attempt >= probeAttempts || !serverProcessAlive(s.PID) {
 			return false
 		}
 		select {
@@ -208,9 +209,12 @@ func liveServerPatient(ctx context.Context, s serverInfo) bool {
 }
 
 // liveServer reports whether the server recorded in s is running: its pid is
-// alive and its /healthz answers with that same pid.
+// alive (on Unix a running, non-zombie process of this user, ADR-071) and its
+// /healthz answers with that same pid. A squatter that answers /healthz with
+// the recorded pid is therefore not taken for the server while that pid is a
+// zombie or another user's process.
 func liveServer(ctx context.Context, s serverInfo) bool {
-	if s.PID <= 0 || s.Port <= 0 || !processAlive(s.PID) {
+	if s.PID <= 0 || s.Port <= 0 || !serverProcessAlive(s.PID) {
 		return false
 	}
 	h, err := probeHealth(ctx, s.Host, s.Port)

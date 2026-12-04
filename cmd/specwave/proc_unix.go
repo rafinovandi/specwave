@@ -8,27 +8,14 @@ import (
 	"syscall"
 )
 
-// processAlive reports whether pid exists. EPERM means it exists but belongs
-// to another user; the /healthz pid check filters that case.
-func processAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
-}
-
-// ownProcessAlive reports whether pid is a running process of the user who
-// runs this one (ADR-066). Unlike processAlive, EPERM counts as not alive:
-// the hook forwarder has no /healthz check after it, and another user must
-// not be able to stand in for a crashed server by taking its pid. A pid
-// above maxPID is refused before the system call, which would see only its
-// low 32 bits (2^32 would become kill(0, 0), the caller's process group).
-// The owner check is the kernel's signal permission: for a caller that may
-// signal every process (root, CAP_KILL) it only checks that pid is running
-// (ADR-066, remaining risk 3 in ARCHITECTURE §11).
-func ownProcessAlive(pid int) bool {
-	return pid > 0 && pid <= maxPID && syscall.Kill(pid, 0) == nil
+// serverProcessAlive reports whether pid can be this project's running
+// server for serve, stop, status, and doctor. On Unix it is ownProcessAlive
+// (ADR-071): a zombie is not a running server, and the server that wrote a
+// server.json this user owns ran as this user, so another user's process
+// holding the recorded pid is never this project's server, whatever its
+// /healthz answers.
+func serverProcessAlive(pid int) bool {
+	return ownProcessAlive(pid)
 }
 
 // terminate asks the server to shut down gracefully.

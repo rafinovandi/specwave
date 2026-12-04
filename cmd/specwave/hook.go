@@ -53,6 +53,9 @@ type hookConfig struct {
 	holdFromConfig bool
 	second         time.Duration // length of one second; tests shrink it
 	debug          io.Writer     // diagnostics; io.Discard unless hookDebugEnv=1
+	// alive decides whether the recorded pid is a running process of this
+	// user (ownProcessAlive, ADR-066, ADR-071); tests replace it.
+	alive func(pid int) bool
 }
 
 func defaultHookConfig() hookConfig {
@@ -63,6 +66,7 @@ func defaultHookConfig() hookConfig {
 		holdFromConfig: true,
 		second:         time.Second,
 		debug:          io.Discard,
+		alive:          ownProcessAlive,
 	}
 }
 
@@ -126,7 +130,7 @@ func forwardHook(ctx context.Context, e env, cfg hookConfig) {
 		return
 	}
 
-	port, err := withDeadline(ctx, readDeadline, func() (int, error) { return hookTarget(pathsFor(e.dir), ownProcessAlive) })
+	port, err := withDeadline(ctx, readDeadline, func() (int, error) { return hookTarget(pathsFor(e.dir), cfg.alive) })
 	if err != nil {
 		hookDebugf(cfg, "no server for this project (%v); nothing forwarded", err)
 		return
@@ -195,7 +199,10 @@ func configuredHold(e env) (int, error) {
 
 // withDeadline runs fn in its own goroutine and gives up at deadline or
 // when ctx ends (SIGINT, SIGTERM), so nothing fn blocks on can hold the
-// forwarder past its budget. A late result is discarded.
+// forwarder past its budget. A late result is discarded. A panic in fn is
+// recovered inside that goroutine and returned as an error: runHook's
+// recover cannot reach another goroutine, and an unrecovered panic would end
+// the forwarder with exit 2 and a stack trace on stderr (FR-06, NFR-05).
 func withDeadline[T any](ctx context.Context, deadline time.Time, fn func() (T, error)) (T, error) {
 	type result struct {
 		v   T
@@ -203,6 +210,11 @@ func withDeadline[T any](ctx context.Context, deadline time.Time, fn func() (T, 
 	}
 	done := make(chan result, 1)
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				done <- result{err: fmt.Errorf("internal error: %v", r)}
+			}
+		}()
 		v, err := fn()
 		done <- result{v, err}
 	}()
@@ -249,7 +261,7 @@ const maxPID = math.MaxInt32
 // connects to forward.Host alone (SEC-01, SEC-04).
 //
 // The record is used only while its pid is a running process of this user,
-// as alive reports (ownProcessAlive in production, ADR-066). A crashed
+// as alive reports (ownProcessAlive in production, ADR-066, ADR-071). A crashed
 // server leaves its record behind, and whatever binds the port afterwards
 // must not receive the payload, above all a PermissionRequest (SEC-07). The
 // check runs after the port check and before any dial, on the one read of

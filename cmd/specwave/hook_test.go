@@ -920,9 +920,9 @@ func hookSendsNothing(t *testing.T, dir string, srv *fakeHookServer, payload, wa
 func TestHookRefusesDeadServerPID(t *testing.T) {
 	srv := startFakeHookServer(t, 0)
 	pid := exitedPID(t)
-	// processAlive, the looser check serve uses, is independent of the one
-	// under test: if it sees the pid, the OS already reused it.
-	if processAlive(pid) {
+	// pidInUse, a looser test-only check, is independent of the one under
+	// test: if it sees the pid, the OS already reused it.
+	if pidInUse(pid) {
 		t.Skipf("pid %d was reused before the check", pid)
 	}
 	dir := t.TempDir()
@@ -1056,5 +1056,71 @@ func TestHookTargetBoundsPIDBeforeCheck(t *testing.T) {
 	writeRuntimeRecord(t, dir, `{"pid":2147483647,"port":5901}`)
 	if port, err := hookTarget(p, yes); err != nil || port != 5901 || len(asked) != 1 || asked[0] != maxPID {
 		t.Errorf("pid 2147483647: hookTarget = %d, %v, alive asked %v; want 5901 and one check", port, err, asked)
+	}
+}
+
+// TestWithDeadlineRecoversPanic (FR-06, NFR-05; ADR-071): a panic in fn is
+// recovered inside withDeadline's goroutine and comes back as an error, so it
+// can never end the forwarder with exit 2 and a stack trace, which runHook's
+// recover cannot prevent for another goroutine.
+func TestWithDeadlineRecoversPanic(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		fn    func() (int, error)
+		wantS string
+	}{
+		{"string", func() (int, error) { panic("lookup failed") }, "internal error: lookup failed"},
+		{"error", func() (int, error) { panic(errors.New("bad record")) }, "internal error: bad record"},
+		{"nil", func() (int, error) { panic(nil) }, "internal error: "},
+		{"runtime", func() (int, error) { var m map[string]int; m["x"] = 1; return 0, nil }, "internal error: assignment to entry in nil map"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			start := time.Now()
+			v, err := withDeadline(context.Background(), time.Now().Add(5*time.Second), tt.fn)
+			if err == nil || v != 0 || !strings.Contains(err.Error(), tt.wantS) {
+				t.Errorf("withDeadline = %d, %v; want 0 and an error containing %q", v, err, tt.wantS)
+			}
+			if d := time.Since(start); d > time.Second {
+				t.Errorf("returned after %s; want at once, not at the deadline", d)
+			}
+		})
+	}
+	if v, err := withDeadline(context.Background(), time.Now().Add(5*time.Second), func() (int, error) { return 7, nil }); v != 7 || err != nil {
+		t.Errorf("no panic: withDeadline = %d, %v; want 7 and no error", v, err)
+	}
+}
+
+// TestHookTargetPanicFailsOpen is the scenario "Internal failure while
+// finding the server" (FR-06, NFR-05; ADR-071): the pid check panics while a
+// PermissionRequest is piped in; nothing is forwarded, stdout and stderr are
+// empty, and with SPECWAVE_DEBUG=1 one `specwave hook:` line names the
+// failure.
+func TestHookTargetPanicFailsOpen(t *testing.T) {
+	srv := startFakeHookServer(t, 0)
+	srv.setRespond(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(respAllow)) })
+	dir := t.TempDir()
+	writeRuntimeFile(t, dir, "127.0.0.1", srv.port)
+	for _, debug := range []bool{false, true} {
+		cfg := defaultHookConfig()
+		cfg.alive = func(int) bool { panic("pid lookup failed") }
+		var dbg, out, errOut lockedBuffer
+		if debug {
+			cfg.debug = &dbg
+		}
+		forwardHook(context.Background(), env{dir: dir, stdin: strings.NewReader(permissionRq), stdout: &out, stderr: &errOut}, cfg)
+		if out.String() != "" || errOut.String() != "" {
+			t.Errorf("debug %v: stdout %q, stderr %q; want silence", debug, out.String(), errOut.String())
+		}
+		if n := len(srv.requests()); n != 0 {
+			t.Errorf("debug %v: listener got %d requests, want none", debug, n)
+		}
+		lines := strings.Split(strings.TrimSuffix(dbg.String(), "\n"), "\n")
+		switch {
+		case !debug && dbg.String() != "":
+			t.Errorf("debug off: diagnostics %q", dbg.String())
+		case debug && (len(lines) != 1 || !strings.HasPrefix(lines[0], brand.Name+" hook: ") ||
+			!strings.Contains(lines[0], "internal error: pid lookup failed") || !strings.Contains(lines[0], "nothing forwarded")):
+			t.Errorf("debug on: diagnostics %q; want one line naming the panic and saying nothing was forwarded", dbg.String())
+		}
 	}
 }
