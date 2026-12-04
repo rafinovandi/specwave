@@ -192,7 +192,7 @@ func runningServer(ctx context.Context, p runtimePaths) (serverInfo, bool) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, false
 	}
-	if err == nil && liveServerPatient(ctx, s) {
+	if err == nil && s.hostLocal() && liveServerPatient(ctx, s) {
 		return s, true
 	}
 	if err != nil {

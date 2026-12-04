@@ -128,11 +128,13 @@ func TestValidateBind(t *testing.T) {
 	}
 }
 
+// TestProbeHost: a wildcard bind is dialed on loopback, and a loopback
+// literal as it is; the full host rule is TestDialHost.
 func TestProbeHost(t *testing.T) {
 	tests := map[string]string{"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1", "127.0.0.1": "127.0.0.1", "::1": "::1"}
 	for in, want := range tests {
-		if got := probeHost(in); got != want {
-			t.Errorf("probeHost(%q) = %q, want %q", in, got, want)
+		if got, ok := dialHost(in); !ok || got != want {
+			t.Errorf("dialHost(%q) = %q %v, want %q true", in, got, ok, want)
 		}
 	}
 }

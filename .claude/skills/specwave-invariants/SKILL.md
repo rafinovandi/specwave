@@ -69,7 +69,9 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 ## Security
 
 - Bind `127.0.0.1` only; `serve --host <ip>` with a non-loopback IP needs `--unsafe-bind` and prints a
-  warning (SEC-01).
+  warning (SEC-01). CLI probes (`serve`, `stop`, `status`, `doctor`) dial the `host` in `server.json` only
+  when it is loopback, `localhost`, empty, the wildcard, or a non-link-local address of this machine,
+  never resolve a name, and treat any other host as an unusable record (ADR-073).
 - 256-bit token per start (32 bytes `crypto/rand`, base64url), delivered only in the URL fragment of
   the `serve --open` link; never logged, never printed without `--open`. Kept in server memory and
   `.specwave/run/token` (`0600`, removed on stop only when it matches); `server.json` holds only
