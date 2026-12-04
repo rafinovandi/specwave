@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets users start Specwave with `npx @santekno/specwave` on any supported platform, while guaranteeing that only a binary matching the pinned release checksum is ever executed.
+Lets users start Specwave with `npx @santekno/specwave serve` on any supported platform, while guaranteeing that only a binary matching the pinned release checksum is ever executed.
 
 ## Requirements
 
@@ -32,11 +32,15 @@ The launcher SHALL store a verified binary under `~/.cache/specwave/<version>/` 
 - **THEN** `npx @santekno/specwave` starts the binary without any download
 
 ### Requirement: Pass arguments and exit code through
-The launcher SHALL pass all command-line arguments, stdio, and signals to the binary unchanged and SHALL exit with the binary's exit code (FR-02).
+The launcher SHALL pass all command-line arguments, stdio, and signals to the binary unchanged and SHALL exit with the binary's exit code (FR-02). Passing the arguments unchanged includes passing none: the launcher MUST NOT add a default subcommand, so a bare `npx @santekno/specwave` runs the binary with no arguments, and the dashboard is started with `npx @santekno/specwave serve`.
 
 #### Scenario: Demo flag
 - **WHEN** the user runs `npx @santekno/specwave --demo`
 - **THEN** the binary receives `--demo` and the launcher exits with the binary's exit code
+
+#### Scenario: No arguments
+- **WHEN** the user runs `npx @santekno/specwave` with no arguments
+- **THEN** the binary receives no arguments, prints its usage, and the launcher exits with the binary's exit code
 
 ### Requirement: No runtime dependencies
 The npm package SHALL declare no runtime dependencies and SHALL run on Node 18 or later (G6, TRD §9).
