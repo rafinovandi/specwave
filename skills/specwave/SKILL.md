@@ -13,7 +13,7 @@ Run only the commands written below, each with the Bash tool, exactly as written
 cd "${CLAUDE_PROJECT_DIR}" && "${CLAUDE_PLUGIN_ROOT}/bin/specwave" status --json; command -v openspec >/dev/null 2>&1 || echo "openspec: not found"
 ```
 
-If the first line is not one JSON object (empty, a line starting with `specwave:`, or command not found), the Specwave binary is not available. Quote the `specwave:` line if there is one, say the session goes on without the dashboard, and give the install command `curl -fsSL https://raw.githubusercontent.com/santekno/specwave/main/scripts/install.sh | sh` (macOS and Linux; on Windows, `npx @santekno/specwave` fills the same cache). Stop there.
+If the first line is not one JSON object (empty, a line starting with `specwave:`, or command not found), the Specwave binary is not available. Quote the `specwave:` line if there is one, say the session goes on without the dashboard, and give the install command `curl -fsSL https://raw.githubusercontent.com/santekno/specwave/main/scripts/install.sh | sh` (macOS and Linux; on Windows, `npx @santekno/specwave version` fills the same cache; a bare `npx @santekno/specwave` only prints usage and exits 2). Stop there.
 
 Otherwise keep the object: `running`, `url`, `session` (`null` or `{"id","events"}`), and `changes` (`[{"id","stage","status"}]`). If the last line is `openspec: not found`, OpenSpec is missing: whenever you answer below, add "The stage pipeline is hidden because OpenSpec was not found; agents and messages still show." Otherwise say nothing about OpenSpec.
 
