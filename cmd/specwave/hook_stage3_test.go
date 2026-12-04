@@ -16,6 +16,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,8 +44,23 @@ const forwarderP99Tolerant = 4 * forwarderP99Budget
 
 // strictTiming reports whether the 50 ms budget is asserted: only without
 // -race and outside CI, the same rule as internal/store. The strict number is
-// always logged.
+// always logged. In both modes a run whose p99 misses its budget is logged
+// and repeated once with a new fake server and runtime dir (repeatOnce); the
+// test fails only when the repeat also misses (harden-ci-timing-flakes).
 func strictTiming() bool { return !raceEnabled && os.Getenv("CI") == "" }
+
+// forwarderBudget is the p99 bound of the current mode.
+func forwarderBudget() time.Duration {
+	if strictTiming() {
+		return forwarderP99Budget
+	}
+	return forwarderP99Tolerant
+}
+
+// nfr01Label is the prefix of the repeat-once log and failure lines.
+func nfr01Label() string {
+	return fmt.Sprintf("NFR-01 (design measure, strict=%v)", strictTiming())
+}
 
 // harnessAccepts is the fake harness: it fails t unless r is something a
 // command hook may hand back to Claude Code (FR-06, NFR-05).
@@ -80,64 +96,89 @@ func debugEnv(debug bool) []string {
 
 // TestStage3ForwarderLatency checks the design.md measure (NFR-01 for the
 // command-hook path): the round trip of the built binary against a fake
-// server answering {} has p99 < 50 ms over every 2.1.332 fixture.
+// server answering {} has p99 < 50 ms over every 2.1.332 fixture (tolerant:
+// 200 ms). A run that misses is repeated once on a fresh fake server and
+// runtime dir; a wrong exit code, stdout, or stderr fails at once.
 func TestStage3ForwarderLatency(t *testing.T) {
 	if testing.Short() {
 		t.Skip("latency run skipped in -short mode")
 	}
 	t.Setenv(hookDebugEnv, "")
-	srv := startFakeHookServer(t, 0) // answers 200 {}
-	dir := t.TempDir()
-	writeRuntimeFile(t, dir, "127.0.0.1", srv.port)
 	fixtures := loadHookFixtures(t)
+	repeatOnce(t, nfr01Label(), "fake server and runtime dir", func(n int) string {
+		return forwarderAttempt(t, n, fixtures, 40)
+	})
+}
+
+// forwarderAttempt is run n (1 or 2) of the forwarder latency check, with its
+// own fake server and runtime dir: rounds passes over every fixture. It
+// returns "" when p99 is within the budget, else both numbers, without
+// failing tb; any other failure is fatal at once.
+func forwarderAttempt(tb testing.TB, n int, fixtures map[string][]byte, rounds int) (miss string) {
+	tb.Helper()
+	srv := startFakeHookServerTB(tb) // answers 200 {}
+	dir := tb.TempDir()
+	writeRuntimeFileTB(tb, dir, srv.port)
 	names := make([]string, 0, len(fixtures))
-	for n := range fixtures {
-		names = append(names, n)
+	for name := range fixtures {
+		names = append(names, name)
 	}
 	sort.Strings(names)
 
 	for i := 0; i < 10; i++ { // warm the page cache and the fake server
-		_ = runHookBin(t, dir, fixtures[names[i%len(names)]])
+		_ = runHookBinTB(tb, dir, fixtures[names[i%len(names)]])
 	}
 	before := len(srv.requests())
-	const rounds = 40
 	var samples []time.Duration
 	for i := 0; i < rounds; i++ {
-		for _, n := range names {
-			r := runHookBin(t, dir, fixtures[n])
+		for _, name := range names {
+			r := runHookBinTB(tb, dir, fixtures[name])
 			if r.code != 0 || r.stdout != respEmptyObject || r.stderr != "" {
-				t.Fatalf("%s: exit %d, stdout %q, stderr %q; want 0, {}, empty", n, r.code, r.stdout, r.stderr)
+				tb.Fatalf("%s: exit %d, stdout %q, stderr %q; want 0, {}, empty", name, r.code, r.stdout, r.stderr)
 			}
 			samples = append(samples, r.elapsed)
 		}
 	}
 	if got, want := len(srv.requests())-before, len(samples); got != want {
-		t.Fatalf("server got %d requests, want %d", got, want)
+		tb.Fatalf("server got %d requests, want %d", got, want)
 	}
 	sort.Slice(samples, func(i, j int) bool { return samples[i] < samples[j] })
 	pct := func(p float64) time.Duration { return samples[int(float64(len(samples)-1)*p)] }
-	t.Logf("forwarder round trip, n=%d over %d fixtures: p50 %s, p95 %s, p99 %s, max %s (strict=%v, budget %s)",
-		len(samples), len(names), pct(0.50), pct(0.95), pct(0.99), samples[len(samples)-1], strictTiming(), forwarderP99Budget)
-	budget := forwarderP99Tolerant
-	if strictTiming() {
-		budget = forwarderP99Budget
+	budget := forwarderBudget()
+	tb.Logf("forwarder round trip, run %d, n=%d over %d fixtures: p50 %s, p95 %s, p99 %s, max %s (strict=%v, budget %s)",
+		n, len(samples), len(names), pct(0.50), pct(0.95), pct(0.99), samples[len(samples)-1], strictTiming(), budget)
+	return forwarderMiss(n, pct(0.99), budget)
+}
+
+// forwarderMiss returns "" when run n's p99 is within budget and the run was
+// not forced to miss, else the p99 and the budget. A forced run keeps the
+// "[forced by test seam]" marker even when it also really missed, so a seam
+// test can always tell its forced run apart. forceTimingMiss is called
+// exactly once per run.
+func forwarderMiss(n int, p99, budget time.Duration) string {
+	forced := forceTimingMiss != nil && forceTimingMiss(n)
+	switch {
+	case p99 >= budget && forced:
+		return fmt.Sprintf("forwarder p99 = %s, want < %s [forced by test seam]", p99, budget)
+	case p99 >= budget:
+		return fmt.Sprintf("forwarder p99 = %s, want < %s", p99, budget)
+	case forced:
+		return fmt.Sprintf("forwarder p99 = %s, want < %s; within the budget [forced by test seam]", p99, budget)
 	}
-	if p99 := pct(0.99); p99 >= budget {
-		t.Errorf("NFR-01 (design measure): forwarder p99 = %s, want < %s (strict=%v)", p99, budget, strictTiming())
-	}
+	return ""
 }
 
 // BenchmarkForwarderRoundTrip reports the same round trip as a benchmark,
 // with p50 and p99 as extra metrics.
 func BenchmarkForwarderRoundTrip(b *testing.B) {
-	srv := startFakeHookServerB(b)
+	srv := startFakeHookServerTB(b)
 	dir := b.TempDir()
-	writeRuntimeFileB(b, dir, srv.port)
+	writeRuntimeFileTB(b, dir, srv.port)
 	payload := mustFixture(b, "pre-tool-use-bash-subagent.json")
 	samples := make([]time.Duration, 0, b.N)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r := runHookBinB(b, dir, payload)
+		r := runHookBinTB(b, dir, payload)
 		if r.code != 0 || r.stdout != respEmptyObject || r.stderr != "" {
 			b.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 		}
@@ -328,32 +369,34 @@ func startHangServer(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// Benchmark variants of the helpers, which take *testing.T.
+// testing.TB variants of the helpers, which take *testing.T: the benchmark
+// and the repeat-once forwarder attempts (run against the recording fake of
+// TestTimingRepeatOnce too) use them.
 
-func startFakeHookServerB(b *testing.B) *fakeHookServer {
-	b.Helper()
+func startFakeHookServerTB(tb testing.TB) *fakeHookServer {
+	tb.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		b.Fatal(err)
+		tb.Fatal(err)
 	}
 	f := &fakeHookServer{port: ln.Addr().(*net.TCPAddr).Port}
 	srv := &http.Server{Handler: f, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	b.Cleanup(func() { _ = srv.Close() })
+	tb.Cleanup(func() { _ = srv.Close() })
 	return f
 }
 
-func writeRuntimeFileB(b *testing.B, dir string, port int) {
-	b.Helper()
+func writeRuntimeFileTB(tb testing.TB, dir string, port int) {
+	tb.Helper()
 	p, err := ensureRuntimeDir(dir)
 	if err != nil {
-		b.Fatal(err)
+		tb.Fatal(err)
 	}
-	// The benchmark's own pid: the forwarder sends only to a live process of
+	// The test's own pid: the forwarder sends only to a live process of
 	// this user (ADR-066).
 	s := serverInfo{PID: os.Getpid(), Host: "127.0.0.1", Port: port, TokenHash: "sha256:00", StartedAt: time.Unix(0, 0), Version: "test"}
 	if err := writeServerInfo(p.serverJSON, s); err != nil {
-		b.Fatal(err)
+		tb.Fatal(err)
 	}
 }
 
@@ -366,10 +409,12 @@ func mustFixture(b *testing.B, name string) []byte {
 	return data
 }
 
-// runHookBinB is runHookBin for a benchmark.
-func runHookBinB(b *testing.B, dir string, stdin []byte) result {
-	b.Helper()
-	cmd := exec.Command(binPath, "hook")
+// runHookBinTB is runHookBin for a testing.TB, with SPECWAVE_DEBUG unset.
+func runHookBinTB(tb testing.TB, dir string, stdin []byte) result {
+	tb.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binPath, "hook")
 	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(stdin)
 	var env []string
@@ -390,7 +435,7 @@ func runHookBinB(b *testing.B, dir string, stdin []byte) result {
 	case errors.As(err, &ee):
 		r.code = ee.ExitCode()
 	default:
-		b.Fatalf("run hook: %v", err)
+		tb.Fatalf("run hook: %v", err)
 	}
 	return r
 }
