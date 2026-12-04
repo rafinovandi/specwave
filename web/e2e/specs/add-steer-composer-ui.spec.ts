@@ -1287,7 +1287,9 @@ test('steer-composer › Delivered with reduced motion', { tag: ['@NFR-09', '@FR
     const note = (await h.state()).agents[sub.id]!.notes.find((n) => n.id === id)!;
     const said = s.fill('steer.announce.delivered', { agent: sub.type, time: await clockOf(page, s.lang, note.delivered_at!) });
     await expect(announcer(page)).toHaveText(said);
-    expect(rec.announced, 'announced once queued, then once delivered').toEqual([s.fill('steer.announce.queued', { agent: sub.type }), said]);
+    // Read the recorder again: the snapshot above can predate the live region's update when no step screenshot slows the test (CI records only on failure).
+    const announced = await page.evaluate(() => (window as unknown as { __steer: { announced: string[] } }).__steer.announced);
+    expect(announced, 'announced once queued, then once delivered').toEqual([s.fill('steer.announce.queued', { agent: sub.type }), said]);
     await expect(announcer(page)).toHaveAttribute('aria-live', 'polite');
     await scanView('delivered, reduced motion');
   });

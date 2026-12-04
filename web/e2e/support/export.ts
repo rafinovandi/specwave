@@ -15,8 +15,9 @@
 //   Every request that is not file: is aborted and logged to
 //   SW_E2E_BLOCKED_LOG (any logged request fails the run), every request the
 //   page makes is recorded, CSP violations and console errors are collected,
-//   step() attaches a full-page screenshot after each step, and scanView()
-//   runs axe (serious or critical findings fail the test).
+//   step() attaches a full-page screenshot after each step (in CI only after
+//   a step that threw, ./recording.ts), and scanView() runs axe (serious or
+//   critical findings fail the test).
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
@@ -24,6 +25,7 @@ import { appendFileSync, copyFileSync, mkdirSync, readFileSync, realpathSync, wr
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NAME } from '../../src/brand';
+import { recordingMode } from './recording';
 import { BIN } from './replay';
 import { outRoot, repoRoot } from './server';
 
@@ -298,21 +300,31 @@ export const test = base.extend<Fixtures>({
   ],
 
   step: async ({ page }, use, testInfo) => {
+    // full: a screenshot after every step (local runs); failure: only after a
+    // step whose body threw (CI, ./recording.ts). Steps are numbered either way.
+    const everyStep = recordingMode() === 'full';
+    const shoot = async (index: number, title: string): Promise<void> => {
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+      const file = testInfo.outputPath(`step-${String(index).padStart(2, '0')}-${slug}.png`);
+      try {
+        await page.screenshot({ path: file, fullPage: true });
+        await testInfo.attach(`step ${index}: ${title}`, { path: file, contentType: 'image/png' });
+      } catch {
+        // the page closed after a failure; Playwright's own screenshot remains
+      }
+    };
     let n = 0;
     const step: Step = (title, body) =>
       base.step(title, async () => {
+        let threw = false;
         try {
           return await body();
+        } catch (err) {
+          threw = true;
+          throw err;
         } finally {
           n += 1;
-          const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
-          const file = testInfo.outputPath(`step-${String(n).padStart(2, '0')}-${slug}.png`);
-          try {
-            await page.screenshot({ path: file, fullPage: true });
-            await testInfo.attach(`step ${n}: ${title}`, { path: file, contentType: 'image/png' });
-          } catch {
-            // the page closed after a failure; Playwright's own screenshot remains
-          }
+          if (everyStep || threw) await shoot(n, title);
         }
       });
     await use(step);

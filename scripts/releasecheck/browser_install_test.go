@@ -10,55 +10,114 @@ import (
 
 // The Chromium install of the browser checks is time-boxed (change
 // harden-ci-timing-flakes; FR-84, TRD §11, NFR-12): a slow apt mirror once ate
-// 27 of the job's 60 minutes. Every job that runs `playwright install` must
-// let apt retry downloads, then run the install as a first attempt that has a
-// short time box and may fail, then a second attempt with its own time box
-// that runs only when the first did not succeed and fails the job when it
-// fails. The `browser checks` job must be one of them. When the job is split
-// into shards, each shard is checked the same way.
+// 27 of the job's 60 minutes. Every job that runs `playwright install` runs it
+// as a first attempt that has a short time box and may fail, then a second
+// attempt with its own time box that runs only when the first did not succeed
+// and fails the job when it fails; when the command installs the operating
+// system packages (--with-deps) a step before it lets apt retry downloads.
+// Since speed-up-browser-checks the install lives in each shard (e2e-shard,
+// --with-deps, after the cache restore) and in the build job (e2e-build,
+// download only, after the cache step that saves it); the job limit of each
+// leaves room for both attempts.
 
 const (
 	maxAttempt1Minutes = 10
 	maxAttempt2Minutes = 15
 )
 
-func TestBrowserChecksInstallBounded(t *testing.T) {
+// ciJobs returns the jobs of ci.yml by id.
+func ciJobs(t *testing.T) map[string]map[string]any {
+	t.Helper()
 	var ci map[string]any
 	if err := yaml.Unmarshal(readFile(t, ".github/workflows/ci.yml"), &ci); err != nil {
 		t.Fatalf("ci.yml: %v", err)
 	}
-	jobs := asMap(t, ci["jobs"], "ci.yml jobs")
-	browser := 0
-	for key, v := range jobs {
-		job := asMap(t, v, "ci.yml jobs."+key)
-		name, _ := job["name"].(string)
-		if strings.HasPrefix(name, "browser checks") {
-			browser++
-		}
-		var steps []map[string]any
-		if raw, ok := job["steps"]; ok {
-			for i, st := range asList(t, raw, "ci.yml jobs."+key+".steps") {
-				steps = append(steps, asMap(t, st, fmt.Sprintf("ci.yml jobs.%s.steps[%d]", key, i)))
-			}
-		}
-		installs := 0
-		for _, st := range steps {
-			if runsPlaywrightInstall(st) {
-				installs++
-			}
-		}
-		if installs == 0 {
-			if strings.HasPrefix(name, "browser checks") {
-				t.Errorf("ci.yml job %s (%s): no step runs playwright install", key, name)
-			}
-			continue
-		}
-		for _, msg := range checkBoundedInstall(steps) {
-			t.Errorf("ci.yml job %s (%s): %s", key, name, msg)
+	out := map[string]map[string]any{}
+	for key, v := range asMap(t, ci["jobs"], "ci.yml jobs") {
+		out[key] = asMap(t, v, "ci.yml jobs."+key)
+	}
+	return out
+}
+
+// jobSteps returns the steps of one job (none for a reusable-workflow call).
+func jobSteps(t *testing.T, key string, job map[string]any) []map[string]any {
+	t.Helper()
+	var steps []map[string]any
+	if raw, ok := job["steps"]; ok {
+		for i, st := range asList(t, raw, "ci.yml jobs."+key+".steps") {
+			steps = append(steps, asMap(t, st, fmt.Sprintf("ci.yml jobs.%s.steps[%d]", key, i)))
 		}
 	}
-	if browser == 0 {
-		t.Error("ci.yml: no job named \"browser checks\"")
+	return steps
+}
+
+func installSteps(steps []map[string]any) []int {
+	var idx []int
+	for i, st := range steps {
+		if runsPlaywrightInstall(st) {
+			idx = append(idx, i)
+		}
+	}
+	return idx
+}
+
+func TestBrowserChecksInstallBounded(t *testing.T) {
+	jobs := ciJobs(t)
+	for key, job := range jobs {
+		steps := jobSteps(t, key, job)
+		idx := installSteps(steps)
+		if len(idx) == 0 {
+			continue
+		}
+		name, _ := job["name"].(string)
+		msgs := checkBoundedInstall(steps)
+		for _, msg := range msgs {
+			t.Errorf("ci.yml job %s (%s): %s", key, name, msg)
+		}
+		if len(msgs) > 0 || len(idx) != 2 {
+			continue
+		}
+		// Both attempts fit the job limit, so a stalled mirror ends as a
+		// failed install step, not as a cancelled job.
+		a1, _ := steps[idx[0]]["timeout-minutes"].(int)
+		a2, _ := steps[idx[1]]["timeout-minutes"].(int)
+		if lim, ok := job["timeout-minutes"].(int); !ok || lim <= a1+a2 {
+			t.Errorf("ci.yml job %s (%s): timeout-minutes = %v, want more than the %d + %d minutes of the two install attempts", key, name, job["timeout-minutes"], a1, a2)
+		}
+	}
+
+	// The two jobs that must install, and what each must install after.
+	for _, want := range []struct {
+		job, cache string
+		withDeps   bool
+	}{
+		{"e2e-shard", "actions/cache/restore@", true},
+		{"e2e-build", "actions/cache@", false},
+	} {
+		job, ok := jobs[want.job]
+		if !ok {
+			t.Errorf("ci.yml: no job %s", want.job)
+			continue
+		}
+		steps := jobSteps(t, want.job, job)
+		idx := installSteps(steps)
+		if len(idx) == 0 {
+			t.Errorf("ci.yml job %s: no step runs playwright install", want.job)
+			continue
+		}
+		run := stepRun(steps[idx[0]])
+		if got := strings.Contains(run, "--with-deps"); got != want.withDeps {
+			t.Errorf("ci.yml job %s: install %q: --with-deps = %v, want %v", want.job, run, got, want.withDeps)
+		}
+		cached := false
+		for _, st := range steps[:idx[0]] {
+			if u, _ := st["uses"].(string); strings.HasPrefix(u, want.cache) {
+				cached = true
+			}
+		}
+		if !cached {
+			t.Errorf("ci.yml job %s: no %s step before the first playwright install", want.job, strings.TrimSuffix(want.cache, "@"))
+		}
 	}
 }
 
@@ -100,6 +159,33 @@ func TestBrowserInstallDetector(t *testing.T) {
 		{"one attempt only", "- name: Install Chromium for Playwright (attempt 2)\n  if: steps.chromium1.outcome != 'success'\n  timeout-minutes: 12\n  run: pnpm --dir web exec playwright install --with-deps chromium\n", "", "1 steps run playwright install, want exactly 2 (attempt 1 and attempt 2)"},
 		{"different command", "  timeout-minutes: 12\n  run: pnpm --dir web exec playwright install --with-deps chromium", "  timeout-minutes: 12\n  run: pnpm --dir web exec playwright install chromium", `attempt 2 runs "pnpm --dir web exec playwright install chromium", want the same command as attempt 1 ("pnpm --dir web exec playwright install --with-deps chromium")`},
 	}
+	// A download-only install (no --with-deps) needs no apt step; one with
+	// --with-deps and no apt step is the "no apt retries" case above.
+	downloadOnly := strings.ReplaceAll(good, "install --with-deps chromium", "install chromium")
+	downloadOnly = strings.Replace(downloadOnly, "- name: Let apt retry downloads\n  run: echo 'Acquire::Retries \"3\";' | sudo tee /etc/apt/apt.conf.d/80-specwave-ci\n", "", 1)
+	for _, tc := range []struct{ name, src, want string }{
+		{"download only, no apt", downloadOnly, ""},
+		{"download only, no time box", strings.Replace(downloadOnly, "  timeout-minutes: 8\n", "", 1), `timeout-minutes = <nil>, want 1 to 10`},
+		{"with deps on attempt 2 only, no apt", strings.Replace(downloadOnly, "  timeout-minutes: 12\n  run: pnpm --dir web exec playwright install chromium", "  timeout-minutes: 12\n  run: pnpm --dir web exec playwright install --with-deps chromium", 1), "no step before attempt 1 writes Acquire::Retries"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if strings.Contains(tc.src, "Acquire::Retries") {
+				t.Fatal("fixture still has the apt step")
+			}
+			var raw []map[string]any
+			if err := yaml.Unmarshal([]byte(tc.src), &raw); err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(checkBoundedInstall(raw), "\n")
+			if tc.want == "" && got != "" {
+				t.Errorf("want no finding, got:\n%s", got)
+			}
+			if tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want a finding containing\n  %s\ngot:\n%s", tc.want, got)
+			}
+		})
+	}
+
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			src := good
@@ -165,27 +251,26 @@ func stripExpr(s string) string {
 // checkBoundedInstall returns one message per rule the steps of one job break.
 func checkBoundedInstall(steps []map[string]any) []string {
 	var msgs []string
-	var idx []int
-	for i, st := range steps {
-		if runsPlaywrightInstall(st) {
-			idx = append(idx, i)
-		}
-	}
+	idx := installSteps(steps)
 	if len(idx) != 2 {
 		return []string{fmt.Sprintf("%d steps run playwright install, want exactly 2 (attempt 1 and attempt 2)", len(idx))}
 	}
 	a1, a2 := steps[idx[0]], steps[idx[1]]
 	n1, n2 := stepName(a1), stepName(a2)
 
-	apt := false
-	for _, st := range steps[:idx[0]] {
-		run := stepRun(st)
-		if strings.Contains(run, "Acquire::Retries") && strings.Contains(run, "/etc/apt/apt.conf.d/") {
-			apt = true
+	// Only an install with --with-deps runs apt; a download-only install
+	// (the build job's) needs no apt step.
+	if strings.Contains(stepRun(a1), "--with-deps") || strings.Contains(stepRun(a2), "--with-deps") {
+		apt := false
+		for _, st := range steps[:idx[0]] {
+			run := stepRun(st)
+			if strings.Contains(run, "Acquire::Retries") && strings.Contains(run, "/etc/apt/apt.conf.d/") {
+				apt = true
+			}
 		}
-	}
-	if !apt {
-		msgs = append(msgs, "no step before attempt 1 writes Acquire::Retries to /etc/apt/apt.conf.d")
+		if !apt {
+			msgs = append(msgs, "no step before attempt 1 writes Acquire::Retries to /etc/apt/apt.conf.d")
+		}
 	}
 
 	minutes := func(st map[string]any, name string, limit int) {

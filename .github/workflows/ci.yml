@@ -1,5 +1,6 @@
-# CI gates (ARCHITECTURE §14, docs/RELEASING.md). Runs on pull requests and
-# branch pushes (never on tags), and as the gate stage of release.yml.
+# CI gates (ARCHITECTURE §14, docs/RELEASING.md). Runs on pull requests, on
+# pushes to main, and as the gate stage of release.yml; never on tags or on
+# pushes to other branches, so a pull request runs CI once per update.
 #
 # Every action is pinned to a full commit SHA with its version in a comment;
 # Dependabot (.github/dependabot.yml) proposes updates, and
@@ -8,7 +9,7 @@ name: ci
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_call:
     inputs:
@@ -274,13 +275,115 @@ jobs:
           npm --version
           node --test npm/spec/*.test.js
 
-  # Playwright + axe over every web/e2e config, against the built binary.
-  # Serious or critical axe findings and any non-loopback request fail the
-  # run (FR-84, NFR-10).
-  e2e:
-    name: browser checks
+  # Browser checks: Playwright + axe over every web/e2e config, against the
+  # built binary. Serious or critical axe findings and any non-loopback
+  # request fail the run (FR-84, NFR-10). Sharded behind one check (change
+  # speed-up-browser-checks, ARCHITECTURE §14):
+  #
+  #   e2e-changes -> e2e-plan and e2e-build -> e2e-coverage (after the plan)
+  #   and e2e-shard 1..N (after both) -> e2e, the aggregate named
+  #   "browser checks" that the merge script and release.yml wait for.
+  #
+  # scripts/releasecheck (TestBrowserChecksWorkflow,
+  # TestBrowserChecksInstallBounded, TestE2EPaths*, TestE2EGate) checks this
+  # layout and the two scripts it runs.
+
+  # "run" unless every path a pull request changes is in the non-UI set of
+  # scripts/e2e-paths.sh; a push to main and the release call always run.
+  e2e-changes:
+    name: browser filter
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      # Depth 2: the pull request's merge commit and both its parents.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Decide whether the browser checks run
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -eu
+          verdict=$(scripts/e2e-paths.sh)
+          case $verdict in
+            skip) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  # Lists every (config, project) unit with `playwright test --list` and packs
+  # the units into E2E_SHARDS shards over web/e2e/durations.json. The list,
+  # not the table, decides what runs, so a stale table costs balance only.
+  e2e-plan:
+    name: browser plan
+    needs: e2e-changes
+    if: needs.e2e-changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      E2E_SHARDS: 20
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      # The plan travels to the shards as a job output and an environment
+      # value, so it must stay well under the 128 KiB limit of one value.
+      - name: Plan the shards
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          case $E2E_SHARDS in
+            '' | *[!0-9]* | 0) echo "E2E_SHARDS must be a positive integer, got '$E2E_SHARDS'" >&2; exit 1 ;;
+          esac
+          node web/scripts/e2e-shard.mjs plan --shards "$E2E_SHARDS" --out "$RUNNER_TEMP/plan.json" | tee "$RUNNER_TEMP/plan.txt"
+          { printf '### Browser shard plan\n\n'; sed 's/^/    /' "$RUNNER_TEMP/plan.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          plan=$(jq -c . "$RUNNER_TEMP/plan.json")
+          if [ "${#plan}" -gt 100000 ]; then
+            echo "the plan is ${#plan} bytes, over the 100000 the shards can take as a value" >&2
+            exit 1
+          fi
+          shards=$(jq -cn "[range(1; $E2E_SHARDS + 1)]")
+          {
+            printf 'shards=%s\n' "$shards"
+            printf 'plan=%s\n' "$plan"
+          } >> "$GITHUB_OUTPUT"
+
+  # Builds the binary once for every shard, and is the one job that saves the
+  # Chromium cache (keyed on the locked @playwright/test version).
+  e2e-build:
+    name: browser build
+    needs: e2e-changes
+    if: needs.e2e-changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      chromium-key: ${{ steps.playwright.outputs.key }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -307,11 +410,133 @@ jobs:
       - name: Install web dependencies
         run: pnpm --dir web install --frozen-lockfile
 
-      # Chromium at the version pinned by @playwright/test in the lockfile.
+      - name: Playwright version for the Chromium cache key
+        id: playwright
+        run: |
+          set -eu
+          version=$(pnpm --dir web exec playwright --version)
+          version=${version##* }
+          case $version in
+            '' | *[!0-9A-Za-z.-]*) echo "unexpected playwright --version output: '$version'" >&2; exit 1 ;;
+          esac
+          echo "key=playwright-chromium-${RUNNER_OS}-${version}" >> "$GITHUB_OUTPUT"
+
+      # Restores the browser folder; on a miss its post step saves it after
+      # the job succeeds. The shards only restore (one writer, no races).
+      - name: Cache Chromium for Playwright
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright.outputs.key }}
+
+      # Download only, no apt, time-boxed like the shards' install
+      # (harden-ci-timing-flakes): on a cache hit both finish in seconds; on
+      # a miss a stalled download must not hold every shard.
+      - name: Download Chromium for Playwright (attempt 1)
+        id: chromium1
+        timeout-minutes: 8
+        continue-on-error: true
+        run: pnpm --dir web exec playwright install chromium
+
+      - name: Download Chromium for Playwright (attempt 2)
+        if: steps.chromium1.outcome != 'success'
+        timeout-minutes: 12
+        run: pnpm --dir web exec playwright install chromium
+
+      - name: Build static binary
+        run: make build
+
+      - name: Upload the binary for the shards
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-binary
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Lists the tests again with each shard's exact selectors and fails on any
+  # test that is missing or would run twice.
+  e2e-coverage:
+    name: browser coverage
+    needs: e2e-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Every test runs exactly once across the shards
+        env:
+          PLAN: ${{ needs.e2e-plan.outputs.plan }}
+        run: |
+          set -eu
+          printf '%s\n' "$PLAN" > "$RUNNER_TEMP/plan.json"
+          node web/scripts/e2e-shard.mjs coverage --plan "$RUNNER_TEMP/plan.json"
+
+  # One shard of the plan, against the binary from e2e-build. In CI the
+  # configs record only on failure; a failed test is re-run once, alone, with
+  # full recording, and that re-run never changes the verdict.
+  e2e-shard:
+    name: browser shard ${{ matrix.shard }}
+    needs: [e2e-plan, e2e-build]
+    runs-on: ubuntu-latest
+    # The 8 + 12 minute install time box plus about 3 minutes of tests and
+    # the failure re-run: a stalled mirror fails the second install step,
+    # not the job limit.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.e2e-plan.outputs.shards) }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Restore Chromium for Playwright
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ needs.e2e-build.outputs.chromium-key }}
+
+      # Chromium at the version pinned by @playwright/test in the lockfile;
+      # after the restore only the operating-system packages are installed.
       # Time-boxed (harden-ci-timing-flakes): a slow apt mirror once took
-      # 27 minutes here, so attempt 1 may run 8 minutes and fail, and
-      # attempt 2 runs only when it did not succeed. The job limit stays 60.
-      # scripts/releasecheck TestBrowserChecksInstallBounded checks these steps.
+      # 27 minutes, so attempt 1 may run 8 minutes and fail, and attempt 2
+      # runs only when it did not succeed.
       - name: Let apt retry downloads
         run: echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-specwave-ci
 
@@ -326,33 +551,69 @@ jobs:
         timeout-minutes: 12
         run: pnpm --dir web exec playwright install --with-deps chromium
 
-      - name: Build static binary
-        run: make build
+      # Artifacts lose the file mode.
+      - name: Download the binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-binary
+          path: dist
 
-      - name: Run every e2e config
+      - name: Make the binary executable
+        run: chmod +x dist/*
+
+      - name: Run this shard
         env:
           SW_E2E_SKIP_BUILD: '1'
+          PLAN: ${{ needs.e2e-plan.outputs.plan }}
+          SHARD: ${{ matrix.shard }}
         run: |
           set -eu
-          found=0
-          for cfg in web/e2e/playwright.*.config.ts; do
-            [ -f "$cfg" ] || continue
-            found=1
-            spec=${cfg#web/e2e/playwright.}
-            spec=${spec%.config.ts}
-            echo "::group::e2e $spec"
-            SW_E2E_OUT="$RUNNER_TEMP/e2e/$spec" pnpm --dir web exec playwright test -c "${cfg#web/}"
-            echo "::endgroup::"
-          done
-          [ "$found" = 1 ] || { echo "no web/e2e/playwright.*.config.ts found"; exit 1; }
+          printf '%s\n' "$PLAN" > "$RUNNER_TEMP/plan.json"
+          node web/scripts/e2e-shard.mjs run --plan "$RUNNER_TEMP/plan.json" --shard "$SHARD" --out "$RUNNER_TEMP/e2e"
 
-      - name: Upload e2e reports
+      - name: Upload the failure reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-reports
+          name: e2e-reports-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/e2e
           retention-days: 7
+
+      # A few kilobytes of numbers for refreshing web/e2e/durations.json.
+      - name: Upload the timings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-timings-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e/timings.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The one check the merge script polls and release.yml's gates wait for.
+  # always(): it reports even when a part failed, was cancelled or skipped,
+  # and scripts/e2e-gate.sh passes only when every part succeeded or the
+  # filter skipped them all.
+  e2e:
+    name: browser checks
+    if: always()
+    needs: [e2e-changes, e2e-plan, e2e-build, e2e-shard, e2e-coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every part passed, or the filter skipped them all
+        env:
+          E2E_RUN: ${{ needs.e2e-changes.outputs.run }}
+          E2E_CHANGES: ${{ needs.e2e-changes.result }}
+          E2E_PLAN: ${{ needs.e2e-plan.result }}
+          E2E_BUILD: ${{ needs.e2e-build.result }}
+          E2E_SHARD: ${{ needs.e2e-shard.result }}
+          E2E_COVERAGE: ${{ needs.e2e-coverage.result }}
+        run: scripts/e2e-gate.sh
 
   # The release build, as a snapshot: the five raw binaries and archives,
   # checksums.txt and SBOMs, exactly as release.yml builds them but never
