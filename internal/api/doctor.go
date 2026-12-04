@@ -28,6 +28,7 @@ func DoctorHarness(harness string) (doctor.Harness, bool) {
 					Warnings: w.Warnings,
 					Fix:      w.Fix,
 					HTTPOnly: w.HTTPOnly,
+					Project:  projectDir,
 				}
 			},
 		}, true

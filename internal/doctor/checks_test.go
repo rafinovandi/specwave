@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -226,14 +227,15 @@ func TestServerHealth(t *testing.T) {
 	}
 	check(t, ServerHealth(Server{Recorded: true, PID: 5}), Fail, "pid 5", "not running")
 	check(t, ServerHealth(Server{Recorded: true, PID: 5, Port: 6, Alive: true}), Fail, "did not answer")
-	r := ServerHealth(Server{Recorded: true, ReadErr: errors.New("bad json")})
-	check(t, r, Fail, "bad json")
+	var bad struct{}
+	r := ServerHealth(Server{Recorded: true, ReadErr: json.Unmarshal([]byte("{"), &bad)})
+	check(t, r, Fail, "not valid JSON")
 	if r.Fix != "rm -f "+RecordPath {
 		t.Errorf("fix = %q", r.Fix)
 	}
 	// A linked .specwave: the fix removes the link, never a chmod, which
 	// GNU chmod would apply to the link's target (stage 5 round 2).
-	r = ServerHealth(Server{Recorded: true, ReadErr: errors.New("refusing to use .specwave: it is a symbolic link"), DirErr: true, Refused: Entry{Path: brand.DirName, LinkToDir: true}})
+	r = ServerHealth(Server{Recorded: true, ReadErr: errors.New("refusing to use .specwave: it is a symbolic link; remove it and try again"), DirErr: true, Refused: Entry{Path: brand.DirName, LinkToDir: true}})
 	check(t, r, Fail, "runtime directory", "symbolic link")
 	if r.Fix != "rm -f "+brand.DirName {
 		t.Errorf("fix = %q", r.Fix)

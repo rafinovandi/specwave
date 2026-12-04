@@ -31,14 +31,18 @@ const ConfigFile = "config.yaml"
 // printableName accepts it (ASCII letters and digits, . _ - /, the space,
 // \ on Windows, no leading -, and on Windows no part ending in a space or
 // a dot); any other entry gets a fix that names none (removeFix,
-// removeDirFix).
+// removeDirFix). A reason shows an entry's name through shownName: as it
+// is when it is on that allowlist with no space and at most 160
+// characters, else double-quoted with every space, control, layout, and
+// non-ASCII character escaped, so no part of a reason can read as the fix
+// line; an error cause names no path (causeText).
 func Modes(root string) Result {
 	fi, err := os.Lstat(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Result{Status: Pass, Reason: brand.DirName + "/ does not exist yet; the server creates it with mode 0700"}
 	}
 	if err != nil {
-		return Result{Status: Fail, Reason: fmt.Sprintf("cannot inspect %s: %v", brand.DirName, err), Fix: chmodFix()}
+		return Result{Status: Fail, Reason: fmt.Sprintf("cannot inspect %s: %s", brand.DirName, causeText(err)), Fix: chmodFix()}
 	}
 	if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() {
 		return Result{Status: Fail, Reason: fmt.Sprintf("%s is not a directory (a symbolic link or a file)", brand.DirName), Fix: removeFix(brand.DirName, LinksToDir(fi, root))}
@@ -57,7 +61,7 @@ func Modes(root string) Result {
 	fix := chmodFix()
 	walkErr := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			bad = fmt.Errorf("cannot read %s: %v", rel(path), err)
+			bad = fmt.Errorf("cannot read %s: %s", shownName(rel(path)), causeText(err))
 			return fs.SkipAll
 		}
 		n++
@@ -66,7 +70,7 @@ func Modes(root string) Result {
 		}
 		info, err := d.Info() // Lstat semantics: WalkDir never follows links
 		if err != nil {
-			bad = fmt.Errorf("cannot inspect %s: %v", rel(path), err)
+			bad = fmt.Errorf("cannot inspect %s: %s", shownName(rel(path)), causeText(err))
 			return fs.SkipAll
 		}
 		msg, linkish := modeProblem(info)
@@ -80,14 +84,14 @@ func Modes(root string) Result {
 			}
 			return nil
 		}
-		bad = fmt.Errorf("%s %s", rel(path), msg)
+		bad = fmt.Errorf("%s %s", shownName(rel(path)), msg)
 		if linkish {
 			fix = removeFix(rel(path), LinksToDir(info, path))
 		}
 		return fs.SkipAll
 	})
 	if walkErr != nil && bad == nil {
-		bad = walkErr
+		bad = fmt.Errorf("cannot read %s: %s", brand.DirName, causeText(walkErr))
 	}
 	if bad != nil {
 		return Result{Status: Fail, Reason: bad.Error(), Fix: fix}

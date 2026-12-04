@@ -234,6 +234,10 @@ type Wiring struct {
 	Sources  []string // files that registered at least one event
 	Warnings []string // files that could not be read
 	Fix      string   // one command that wires the missing events
+	// Project is the project directory the settings were read from. Hooks
+	// shows Sources and Warnings relative to it (projectRelative), so the
+	// directory's name never reaches the reason.
+	Project string
 	// HTTPOnly maps each registered event that reaches the server only
 	// through HTTP hooks (no forwarder command hook) to the ports those
 	// hooks send to.
@@ -242,14 +246,14 @@ type Wiring struct {
 
 // Hooks judges the hook wiring for the configured port: every required
 // event must be registered (FR-10). Unreadable settings only warn, with the
-// path. An event whose only handlers are HTTP hooks to other ports than
+// path, relative to w.Project when the file is in the project. An event whose only handlers are HTTP hooks to other ports than
 // port is registered but never reaches the server, which also warns: the
 // port check alone passes on this project's server on any port.
 func Hooks(h Harness, w Wiring, port int) Result {
 	if len(w.Missing) > 0 {
 		reason := fmt.Sprintf("%s hooks are not registered for: %s", h.Name, strings.Join(w.Missing, ", "))
 		if len(w.Warnings) > 0 {
-			reason += "; also " + w.Warnings[0]
+			reason += "; also " + projectRelative(w.Project, w.Warnings[0])
 		}
 		return Result{Status: Fail, Reason: reason, Fix: w.Fix}
 	}
@@ -257,9 +261,13 @@ func Hooks(h Harness, w Wiring, port int) Result {
 		return Result{Status: Warn, Reason: fmt.Sprintf("%d of %d hook events (%s) are sent only by HTTP hooks to port %s, but the configured port is %d, so they never reach the server; set port %s or wire the command hooks of hooks/hooks.command.json", len(off), len(w.Required), strings.Join(off, ", "), ports, port, ports)}
 	}
 	if len(w.Warnings) > 0 {
-		return Result{Status: Warn, Reason: fmt.Sprintf("all %d hook events are registered, but %s", len(w.Required), w.Warnings[0])}
+		return Result{Status: Warn, Reason: fmt.Sprintf("all %d hook events are registered, but %s", len(w.Required), projectRelative(w.Project, w.Warnings[0]))}
 	}
-	return Result{Status: Pass, Reason: fmt.Sprintf("all %d hook events are registered (%s)", len(w.Required), strings.Join(w.Sources, ", "))}
+	sources := make([]string, len(w.Sources))
+	for i, s := range w.Sources {
+		sources[i] = projectRelative(w.Project, s)
+	}
+	return Result{Status: Pass, Reason: fmt.Sprintf("all %d hook events are registered (%s)", len(w.Required), strings.Join(sources, ", "))}
 }
 
 // offPort returns, in Required order, the events whose HTTP hooks all send
@@ -441,13 +449,16 @@ func shellQuote(s string) string {
 // StartFix starts the server and opens an authenticated dashboard tab.
 const StartFix = brand.Name + " serve --open"
 
-// ServerHealth judges the server recorded for this project.
+// ServerHealth judges the server recorded for this project. A reason
+// about an unusable runtime tree or server record shows the refused entry
+// through shownName and the error through errorCause, never a raw name or
+// path (SEC-05).
 func ServerHealth(s Server) Result {
 	switch {
 	case s.ReadErr != nil && s.DirErr:
-		return Result{Status: Fail, Reason: fmt.Sprintf("the runtime directory cannot be used: %v", s.ReadErr), Fix: refusedFix(s.Refused)}
+		return Result{Status: Fail, Reason: refusedReason(s.Refused, s.ReadErr), Fix: refusedFix(s.Refused)}
 	case s.ReadErr != nil:
-		return Result{Status: Fail, Reason: fmt.Sprintf("the server record cannot be used: %v", s.ReadErr), Fix: removeFix(RecordPath, false)}
+		return Result{Status: Fail, Reason: "the server record cannot be used: " + errorCause(s.ReadErr), Fix: removeFix(RecordPath, false)}
 	case !s.Recorded:
 		return Result{Status: Fail, Reason: "no server is running for this project", Fix: StartFix}
 	case !s.Alive:

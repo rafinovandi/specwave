@@ -68,7 +68,11 @@ func doctorChecks(e env, h doctor.Harness) []doctor.Check {
 			r := doctor.Port(cfg.Port, probePort(ctx, cfg.Port, server(ctx)))
 			if cfgErr != nil && r.Status == doctor.Pass {
 				r.Status = doctor.Warn
-				r.Reason += fmt.Sprintf(" (the configuration could not be read, so the default port was checked: %v)", cfgErr)
+				// The load error is not printed: it names the absolute
+				// path of .specwave/config.yaml and can quote a key or a
+				// value of that file, which a cloned repository chooses
+				// (SEC-05, fix-doctor-reason-line D7).
+				r.Reason += " (the configuration could not be read, so the default port was checked; " + brand.Name + " serve prints why)"
 			}
 			return r
 		}},
