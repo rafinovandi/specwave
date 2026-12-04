@@ -298,12 +298,36 @@ func (s *sandbox) cachedBin() string {
 	return filepath.Join(s.cacheDir(), brand.Name+exeSuffix())
 }
 
-func (s *sandbox) seedCache(b []byte) {
+// seedCache caches b the way a launcher leaves it: mode 0700 (ADR-069).
+func (s *sandbox) seedCache(b []byte) { s.seedCacheMode(b, 0o700) }
+
+// seedCacheMode caches b with exactly mode (WriteFile alone is subject to the
+// umask).
+func (s *sandbox) seedCacheMode(b []byte, mode os.FileMode) {
 	if err := os.MkdirAll(s.cacheDir(), 0o700); err != nil {
 		s.t.Fatal(err)
 	}
-	if err := os.WriteFile(s.cachedBin(), b, 0o755); err != nil {
+	if err := os.WriteFile(s.cachedBin(), b, mode); err != nil {
 		s.t.Fatal(err)
+	}
+	if err := os.Chmod(s.cachedBin(), mode); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// wantCachedMode fails unless the cached binary has exactly mode (not on
+// Windows, which has no mode bits).
+func (s *sandbox) wantCachedMode(mode os.FileMode) {
+	s.t.Helper()
+	if runtime.GOOS == "windows" {
+		return
+	}
+	fi, err := os.Stat(s.cachedBin())
+	if err != nil {
+		s.t.Fatalf("cached binary: %v", err)
+	}
+	if got := fi.Mode().Perm() | fi.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky); got != mode {
+		s.t.Errorf("cached binary mode = %v, want %v", got, mode)
 	}
 }
 
@@ -598,11 +622,8 @@ func TestLauncherFakeRelease(t *testing.T) {
 				if e := s.cacheEntries(); len(e) != 1 {
 					t.Errorf("cache dir holds %v, want only the binary", e)
 				}
-				if runtime.GOOS != "windows" {
-					if fi, err := os.Stat(s.cachedBin()); err != nil || fi.Mode().Perm() != 0o755 {
-						t.Errorf("cached binary mode = %v (%v), want 0755", fi.Mode().Perm(), err)
-					}
-				}
+				// plugin-packaging "Downloaded binary is owner-only" (ADR-069).
+				s.wantCachedMode(0o700)
 
 				rel.srv.Close() // offline from here on
 				s.wantRan(s.run(l, "status", "--json"), s.version, "status", "--json")
@@ -910,6 +931,198 @@ func TestLauncherFakeRelease(t *testing.T) {
 				}
 			})
 
+			// plugin-packaging "Verified download" (NFR-12, SEC-05, ADR-069): the
+			// cached binary is owner-only, and a copy that others can write or
+			// another user owns is deleted and never run.
+			t.Run("writable cached binary is deleted, not run, and a fresh 0700 copy is fetched", func(t *testing.T) {
+				unixOnly(t)
+				for _, mode := range []os.FileMode{0o775, 0o777, 0o757, 0o722} {
+					s := newSandbox(t, "")
+					s.writeSums(s.pin(f.good))
+					s.seedCacheMode(f.good, mode) // the right content: the hash alone would pass it
+					rel := newRelease(t, s.version, f.good)
+					s.baseURL = rel.srv.URL
+					s.wantRan(s.run(l, hookArgs...), s.version, hookArgs...)
+					if n := rel.hits.Load(); n != 1 {
+						t.Errorf("%v: release hits = %d, want 1 (a fresh copy)", mode, n)
+					}
+					s.wantCachedMode(0o700)
+					if e := s.cacheEntries(); len(e) != 1 {
+						t.Errorf("%v: cache dir holds %v, want only the binary", mode, e)
+					}
+				}
+			})
+
+			t.Run("writable cached binary offline is deleted and not run", func(t *testing.T) {
+				unixOnly(t)
+				s := newSandbox(t, "")
+				s.writeSums(s.pin(f.good))
+				s.seedCacheMode(f.good, 0o775)
+				s.baseURL = deadURL(t)
+				s.wantFailOpen(s.run(l, hookArgs...), "cannot download")
+				if e := s.cacheEntries(); len(e) != 0 {
+					t.Errorf("cache dir holds %v, want the writable binary removed", e)
+				}
+			})
+
+			t.Run("hook with a writable cached binary is silent, never downloads and does not run it", func(t *testing.T) {
+				unixOnly(t)
+				for _, mode := range []os.FileMode{0o775, 0o777} {
+					s := newSandbox(t, "")
+					s.writeSums(s.pin(f.good))
+					s.seedCacheMode(f.good, mode)
+					rel := newRelease(t, s.version, f.good)
+					s.baseURL = rel.srv.URL
+					s.stdin = `{"hook_event_name":"SessionEnd"}`
+					if r := s.run(l, "hook"); r.code != 0 || r.stdout != "" || r.stderr != "" {
+						t.Errorf("%v: hook run = %+v, want silent exit 0", mode, r)
+					}
+					if inv := s.invocations(); len(inv) != 0 || rel.hits.Load() != 0 {
+						t.Errorf("%v: executed %v, hits %d; want nothing", mode, inv, rel.hits.Load())
+					}
+					if e := s.cacheEntries(); len(e) != 0 {
+						t.Errorf("%v: cache dir holds %v, want the writable copy removed", mode, e)
+					}
+				}
+				// With debug on: one stderr line, still exit 0 and no request.
+				s := newSandbox(t, "")
+				s.writeSums(s.pin(f.good))
+				s.seedCacheMode(f.good, 0o777)
+				rel := newRelease(t, s.version, f.good)
+				s.baseURL = rel.srv.URL
+				s.extra = append(s.extra, strings.ToUpper(brand.Name)+"_DEBUG=1")
+				s.wantFailOpen(s.run(l, "hook"), "hook not forwarded")
+				if n := rel.hits.Load(); n != 0 {
+					t.Errorf("hook downloaded: release hits = %d", n)
+				}
+			})
+
+			t.Run("cached binary of an earlier launcher (0755) is tightened to 0700 and run offline", func(t *testing.T) {
+				unixOnly(t)
+				for _, mode := range []os.FileMode{0o755, 0o750, 0o705} {
+					s := newSandbox(t, "")
+					s.writeSums(s.pin(f.good))
+					s.seedCacheMode(f.good, mode)
+					rel := newRelease(t, s.version, f.good)
+					s.baseURL = rel.srv.URL
+					s.wantRan(s.run(l, hookArgs...), s.version, hookArgs...)
+					if n := rel.hits.Load(); n != 0 {
+						t.Errorf("%v: release hits = %d, want 0", mode, n)
+					}
+					s.wantCachedMode(0o700)
+				}
+			})
+
+			t.Run("hook with a 0755 cached binary runs it and tightens it", func(t *testing.T) {
+				unixOnly(t)
+				s := newSandbox(t, "")
+				s.writeSums(s.pin(f.good))
+				s.seedCacheMode(f.good, 0o755)
+				s.baseURL = deadURL(t)
+				s.stdin = `{"hook_event_name":"SessionEnd"}`
+				s.wantRan(s.run(l, "hook"), s.version, "hook")
+				s.wantCachedMode(0o700)
+			})
+
+			t.Run("a tampered 0755 cached binary is still deleted and not run", func(t *testing.T) {
+				unixOnly(t)
+				s := newSandbox(t, "")
+				s.writeSums(s.pin(f.good))
+				s.seedCacheMode(f.tampered, 0o755)
+				s.baseURL = deadURL(t)
+				s.wantFailOpen(s.run(l, hookArgs...), "cannot download")
+				if e := s.cacheEntries(); len(e) != 0 {
+					t.Errorf("cache dir holds %v, want the tampered binary removed", e)
+				}
+			})
+
+			t.Run("failing chmod 700 on a cached binary fails open without running it", func(t *testing.T) {
+				unixOnly(t)
+				real, err := exec.LookPath("chmod")
+				if err != nil {
+					t.Skip("no chmod on PATH")
+				}
+				d := filepath.Join(t.TempDir(), "failing chmod")
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				// Refuses the mode change of the cached binary, nothing else, and
+				// says so on stderr as a real chmod does (EPERM, EROFS): the
+				// launcher's one line must stay the only line, and a quiet hook
+				// must stay silent (FR-06, NFR-05, ADR-029).
+				writeScript(t, filepath.Join(d, "chmod"), "for a; do last=$a; done\ncase $last in */"+brand.Name+") if [ \"$1\" = 700 ]; then echo \"chmod: $last: Operation not permitted\" >&2; exit 1; fi ;; esac\nexec '"+real+"' \"$@\"\n")
+				for _, c := range []struct {
+					args  []string
+					debug bool
+				}{{hookArgs, false}, {[]string{"hook"}, true}, {[]string{"hook"}, false}} {
+					s := newSandbox(t, "")
+					s.writeSums(s.pin(f.good))
+					s.seedCacheMode(f.good, 0o755)
+					s.pathPre = append(s.pathPre, d)
+					rel := newRelease(t, s.version, f.good)
+					s.baseURL = rel.srv.URL
+					if c.debug {
+						s.extra = append(s.extra, strings.ToUpper(brand.Name)+"_DEBUG=1")
+					}
+					args := c.args
+					if args[0] == "hook" {
+						s.stdin = `{"hook_event_name":"SessionEnd"}`
+					}
+					r := s.run(l, args...)
+					if args[0] == "hook" && !c.debug {
+						// NFR-05: hook without SPECWAVE_DEBUG=1 prints nothing at all.
+						if r.code != 0 || r.stdout != "" || r.stderr != "" {
+							t.Errorf("quiet hook run = %+v, want silent exit 0", r)
+						}
+						if inv := s.invocations(); len(inv) != 0 {
+							t.Errorf("quiet hook executed %v", inv)
+						}
+					} else {
+						s.wantFailOpen(r, "cannot set the mode")
+					}
+					if n := rel.hits.Load(); n != 0 {
+						t.Errorf("%v (debug %v): release hits = %d, want 0", args, c.debug, n)
+					}
+				}
+			})
+
+			t.Run("cached binary owned by another user is deleted and not run", func(t *testing.T) {
+				unixOnly(t)
+				real, err := exec.LookPath("ls")
+				if err != nil {
+					t.Skip("no ls on PATH")
+				}
+				s := newSandbox(t, "")
+				s.writeSums(s.pin(f.good))
+				s.seedCache(f.good)
+				// An ls that reports another owner for the cached binary only.
+				d := filepath.Join(t.TempDir(), "foreign ls")
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeScript(t, filepath.Join(d, "ls"), "for a; do last=$a; done\ncase $last in\n*/"+s.version+"/"+brand.Name+") '"+real+"' \"$@\" | sed 's/^\\([^ ]*  *[^ ]*  *\\)[^ ]*/\\199999/' ;;\n*) exec '"+real+"' \"$@\" ;;\nesac\n")
+				s.pathPre = append(s.pathPre, d)
+				rel := newRelease(t, s.version, f.good)
+				s.baseURL = rel.srv.URL
+				// Not a hook: the foreign copy is deleted, then a fresh one is fetched.
+				s.wantRan(s.run(l, hookArgs...), s.version, hookArgs...)
+				if n := rel.hits.Load(); n != 1 {
+					t.Errorf("release hits = %d, want 1 (a fresh copy)", n)
+				}
+				// The stub still reports another owner, so a hook finds nothing it may run.
+				s.stdin = `{"hook_event_name":"SessionEnd"}`
+				before := len(s.invocations())
+				if r := s.run(l, "hook"); r.code != 0 || r.stdout != "" || r.stderr != "" {
+					t.Errorf("hook run = %+v, want silent exit 0", r)
+				}
+				if got := len(s.invocations()); got != before {
+					t.Errorf("hook ran a binary another user owns")
+				}
+				if n := rel.hits.Load(); n != 1 {
+					t.Errorf("hook downloaded: release hits = %d", n)
+				}
+			})
+
 			t.Run("group-writable cache directory is not used", func(t *testing.T) {
 				unixOnly(t)
 				s := newSandbox(t, "")
@@ -966,8 +1179,8 @@ func TestLauncherFakeRelease(t *testing.T) {
 				unixOnly(t)
 				s := newSandbox(t, "")
 				s.writeSums(s.pin(f.good))
-				// A chmod that refuses only "755", the step after the verified
-				// download; "700" for the cache directories still works.
+				// A chmod that refuses only the download's temp file, the step
+				// after the verified download; the cache directories still work.
 				d := filepath.Join(t.TempDir(), "failing chmod")
 				if err := os.MkdirAll(d, 0o755); err != nil {
 					t.Fatal(err)
@@ -976,7 +1189,9 @@ func TestLauncherFakeRelease(t *testing.T) {
 				if err != nil {
 					t.Skip("no chmod on PATH")
 				}
-				writeScript(t, filepath.Join(d, "chmod"), "[ \"$1\" = 755 ] && exit 1\nexec '"+real+"' \"$@\"\n")
+				// Like a real chmod, it says why on stderr; the launcher's one
+				// line must stay the only line (FR-06, NFR-05).
+				writeScript(t, filepath.Join(d, "chmod"), "case \"$*\" in *."+brand.Name+".download.*) echo \"chmod: $*: Operation not permitted\" >&2; exit 1 ;; esac\nexec '"+real+"' \"$@\"\n")
 				s.pathPre = append(s.pathPre, d)
 				rel := newRelease(t, s.version, f.good)
 				s.baseURL = rel.srv.URL

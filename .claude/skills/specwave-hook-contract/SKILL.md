@@ -137,7 +137,8 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
   (plain `SessionStart` stdout becomes Claude context). For `hook` it never downloads, discards all
   stderr unless `SPECWAVE_DEBUG=1`, and exits 0 even if the binary cannot start; it never reads stdin.
   Any failure: exit 0. Keeps only absolute `PATH` entries; a `PATH` candidate gets about 1 s for
-  `version`; the cache is used only if its dirs are real, user-owned, not group/other writable;
+  `version`; the cache is used only if its dirs are real, user-owned, not group/other writable, and a cached binary
+  is `0700`, user-owned, not group/other writable (else deleted, never run; a looser unwritable one is tightened, ADR-069);
   `curl -q`. On Windows the shell-form commands need Git Bash; without it they run in PowerShell and fail.
 - **Every other event is HTTP.** Observational: `timeout: 2`. `PermissionRequest`: `timeout: 150`,
   above `approval.hold_seconds`

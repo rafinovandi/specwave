@@ -89,7 +89,7 @@ test('Valid binary runs: first run downloads, verifies, caches atomically, then 
   assert.deepEqual(s.spawns[0].args, args, 'arguments unchanged');
   assert.equal(s.spawns[0].opts.stdio, 'inherit');
   if (posix) {
-    assert.equal(fs.statSync(s.bin).mode & 0o777, 0o755);
+    assert.equal(fs.statSync(s.bin).mode & 0o777, 0o700);
     assert.equal(fs.statSync(path.dirname(s.versionDir)).mode & 0o777, 0o700);
     assert.equal(fs.statSync(s.versionDir).mode & 0o777, 0o700);
   }
@@ -182,6 +182,33 @@ test('an unreachable host is an error that names the URL and the manual install 
   assert.deepEqual(fs.readdirSync(s.versionDir), []);
 });
 
+test('the manual-install advice makes the saved copy owner-only, so the next run accepts it', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  const env = { ...s.options.env, SPECWAVE_RELEASE_BASE_URL: 'https://127.0.0.1:1' };
+  const failed = await run({ ...s.options, env });
+  assert.equal(failed.code, 1);
+  const text = s.errors.join('');
+  assert.ok(text.includes(`chmod 700 ${s.bin}`), 'the message names the chmod');
+  // What the user does: save the file (0664 under umask 002), then follow the advice.
+  fs.writeFileSync(s.bin, good);
+  fs.chmodSync(s.bin, 0o664);
+  fs.chmodSync(s.bin, 0o700);
+  const again = await run({ ...s.options, env, stderr: () => {} });
+  assert.equal(again.code, 0);
+  assert.equal(s.spawns.length, 1);
+  // Without the chmod the copy is refused, which is why the message asks for it.
+  fs.chmodSync(s.bin, 0o664);
+  assert.equal((await run({ ...s.options, env, stderr: () => {} })).code, 1);
+  assert.equal(fs.existsSync(s.bin), false);
+});
+
+test('the manual-install advice has no chmod on Windows', async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  const env = { ...s.options.env, SPECWAVE_RELEASE_BASE_URL: 'https://127.0.0.1:1' };
+  assert.equal((await run({ ...s.options, env, windows: true })).code, 1);
+  assert.doesNotMatch(s.errors.join(''), /chmod/);
+});
+
 test('HTTP 404 from the host fails and leaves nothing behind', async (t) => {
   const s = await setup(t, { pinned: good, served: good });
   const env = { ...s.options.env, SPECWAVE_RELEASE_BASE_URL: `${s.host.base}/nowhere` };
@@ -256,12 +283,161 @@ test('a symlinked cache folder is not used', { skip: !posix }, async (t) => {
   assert.equal(s.spawns.length, 0);
 });
 
-test('a verified binary without the execute bit is made executable', { skip: !posix }, async (t) => {
-  const s = await setup(t, { pinned: good, served: good });
+// Spec: npm-launcher > Cache verified binaries (FR-02, NFR-12, SEC-05, ADR-069).
+// The cached binary is owner-only (0700), shared with the plugin launchers.
+// seedCached writes the cached file the way a launcher or a user would have,
+// with the exact mode (writeFileSync is subject to the umask, so chmod too).
+function seedCached(s, bytes, mode) {
   fs.mkdirSync(s.versionDir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(s.bin, good, { mode: 0o600 });
+  fs.writeFileSync(s.bin, bytes, { mode });
+  fs.chmodSync(s.bin, mode);
+}
+
+const modeOf = (file) => fs.statSync(file).mode & 0o7777;
+
+test('New cache entry is owner-only: the file and the folders, and no temp file is left', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
   assert.equal((await run(s.options)).code, 0);
-  assert.equal(fs.statSync(s.bin).mode & 0o777, 0o755);
+  assert.equal(modeOf(s.bin), 0o700);
+  assert.equal(modeOf(path.dirname(s.versionDir)), 0o700);
+  assert.equal(modeOf(s.versionDir), 0o700);
+  assert.deepEqual(fs.readdirSync(s.versionDir), ['specwave']);
+});
+
+test('the temp file is 0600 until the checksum matches', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  const seen = [];
+  const download = async (url, tmp, options) => {
+    const got = await require('../lib/download').downloadTo(url, tmp, options);
+    seen.push(modeOf(tmp));
+    return got;
+  };
+  assert.equal((await run({ ...s.options, download })).code, 0);
+  assert.deepEqual(seen, [0o600]);
+  assert.equal(modeOf(s.bin), 0o700);
+});
+
+test('Writable cached binary is refused: deleted, not run, named, and the next run downloads a 0700 copy', { skip: !posix }, async (t) => {
+  for (const mode of [0o775, 0o777, 0o757, 0o722]) {
+    const s = await setup(t, { pinned: good, served: good });
+    seedCached(s, good, mode); // the right content: the hash alone would pass it
+    const result = await run(s.options);
+    const label = mode.toString(8);
+    assert.equal(result.code, 1, label);
+    assert.equal(s.spawns.length, 0, `${label}: never executed`);
+    assert.ok(!fs.existsSync(s.bin), `${label}: deleted`);
+    assert.deepEqual(s.host.requests, [], `${label}: no silent re-download`);
+    const text = s.errors.join('');
+    assert.ok(text.includes(s.bin), `${label}: names the path`);
+    assert.ok(text.includes(`mode 0${label}`), `${label}: names the mode (${text})`);
+    assert.match(text, /not run/);
+    assert.match(text, /Run the command again/);
+    // The next run downloads a fresh copy, owner-only.
+    const again = await run(s.options);
+    assert.equal(again.code, 0, label);
+    assert.equal(s.spawns.length, 1, label);
+    assert.equal(s.host.requests.length, 1, label);
+    assert.equal(modeOf(s.bin), 0o700, label);
+  }
+});
+
+test('a cached binary that another user owns is deleted and not run', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  seedCached(s, good, 0o700);
+  const mine = process.getuid();
+  const result = await run({ ...s.options, getuid: () => mine + 1 });
+  assert.equal(result.code, 1);
+  assert.equal(s.spawns.length, 0);
+  assert.ok(!fs.existsSync(s.bin), 'deleted');
+  assert.match(s.errors.join(''), new RegExp(`owned by uid ${mine}`));
+  assert.deepEqual(s.host.requests, []);
+});
+
+test('Looser mode is tightened after the checksum matches, with no download', { skip: !posix }, async (t) => {
+  for (const mode of [0o755, 0o750, 0o600, 0o644, 0o4755]) {
+    const s = await setup(t, { pinned: good, served: good });
+    seedCached(s, good, mode);
+    const offline = {
+      ...s.options,
+      download: async () => {
+        throw new Error('the launcher tried to download');
+      },
+    };
+    assert.equal((await run(offline)).code, 0, mode.toString(8));
+    assert.equal(s.spawns.length, 1, mode.toString(8));
+    assert.equal(modeOf(s.bin), 0o700, mode.toString(8));
+    assert.deepEqual(s.errors, [], 'a cached run prints nothing');
+  }
+});
+
+test('Tampered cached binary is still rejected first: a 0755 copy that does not match', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  seedCached(s, evil, 0o755);
+  const result = await run(s.options);
+  assert.equal(result.code, 1);
+  assert.equal(s.spawns.length, 0);
+  assert.ok(!fs.existsSync(s.bin));
+  const text = s.errors.join('');
+  assert.ok(text.includes(sha256(good)) && text.includes(sha256(evil)), 'expected and actual checksums');
+  assert.match(text, /checksum mismatch/);
+});
+
+test('a failing chmod is an error, not a stack trace, and the binary is not run', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  seedCached(s, good, 0o755);
+  const real = fs.chmodSync;
+  fs.chmodSync = (file, mode) => {
+    if (file === s.bin) throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' });
+    return real(file, mode);
+  };
+  let result;
+  try {
+    result = await run(s.options);
+  } finally {
+    fs.chmodSync = real;
+  }
+  assert.equal(result.code, 1);
+  assert.equal(s.spawns.length, 0, 'not run');
+  const text = s.errors.join('');
+  assert.ok(text.includes(s.bin) && text.includes('0755') && text.includes('0700'));
+  assert.doesNotMatch(text, /\n\s+at /, 'no stack trace');
+});
+
+// The shared cache, both directions. The plugin launcher (bin/specwave)
+// leaves the verified binary as a 0700 regular file in a 0700 folder; the
+// file seeded here is that file (the plugin launcher suite seeds the same
+// mode for the other direction, and scripts/npm-install-test.sh runs both).
+test('Cache shared with the plugin launcher: a 0700 binary cached by it is run without a download', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  seedCached(s, good, 0o700);
+  const offline = {
+    ...s.options,
+    download: async () => {
+      throw new Error('the launcher tried to download');
+    },
+  };
+  assert.equal((await run(offline)).code, 0);
+  assert.equal(s.spawns.length, 1);
+  assert.equal(modeOf(s.bin), 0o700, 'left as it was');
+});
+
+test('a binary this launcher cached is exactly what the plugin launcher accepts: owner-only regular file', { skip: !posix }, async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  await run(s.options);
+  const st = fs.lstatSync(s.bin);
+  assert.ok(st.isFile() && !st.isSymbolicLink());
+  assert.equal(st.mode & 0o7777, 0o700, 'private_file: owned by the user, no group or other write');
+  assert.equal(st.uid, process.getuid());
+});
+
+test('the file checks are skipped on Windows, which has no mode bits', async (t) => {
+  const s = await setup(t, { pinned: good, served: good });
+  seedCached(s, good, posix ? 0o777 : 0o666);
+  const before = modeOf(s.bin);
+  const result = await run({ ...s.options, windows: true });
+  assert.equal(result.code, 0, s.errors.join(''));
+  assert.equal(s.spawns.length, 1);
+  assert.equal(modeOf(s.bin), before, 'no chmod');
 });
 
 test('Demo flag: the binary gets the arguments and the launcher returns its exit code', async (t) => {

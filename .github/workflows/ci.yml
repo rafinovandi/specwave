@@ -69,9 +69,27 @@ jobs:
       - name: Test web
         run: pnpm --dir web test
 
+      # The web bundle is staged before any Go test runs, so the Go tests
+      # embed the built dashboard and export page, the ones a release ships.
+      - name: Build static binary
+        run: make build
+
+      # Binary under 25 MB (NFR-04), and GET / returns web/dist/index.html
+      # with a CSP, not the committed placeholder.
+      - name: Smoke test the binary
+        run: make smoke
+
+      # SEC-08, ADR-061: the built export page has one executable script and
+      # a CSP hash that matches it. Fails when only the committed placeholder
+      # was embedded (-require-built-export), so the check cannot go back to
+      # testing the placeholder.
+      - name: Test the export page as built
+        run: make test-built
+
       # go vet, gofmt, licence check, go test -race ./... (includes the
       # internal/archtest adapter import rule and scripts/releasecheck).
-      # Web lint and test ran above as their own steps.
+      # Web lint and test ran above as their own steps; the bundle was built
+      # above, so the tests do not see the placeholder.
       - name: Lint and test Go
         run: make lint test WEB_CHECKS=0
 
@@ -83,14 +101,6 @@ jobs:
       # NFR-03: prints every cold-start sample and the median.
       - name: Cold start to /healthz
         run: go test -count=1 -v -run '^TestBinaryColdStartToHealthz$' ./cmd/specwave
-
-      - name: Build static binary
-        run: make build
-
-      # Binary under 25 MB (NFR-04), and GET / returns web/dist/index.html
-      # with a CSP, not the committed placeholder.
-      - name: Smoke test the binary
-        run: make smoke
 
       # ShellCheck is the copy preinstalled on ubuntu-latest (GPL-3.0): the
       # CI-only exception of TRD §14 / ADR-040 allows only that copy; never

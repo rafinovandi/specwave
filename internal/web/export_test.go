@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"flag"
 	"regexp"
 	"strings"
 	"testing"
@@ -21,6 +22,14 @@ var (
 	dataType  = regexp.MustCompile(`(?i)\btype\s*=\s*["']?application/json`)
 )
 
+// requireBuiltExport turns "only the placeholder was seen" into a failure:
+// `make test-built` and CI pass it after the web build, so the check that
+// matters (one executable script, a matching CSP hash) cannot silently fall
+// back to the committed placeholder. Without the flag the test still passes on
+// the placeholder, so `go test ./...` works on a checkout without Node.
+var requireBuiltExport = flag.Bool("require-built-export", false,
+	"fail TestExportTemplate unless the built export page (pnpm --dir web build) is embedded")
+
 func cspHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
@@ -32,6 +41,9 @@ func cspHash(s string) string {
 // are allowed by hash, and the data marker appears once.
 func TestExportTemplate(t *testing.T) {
 	tmpl, built := ExportTemplate()
+	if *requireBuiltExport && !built {
+		t.Fatal("export bundle not built: run pnpm --dir web build")
+	}
 	if c := bytes.Count(tmpl, []byte(exportDataMarker)); c != 1 {
 		t.Fatalf("data marker appears %d times, want 1", c)
 	}
@@ -74,6 +86,7 @@ func TestExportTemplate(t *testing.T) {
 		t.Log("export bundle not built; checked the placeholder (run pnpm --dir web build for the full check)")
 		return
 	}
+	t.Log("checked the built export page")
 	if len(exec) != 1 {
 		t.Fatalf("built export has %d executable scripts, want exactly 1", len(exec))
 	}

@@ -9,6 +9,11 @@
 #   make test    go test -race ./..., plus pnpm --dir web test when the web
 #                project is installed, plus the npm launcher tests
 #                (node --test npm/spec/*.test.js) when node is installed
+#   make test-built
+#                TestExportTemplate against the built export page: fails when
+#                the export bundle was not built (pnpm --dir web build), so the
+#                check cannot silently run on the committed placeholder
+#                (SEC-08, ADR-061). Run after `make build`.
 #   make lint    go vet ./..., gofmt -l (must print nothing), the Go module
 #                licence check (scripts/licensecheck: MIT, BSD-2/3,
 #                Apache-2.0, ISC only; reviewed exceptions in
@@ -17,6 +22,8 @@
 #                pnpm --dir web lint when the web project is installed
 #   make smoke   check the built $(OUT): under 25 MB, and `serve` answers GET /
 #                with the staged web build (not the placeholder) and a CSP
+#   make all     lint, build, test, test-built, in that order: the web bundle
+#                is staged before the Go tests, so they embed the built UI.
 #   make clean   remove $(OUTDIR), web/dist, web/dist-export and the staged bundles
 #   make release-snapshot
 #                GoReleaser snapshot of a release into $(OUTDIR)/release: the
@@ -72,9 +79,9 @@ LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.dat
 # Go files to format-check; skips dependency and output trees.
 GOFILES = $(shell find . \( -path ./.git -o -path ./node_modules -o -path ./web/node_modules -o -path ./$(OUTDIR) \) -prune -o -name '*.go' -print)
 
-.PHONY: all build web web-install web-lint web-test npm-test npm-pins smoke test go-test lint vet fmt-check license-check clean release-snapshot npm-dry-run npm-install-test
+.PHONY: all build web web-install web-lint web-test npm-test npm-pins smoke test test-built go-test lint vet fmt-check license-check clean release-snapshot npm-dry-run npm-install-test
 
-all: lint test build
+all: lint build test test-built
 
 build: web
 	@mkdir -p $(OUTDIR)
@@ -140,6 +147,12 @@ test: go-test web-test npm-test
 
 go-test:
 	go test -race ./...
+
+# The export page test with the strict flag (internal/web/export_test.go):
+# fails on the placeholder, passes only on the built page. Needs `make build`
+# (or `pnpm --dir web build`) first.
+test-built:
+	go test -count=1 -run '^TestExportTemplate$$' ./internal/web/ -args -require-built-export
 
 lint: vet fmt-check license-check npm-pins web-lint
 

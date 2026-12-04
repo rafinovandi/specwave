@@ -93,7 +93,9 @@ needs to break one stops and asks the user for an explicit decision. Never work 
   `SPECWAVE_RELEASE_BASE_URL` is set. A `specwave` on `PATH` is trusted by its version string (user
   decision 2026-11-28). The npm launcher (ADR-046) follows the same rule with `npm/checksums.json`
   (equal to `bin/checksums.txt`), shares the plugin's cache folder, and exits 1 instead of failing
-  open on a mismatch. `SPECWAVE_DEBUG`, `SPECWAVE_RELEASE_BASE_URL`, `SPECWAVE_LAUNCHER_PROBE` are
+  open on a mismatch. The cached binary is owner-only `0700` in all launchers; a copy another user owns or
+  that group or others can write is deleted and never run (npm exits 1, ADR-069), a looser unwritable
+  one is set to `0700` after its hash matches. `SPECWAVE_DEBUG`, `SPECWAVE_RELEASE_BASE_URL`, `SPECWAVE_LAUNCHER_PROBE` are
   reserved, not config keys.
 
 ## Licensing

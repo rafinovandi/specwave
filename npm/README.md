@@ -37,13 +37,15 @@ ${XDG_CACHE_HOME:-$HOME/.cache}/specwave/<version>/specwave        (specwave.exe
 
 On Windows `$HOME` is your user profile. The Claude Code plugin launcher uses the same folder, so both share one verified binary per version. The launcher uses the folders only when they are real directories (not links) that belong to you and that nobody else can write.
 
+The binary is stored owner-only (`0700`). A cached copy that another user owns or that group or others can write is **deleted and not run**: the launcher names the path and its mode and exits 1, and the next run downloads a fresh copy. A copy that is looser but not writable by others (the `0755` of an earlier version) is set to `0700` once its checksum matches. On Windows there are no mode bits, and these checks are skipped.
+
 Remove the folder `specwave/<version>` to force a fresh download.
 
 ## Proxies, mirrors and manual downloads
 
 - `HTTPS_PROXY` (or `https_proxy`) and `NO_PROXY` are honoured, through an HTTP `CONNECT` tunnel.
 - `SPECWAVE_RELEASE_BASE_URL` replaces `https://github.com/santekno/specwave/releases/download` for a mirror. It must be an HTTPS URL, TLS is always verified (use `NODE_EXTRA_CA_CERTS` for a private CA), and the pinned checksums still apply.
-- If the download fails, the message names the URL. Download that file by hand, check that its SHA-256 equals the value in the message, and save it as the cache path in the message; the next run uses it.
+- If the download fails, the message names the URL. Download that file by hand, check that its SHA-256 equals the value in the message, and save it as the cache path in the message. Then make it owner-only (`chmod 700 <path>`; not needed on Windows): a copy that group or others can write, as `0664` is under the common `umask 002`, is deleted and not run. The next run uses it.
 
 ## Verify a release yourself
 

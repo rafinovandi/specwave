@@ -14,7 +14,7 @@
 # runs the packed tarball with `npx --package <tarball> -- specwave ...`, with a
 # scratch cache and a scratch npm cache, never the real ~/.cache/specwave:
 #   1. `version` downloads, verifies, caches and prints "specwave <version>";
-#   2. the cache holds the binary of this platform byte for byte;
+#   2. the cache holds the binary of this platform byte for byte, mode 0700;
 #   3. with the server stopped, a second run works from the cache, silently;
 #   4. `serve --port 0 --detach --quiet` and `stop` pass through the launcher;
 #   5. a tampered cached binary is deleted, not run, and exits non-zero;
@@ -66,6 +66,14 @@ esac
 raw=${name}_${version}_${os}_$arch$exe
 [ -f "$assets/$raw" ] || die "$raw not found in $assets"
 printf 'npm-install-test: %s %s on %s/%s, node %s\n' "$name" "$version" "$os" "$arch" "$(node --version)"
+
+# mode_of FILE: prints the first field of `ls -ld`, e.g. -rwx------.
+mode_of() {
+	# Splitting the ls line into fields is the point; globbing is off (set -f).
+	# shellcheck disable=SC2046
+	set -- $(ls -ld -- "$1")
+	printf '%s\n' "$1"
+}
 
 # native PATH: the form node.exe understands on Windows; unchanged elsewhere.
 native() {
@@ -125,6 +133,16 @@ grep -q downloading "$work/first.err" || die "the first run did not report a dow
 [ -f "$cache" ] || die "the binary was not cached at $cache"
 cmp -s "$cache" "$assets/$raw" || die "the cached binary differs from $raw"
 ok "the first run downloaded $raw and cached it at $cache"
+# The cached binary is owner-only (ADR-069), as the plugin launcher writes it.
+# Windows has no mode bits to read.
+if [ "$os" != windows ]; then
+	mode=$(mode_of "$cache")
+	# A trailing @ or + (extended attributes, ACLs) is not part of the mode.
+	case $mode in
+	-rwx------*) ok "the cached binary is owner-only: $mode" ;;
+	*) die "the cached binary has mode $mode, want -rwx------" ;;
+	esac
+fi
 
 # 4. second run, with the release host gone: from the cache, no network.
 kill "$server" 2>/dev/null || true
@@ -171,7 +189,7 @@ ok "a tampered cached binary was refused and deleted: $(grep 'checksum mismatch'
 # checks against its pin before running it. The demo the binary serves is
 # checked by scripts/install-test.sh step 6 (scripts/demo-check.sh).
 cp "$assets/$raw" "$cache.seed" || die "could not copy $raw into the cache"
-chmod 755 "$cache.seed" || die "could not make the cached copy executable"
+chmod 700 "$cache.seed" || die "could not make the cached copy executable"
 mv -f "$cache.seed" "$cache" || die "could not rename the copy over $cache"
 out=$(cd "$work/project" && npx --yes --package "$tar_arg" -- specwave --demo --help 2>&1) || die "npx specwave --demo --help failed: $out"
 case $out in
