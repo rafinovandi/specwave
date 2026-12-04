@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -39,6 +40,10 @@ func inspectServer(ctx context.Context, p runtimePaths) (serverInfo, doctor.Serv
 	d.Recorded = true
 	if err != nil {
 		d.ReadErr = err
+		return serverInfo{}, d
+	}
+	if !s.hostLocal() { // never dialed or printed (ADR-073)
+		d.ReadErr = fmt.Errorf("%s: %w", p.serverJSON, doctor.ErrRecordHost)
 		return serverInfo{}, d
 	}
 	d.PID, d.Port, d.URL = s.PID, s.Port, s.url()

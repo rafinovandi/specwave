@@ -236,7 +236,8 @@ type Wiring struct {
 	Fix      string   // one command that wires the missing events
 	// Project is the project directory the settings were read from. Hooks
 	// shows Sources and Warnings relative to it (projectRelative), so the
-	// directory's name never reaches the reason.
+	// directory's name reaches the reason only as the start of another
+	// path, such as a sibling "<project>-claude", which is shown as it is.
 	Project string
 	// HTTPOnly maps each registered event that reaches the server only
 	// through HTTP hooks (no forwarder command hook) to the ports those

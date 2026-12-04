@@ -245,6 +245,20 @@ func TestServerHealth(t *testing.T) {
 	if r := ServerHealth(Server{Recorded: true, ReadErr: errors.New("x")}); !strings.HasPrefix(r.Fix, "del ") {
 		t.Errorf("windows fix = %q", r.Fix)
 	}
+	// A record naming a host off this machine (ADR-073): the fixed reason
+	// and the remove fix, on every OS.
+	hostErr := fmt.Errorf("/p/.specwave/run/server.json: %w", ErrRecordHost)
+	for _, g := range []string{"linux", "darwin", "windows"} {
+		withGOOS(t, g)
+		r := ServerHealth(Server{Recorded: true, ReadErr: hostErr})
+		if r.Status != Fail || r.Reason != "the server record cannot be used: it names a host that is not an address of this machine" || r.Fix != removeFix(RecordPath, false) {
+			t.Errorf("%s: record host = %v %q fix %q", g, r.Status, r.Reason, r.Fix)
+		}
+	}
+	withGOOS(t, "linux")
+	if r := ServerHealth(Server{Recorded: true, ReadErr: hostErr}); r.Fix != "rm -f "+RecordPath {
+		t.Errorf("linux record host fix = %q", r.Fix)
+	}
 }
 
 // TestModes covers the runtime-files check (SEC-05: directories 0700,

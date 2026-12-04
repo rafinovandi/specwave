@@ -71,9 +71,12 @@ func statusToken(p runtimePaths, s serverInfo) (string, error) {
 
 // fetchStatusDetail is the production statusDetail.
 func fetchStatusDetail(ctx context.Context, p runtimePaths, s serverInfo) (*statusSession, []statusChange, error) {
-	host := probeHost(s.Host)
+	host, ok := dialHost(s.Host)
+	if !ok {
+		return nil, nil, fmt.Errorf("%w; the token is sent only to loopback", errHostNotLocal)
+	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return nil, nil, fmt.Errorf("the server listens on %s, not a loopback address; the token is sent only to loopback", s.Host)
+		return nil, nil, fmt.Errorf("the server listens on %s, not a loopback address; the token is sent only to loopback", host)
 	}
 	tok, err := statusToken(p, s)
 	if err != nil {

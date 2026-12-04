@@ -131,8 +131,14 @@ const (
 	causeWrongType = "a field has a value of the wrong type or form"
 )
 
+// ErrRecordHost is the cause for a server record whose host the CLI does
+// not dial: not a loopback address, the wildcard bind, or an address of
+// this machine (ADR-073; NFR-10, SEC-01). Its text never holds the host.
+var ErrRecordHost = errors.New("it names a host that is not an address of this machine")
+
 // errorCause returns the cause of err, an error about a runtime entry or
-// the server record, without the path it names (SEC-05). An *fs.PathError
+// the server record, without the path it names (SEC-05). ErrRecordHost
+// anywhere in the chain gives its own fixed text. An *fs.PathError
 // anywhere in the chain gives causeText. A JSON or time decoding error
 // gives a fixed text. Any other error is shown only by its tail after the
 // last ": ", and only when that tail is one of the fixed texts the runtime
@@ -141,6 +147,9 @@ const (
 func errorCause(err error) string {
 	if err == nil {
 		return ""
+	}
+	if errors.Is(err, ErrRecordHost) {
+		return ErrRecordHost.Error()
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
@@ -237,11 +246,15 @@ func squeezeSpaces(s string) string {
 }
 
 // projectRelative returns s, a hook wiring source path or warning, with the
-// project directory removed: every "<project>/" becomes "" and any other
-// "<project>" becomes ".", so a settings file of the project reads as
+// project directory removed where it ends at a path boundary: "<project>"
+// followed by a separator loses both, and "<project>" at the end of s
+// becomes ".", so a settings file of the project reads as
 // .claude/settings.json and the project directory's name, which an
-// extracted archive chooses, never reaches the hooks reason (SEC-05). An
-// empty project, or a project that is a file system root, changes nothing.
+// extracted archive chooses, reaches the hooks reason only as the start of
+// another path (SEC-05): a match followed by any other character, such as
+// the sibling directory "<project>-claude", is kept as it is. Separators are "/" and, when goos is
+// windows, also "\". An empty project, or a project that is a file system
+// root, changes nothing.
 func projectRelative(project, s string) string {
 	if project == "" {
 		return s
@@ -250,6 +263,32 @@ func projectRelative(project, s string) string {
 	if filepath.Dir(p) == p {
 		return s
 	}
-	s = strings.ReplaceAll(s, p+string(filepath.Separator), "")
-	return strings.ReplaceAll(s, p, ".")
+	var b strings.Builder
+	for {
+		i := strings.Index(s, p)
+		if i < 0 {
+			b.WriteString(s)
+			return b.String()
+		}
+		b.WriteString(s[:i])
+		rest := s[i+len(p):]
+		switch {
+		case rest == "":
+			b.WriteString(".")
+			return b.String()
+		case pathSep(rest[0]):
+			s = rest[1:]
+		default:
+			// Not a boundary: keep the first byte and look again from the
+			// next one, so a match that starts inside this one is found.
+			b.WriteString(s[i : i+1])
+			s = s[i+1:]
+		}
+	}
+}
+
+// pathSep reports whether c separates path elements: "/" everywhere, and
+// "\" when goos is windows.
+func pathSep(c byte) bool {
+	return c == '/' || (c == '\\' && goos == "windows")
 }

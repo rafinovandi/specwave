@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/santekno/specwave/internal/api"
@@ -33,23 +34,14 @@ type serverInfo struct {
 }
 
 // url is the server address without a token, safe to print anywhere. The
-// link with the token is dashboardLink, printed only by serve --open.
+// link with the token is dashboardLink, printed only by serve --open. A host
+// that dialHost refuses is never printed: url is then "".
 func (s serverInfo) url() string {
-	return "http://" + net.JoinHostPort(probeHost(s.Host), strconv.Itoa(s.Port)) + "/"
-}
-
-// probeHost maps a wildcard bind address to the loopback address to dial.
-func probeHost(host string) string {
-	ip := net.ParseIP(host)
-	switch {
-	case host == "":
-		return "127.0.0.1"
-	case ip != nil && ip.IsUnspecified() && ip.To4() == nil:
-		return "::1"
-	case ip != nil && ip.IsUnspecified():
-		return "127.0.0.1"
+	host, ok := dialHost(s.Host)
+	if !ok {
+		return ""
 	}
-	return host
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(s.Port)) + "/"
 }
 
 // newToken returns a fresh 256-bit bearer token from crypto/rand, encoded
@@ -141,22 +133,41 @@ func removeServerInfoIf(path string, pid int) error {
 	return nil
 }
 
-// probeClient talks only to loopback, never through a proxy, and never
+// probeDial connects every probeClient request. Its dialer refuses, after
+// any resolution and before connect, a remote address that is not on this
+// machine (refuseOffMachine). Tests replace it to record each dial.
+var probeDial = (&net.Dialer{Control: refuseOffMachine}).DialContext
+
+// probeClient talks only to this machine, never through a proxy, and never
 // follows a redirect: whatever holds the port may answer, and a redirect
-// must not take the probe off loopback.
+// must not take the probe off the machine.
 var probeClient = &http.Client{
 	Timeout: 500 * time.Millisecond,
 	Transport: &http.Transport{
 		Proxy:             nil,
 		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return probeDial(ctx, network, addr)
+		},
 	},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// probeHealth asks the server at host:port for /healthz.
+// probeCalls counts probeHealth calls, a refused host included. Tests
+// read it to check, without a clock, that a record whose host is refused
+// gets no probe at all and so no retry.
+var probeCalls atomic.Int64
+
+// probeHealth asks the server at host:port for /healthz. A host that
+// dialHost refuses gives errHostNotLocal before anything is dialed.
 func probeHealth(ctx context.Context, host string, port int) (api.Health, error) {
+	probeCalls.Add(1)
 	var h api.Health
-	u := "http://" + net.JoinHostPort(probeHost(host), strconv.Itoa(port)) + "/healthz"
+	ip, ok := dialHost(host)
+	if !ok {
+		return h, errHostNotLocal
+	}
+	u := "http://" + net.JoinHostPort(ip, strconv.Itoa(port)) + "/healthz"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return h, err
