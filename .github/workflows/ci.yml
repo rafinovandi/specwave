@@ -138,6 +138,7 @@ jobs:
 
   # Plugin launcher suite on Windows: runs bin/specwave.ps1 under Windows
   # PowerShell 5.1 ("powershell") and PowerShell 7 ("pwsh").
+  # Also parses doctor's remove fixes there; CI never installs fish (ADR-040).
   windows:
     name: plugin launchers (windows)
     runs-on: windows-latest
@@ -171,6 +172,15 @@ jobs:
           for l in powershell pwsh gitbash; do
             grep -q -- "--- PASS: TestLauncherFakeRelease/$l " plugin-test.log \
               || { echo "TestLauncherFakeRelease/$l did not pass"; exit 1; }
+          done
+
+      - name: Parse doctor's remove fixes in cmd.exe and both PowerShells
+        shell: bash
+        run: |
+          go test -count=1 -v -run '^TestFixShellParse$' ./internal/doctor/ 2>&1 | tee doctor-parse.log
+          for s in cmd powershell pwsh; do
+            grep -q -- "--- PASS: TestFixShellParse/$s " doctor-parse.log \
+              || { echo "TestFixShellParse/$s did not pass"; exit 1; }
           done
 
   macos:

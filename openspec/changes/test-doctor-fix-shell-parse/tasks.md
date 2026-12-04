@@ -1,0 +1,471 @@
+# Tasks
+
+## 1. Risk and gates
+
+- Risk level: **moderate**. This is a test-only change in one package (`internal/doctor`) plus one CI step. It touches no production code, hook path, hook response, projector, schema, or concurrency. It is not SEC-marked by the config rule: it touches no hook endpoint, auth, approval, steering, pause, redaction, export, launcher, or release signing. It does close F4 from the `fix-doctor-remove-quoting` security review, and it runs GPL-licensed shells in CI under ADR-040. So stage 5 adds `specwave-security-reviewer` to the moderate gate. That adds a gate and skips none.
+- Owner per stage:
+  - Stage 1: `specwave-qa-engineer` owns `internal/doctor/fixparse_test.go` and `internal/doctor/fixparse_windows_test.go`. `specwave-release-engineer` (helper) owns the `.github/workflows/ci.yml` step. The files are disjoint, so the two roles may run in parallel.
+  - The Documentation group: `specwave-docs-keeper`.
+  - Stage 5: `specwave-qa-engineer`, in a separate read-only run, and `specwave-security-reviewer`.
+- Stages skipped:
+  - Stage 2 (contract check): no harness payload, hook response, or OpenSpec output is read.
+  - Stage 3 (golden sessions, parity, fan-out, load, fail-open): none of these applies. The owner is the QA role, and the mutation check is part of stage 1 (task 2.5). The workflow still ran a stage 3 QA pass on 2026-12-04: tasks 4.3 and 4.4, and the Stage 3 record at the end of group 6.
+  - Stage 4 (browser and seam): there is no browser surface (not in e2e: no browser surface), and no CLI behaviour changes. The new test is itself the shell seam check of `doctor`'s remediation text.
+  - NFR-01 load test and the fail-open checks: the hook endpoint is not touched.
+- Skills: `specwave-invariants` for every role, and `golang-testing` for stage 1. `golang-patterns` and `golang-pro` apply if they are loaded in the session; the brief says so if they are not. `specwave-hook-contract`, `specwave-event-model`, `specwave-openspec-contract`, and `specwave-design-system` do not apply.
+- Preflight (2026-12-04, propose):
+  - Worktree `.claude/worktrees/test-doctor-fix-shell-parse` on branch `change/test-doctor-fix-shell-parse` from `origin/main` `bb024c8`. `git status --short --branch` gave `## change/test-doctor-fix-shell-parse...origin/main`.
+  - Depends on:
+    - `add-cli-diagnostics`: archived (2026-12-03, #36).
+    - `fix-doctor-remove-quoting`: merged as #64 (`fe9f2cb`, on `origin/main`); its OpenSpec archive is in flight in parallel. This change needs only the merged code.
+  - Toolchain: `GOTOOLCHAIN=go1.27.4 go version` gave `go1.27.4 darwin/arm64`; `openspec --version` gave `2.2.0`.
+  - `lsof -i :4777` printed nothing (exit 1), so the port is free. This change starts no server.
+  - Shells on this machine:
+    - Present: `sh` (`/bin/sh`), `dash`, `bash`, `zsh`, and `ksh` (`ksh` is not a target).
+    - Absent: fish, `pwsh`, and `powershell`. `cmd.exe` does not apply on macOS.
+  - `GOTOOLCHAIN=go1.27.4 GOOS=windows GOARCH=amd64 go vet ./internal/doctor/` is clean on `origin/main`, so the package and its tests build for Windows.
+  - The scratch dir is the session scratchpad `wf7-test-doctor-fix-shell-parse/`.
+
+- [x] 1.1 Write proposal, design, the `cli-diagnostics` delta, this file, and the ROADMAP.md "Post-v0.1 fixes" row 47; verify `openspec validate test-doctor-fix-shell-parse --strict` passes and the seven design diagrams render with `@mermaid-js/mermaid-cli` (exit 0 each)
+  - Evidence (2026-12-04):
+    - `openspec validate test-doctor-fix-shell-parse --strict` printed "Change 'test-doctor-fix-shell-parse' is valid". `openspec status` shows proposal, specs, design, and tasks complete.
+    - The delta parses as one ADDED requirement in `cli-diagnostics` with eight scenarios. Its description is 425 characters, under the 500 limit.
+    - `mmdc` 11.17.1 from the local npm cache rendered all seven diagrams, each with exit 0 and no error text in the SVG. Two were also rendered as PNG and checked by eye.
+    - `git diff origin/main -- openspec/ROADMAP.md` adds exactly one line, row 47, after row 43.
+    - The POSIX parse approach of design D3 was probed in the scratch dir under `env -i PATH=<empty dir>` with `sh`, `dash`, `bash`, `zsh`, and `ksh` (results in design.md, Context). Nothing was written to the worktree.
+- [x] 1.2 Rerun preflight at apply start: `git status --short --branch`; `fix-doctor-remove-quoting` archived, or its code still on `origin/main` and its archive still in flight; `openspec validate test-doctor-fix-shell-parse --strict`; `GOTOOLCHAIN=go1.27.4 go version`; `lsof -i :4777` free; which target shells are on PATH. Verify by adding the result under this task.
+  - Evidence (2026-12-04, apply, stage 1):
+    - After `git fetch origin`, `git status --short --branch` gave `## change/test-doctor-fix-shell-parse...origin/main [ahead 1]`. HEAD was `ec8a52c` (the proposal commit) and `origin/main` was `bb024c8`.
+    - `fix-doctor-remove-quoting` is still in `openspec/changes/` on `origin/main`, so its archive is in flight. Its code is on `origin/main`: `git merge-base --is-ancestor fe9f2cb origin/main` is true.
+    - `openspec validate test-doctor-fix-shell-parse --strict` printed "Change 'test-doctor-fix-shell-parse' is valid".
+    - `GOTOOLCHAIN=go1.27.4 go version` printed `go version go1.27.4 darwin/arm64`.
+    - `lsof -i :4777` printed nothing (exit 1). This change starts no server.
+    - Shells on PATH:
+      - Present: `sh` (`/bin/sh`), `dash` (`/bin/dash`), `bash` (`/bin/bash`, GNU bash 3.2.57), `zsh` (`/bin/zsh`, 5.9), and `ksh` (not a target).
+      - Absent: fish, `pwsh`, and `powershell`. `cmd.exe` does not apply on macOS.
+    - Skills: `specwave-invariants` is loaded and applied. `golang-testing`, `golang-patterns`, and `golang-pro` are not loaded in this session, so they are not claimed as applied.
+    - Scratch dir: `wf7-test-doctor-fix-shell-parse/` in the session scratchpad.
+
+## 2. Shell parse test (`specwave-qa-engineer`)
+
+- [x] 2.1 Table and intended words (design D1). Add `internal/doctor/fixparse_test.go` with `TestFixShellParse`, whose doc comment names FR-05, SEC-05, and the requirement "Printed fixes are checked by the shells they target".
+  - POSIX names that are printed: `.specwave`, `.specwave/run/server.json`, `.specwave/a b`, `.specwave/run/a b`, `my proj/.specwave`, `.specwave/ a` (leading space), `.specwave/a  b` (two spaces), `.specwave/x ` (trailing space), `.specwave/x.`, `.specwave/--x`, `.specwave/plain-name_1.x`.
+  - POSIX names that are rejected:
+    - the empty name and `-x`;
+    - backslashes and quotes: `.specwave/x\'`, `.specwave/a\b` (one backslash), `.specwave/a\\b` (two), `.specwave/it's`, `.specwave/a"b`;
+    - shell metacharacters: `.specwave/$x`, ``.specwave/a`b` ``, `.specwave/a;b`, `.specwave/a*`, `.specwave/a{b,c}`, `.specwave/a!b`, `~/x`, `.specwave/a+b`;
+    - control and non-ASCII characters: a tab, a newline, `caf\u00e9`, and `a\u201cb\u201d` under `.specwave/`.
+  - Windows names that are printed: `.specwave`, `.specwave\run\server.json`, `.specwave\a b`, `.specwave\run\a b`, `my proj\.specwave`, `.specwave\ a`, `.specwave\a  b`, `.specwave\.x`, `.specwave\a.b`, `.specwave\--x`, `.specwave\plain-name_1.x`.
+  - Windows names that are rejected:
+    - the empty name and `-x`;
+    - quotes and `cmd.exe` metacharacters: `.specwave\a"b`, `.specwave\it's`, `.specwave\%PATH%`, `.specwave\a!b`, ``.specwave\a`b``, `.specwave\$x`, `.specwave\a&b`, `.specwave\a^b`, `.specwave\a|b`, `.specwave\a<b>`, `.specwave\a(b)`;
+    - `cmd.exe` argument delimiters: `.specwave\a,b`, `.specwave\a;b`, `.specwave\a=b`;
+    - parts that Win32 would change: `.specwave\x ` (trailing space), `.specwave\x.`, `.specwave\..`;
+    - typographic quotes: `a\u2018b\u2019`, `a\u201ab\u201b`, `a\u201cb\u201d`, and `a\u201eb` under `.specwave\`;
+    - non-ASCII: `.specwave\caf\u00e9`.
+  - Build every fix through `refusedFix` for the four entry kinds: a link, a link to a directory, a directory, and a directory of another user. Build POSIX rows under `goos` `linux` and `darwin`, and Windows rows under `windows`. The intended words follow the D1 table.
+  - A rejected non-empty name must not appear in its fix. Two rows that give one fix different intended words fail the test.
+  - Write every non-ASCII or control character as an escape.
+  - Verify that `GOTOOLCHAIN=go1.27.4 go vet ./internal/doctor/` is clean and that `LC_ALL=C grep -n '[^[:print:][:space:]]' internal/doctor/fixparse*_test.go` prints nothing.
+  - Evidence (2026-12-04):
+    - The table has 44 POSIX rows (11 printed, 33 rejected) and 37 Windows rows (11 printed, 26 rejected).
+      - The POSIX rejected rows also cover `& | < > ( ) # ? [1] % ^ , =` and all four typographic-quote pairs, as D1 asks.
+      - The Windows rejected rows also include a tab and a newline (D1, control characters).
+    - The table builds 352 POSIX fixes (4 kinds, goos `linux` and `darwin`) and 148 Windows fixes. The log line is `35 distinct POSIX fixes, 34 distinct Windows fixes`.
+    - Distinct (fix, intended words) pairs are parsed once each. A fix with two intended word lists is reported, and both pairs are still parsed (design D1 as amended, M4 below).
+    - `GOTOOLCHAIN=go1.27.4 go vet ./internal/doctor/` is clean. So are `go vet` with `GOOS=linux` and `GOOS=windows` (amd64), and with the go.mod minimum Go (`GOTOOLCHAIN=go1.23.12 GOPROXY=off`, from the module cache).
+    - The task's `LC_ALL=C grep -n '[^[:print:][:space:]]' internal/doctor/fixparse*_test.go` prints nothing. With this machine's `grep` (ugrep 7.8.4), however, that form misses UTF-8 bytes. A sample line holding `\u00e9` written literally was not matched. It also missed a literal `\u00e9` that an edit had put in the source.
+    - The decisive check is the byte range `LC_ALL=C grep -c '[^ -~<TAB>]'`. It caught that literal, which is now the escape `\u00e9`, and it now gives 0 for both files.
+- [x] 2.2 POSIX harness (design D3, D6, D7).
+  - Add the subtests `sh`, `dash`, `bash`, `zsh`, and `fish`, with the `posixShells` flags. Each runs `printf '<%s>\n' ` followed by the fix.
+  - Give each shell a fresh environment: `PATH` an empty temporary directory, `HOME` and `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` in temporary directories, and `LANG=C`. Nothing is inherited.
+  - The working directory is a fresh temporary directory holding the POSIX sentinel tree.
+  - A fix passes on exit 0, an empty stderr, and exactly the intended words.
+  - The split control `rm -f .specwave/a b` must yield `.specwave/a` and `b`.
+  - The hidden-command control `rm -f .specwave/a; rm -f .specwave/b` must exit non-zero with a message on stderr, and `.specwave/b`, which is in the sentinel tree, must survive.
+  - Every sentinel entry must still be there after the subtest.
+  - Skip on a Windows host, and when the shell is not on PATH. The message names the shell; fish's message adds "CI never installs fish (GPL-2.0, ADR-040)".
+  - Verify that `GOTOOLCHAIN=go1.27.4 go test -race -count=1 -v -run TestFixShellParse ./internal/doctor/` on this machine shows `--- PASS` for `sh`, `dash`, `bash`, and `zsh`, and `--- SKIP` with its reason for `fish`, `cmd`, `powershell`, and `pwsh`. Record those lines.
+  - Evidence (2026-12-04, final file state):
+    - Per shell: `--- PASS: TestFixShellParse/sh (0.99s)`, `--- PASS: TestFixShellParse/dash (0.34s)`, `--- PASS: TestFixShellParse/bash (0.98s)`, `--- PASS: TestFixShellParse/zsh (0.83s)`. Each logs `<shell> (<path>): 35 fixes parsed as intended; the split and hidden-command controls failed as they must; the sentinel tree is intact`.
+    - Skipped:
+      - `--- SKIP: TestFixShellParse/fish` with `fish: not on PATH; CI never installs fish (GPL-2.0, ADR-040)`.
+      - `--- SKIP: TestFixShellParse/cmd` with `cmd: cmd.exe is Windows only`.
+      - `--- SKIP: TestFixShellParse/powershell` with `powershell: not on PATH`.
+      - `--- SKIP: TestFixShellParse/pwsh` with `pwsh: not on PATH`.
+    - The hidden-command control is stricter than "non-zero" (design D6 as amended):
+      - Its words alone equal those of `rm -f .specwave/a`.
+      - It must exit with status 127 and name `rm` on stderr.
+      - The D3 verdict must fail it.
+      - The split control must yield `.specwave/a` and `b`, and the verdict for one word must fail.
+- [x] 2.3 `cmd.exe` harness (design D4, D6, D7).
+  - In `internal/doctor/fixparse_windows_test.go` (`//go:build windows`), set the function variable that `fixparse_test.go` declares. It builds `cmd.exe /d /e:on /v:on /s /c "for %a in (<fix>) do @echo [%~a]"` with the raw command line in `syscall.SysProcAttr.CmdLine`.
+  - `PATH` is an empty temporary directory, and the working directory is a fresh temporary directory holding the Windows sentinel tree.
+  - A fix passes on exit 0, an empty stderr, and `[word]` lines equal to the intended words. The control is `del .specwave\a b`.
+  - Skip outside Windows.
+  - Verify that `GOTOOLCHAIN=go1.27.4 GOOS=windows GOARCH=amd64 go vet ./internal/doctor/` is clean and that `GOOS=windows GOARCH=amd64 go test -c -o <scratch>/doctor.test.exe ./internal/doctor/` builds. The first real run is the CI step (task 6.4).
+  - Evidence (2026-12-04):
+    - `GOTOOLCHAIN=go1.27.4 GOOS=windows GOARCH=amd64 go vet ./internal/doctor/` is clean, and so is the same command with `go1.23.12`.
+    - `GOOS=windows GOARCH=amd64 go test -c` built `doctor.test.exe` (`PE32+ executable (console) x86-64, for MS Windows`).
+    - `go list -test` under `GOOS=windows` lists `fixparse_windows_test.go`. Its `init` sets `setRawCmdLine` to `SysProcAttr.CmdLine`.
+    - The command line is `cmd.exe /d /e:on /v:on /s /c "for %a in (<fix>) do @echo [%~a]"`. The environment is the inherited one minus `PATH` (any case), plus `PATH=<empty temp dir>`.
+    - The parse skips blank lines in the output (an empty word would print `[]`) and accepts CRLF line ends.
+    - The first real run is the CI step (task 6.4).
+- [x] 2.4 PowerShell harness (design D5, D6).
+  - Add the subtests `powershell` and `pwsh`, one process each: `-NoLogo -NoProfile -NonInteractive -EncodedCommand <UTF-16LE base64 script>`.
+  - The script holds every distinct Windows fix and the control as base64. It prints `$PSVersionTable.PSVersion` first, which the subtest logs. It then parses each fix with `[System.Management.Automation.Language.Parser]::ParseInput`, applies the D5 checks, and prints one line per fix: the base64 of each word, or a marker word.
+  - Use only syntax that Windows PowerShell 5.1 accepts, no cmdlets, and `$ProgressPreference = 'SilentlyContinue'`.
+  - Environment: `POWERSHELL_TELEMETRY_OPTOUT=1` and `POWERSHELL_UPDATECHECK=Off`. Outside Windows, `HOME` and `XDG_*` point to temporary directories.
+  - A fix passes on exit 0, exactly one line per fix, and the intended words. The split control `del .specwave\a b` must yield two words for the name, and the two-statement control `del .specwave\a; del .specwave\b` must print the marker word.
+  - Verify: on this machine both subtests skip with "not on PATH". Review the script against D5 line by line. The first runs are in CI: the Ubuntu `lint and test` job when its image has `pwsh`, and the Windows step (task 6.4).
+  - Evidence (2026-12-04):
+    - Both subtests skip here: `powershell: not on PATH` and `pwsh: not on PATH`. A read-only search found no `pwsh` anywhere on this machine.
+    - Dumped script: a scratch-only `-overlay` test (not committed) dumped the generated script.
+      - It has 36 lines: the 34 Windows fixes and the 2 controls.
+      - The script is 3,290 bytes, and its `-EncodedCommand` form is 8,776 characters. The test fails above 30,000, below the 32,767-character Windows command line.
+      - The UTF-16LE round trip is exact, and the script holds no backtick and no non-ASCII byte.
+    - Line-by-line review against D5:
+      - The checks: parse errors (`!parse`); param, begin, process, dynamicparam, and clean blocks, a `using` statement, or a trap (`!blocks`); exactly one statement (`!statements`); a pipeline of one element with no background `&` (`!pipeline`); a `CommandAst` with no invocation operator and no redirection (`!command`); and only `StringConstantExpressionAst` elements, or an `ExpandableStringExpressionAst` with no nested expression (`!element`).
+      - Output goes only through `[Console]::Out` and `[Console]::Error`. There is no cmdlet, `$ProgressPreference = 'SilentlyContinue'` is set, and an error makes `try`/`catch` exit 3.
+      - It has no 7-only syntax: no `??`, `?.`, ternary, `&&`, or `||`. `CleanBlock` and `Background` read as `$null` in 5.1.
+    - Additions beyond the task text, now also in design D5:
+      - `TMPDIR` also points into a temporary directory outside Windows.
+      - On Windows, the version line must name Windows PowerShell 5 (`Desktop`) for `powershell`, and PowerShell 7 or later (`Core`) for `pwsh`.
+      - `TestFixShellParseDecoding` checks on every host the encoding, the result decoding, and that version check. It passes here.
+    - The first runs are in CI.
+- [x] 2.5 Mutation check through `go test -overlay` with scratch copies of `internal/doctor/checks.go`, so the worktree is untouched. Apply one mutation at a time and run `-run TestFixShellParse`:
+  - M1: `shellQuote` never quotes.
+  - M2: `printableName` admits `'`.
+  - M3: `printableName` admits `$`.
+  - M4: `removeDirFix` drops `sudo` for a directory of another user.
+  - M5: the name-free POSIX link fix loses its `{}`.
+
+  Verify that each mutation turns at least one POSIX subtest red (record which ones), that the unmutated run passes, and that `git status --short` shows no change after each run. The Windows halves cannot be mutation-checked here, because there is no `cmd.exe` or PowerShell on this machine. Their in-run evidence is the control line (D6).
+  - Evidence (2026-12-04): run with `go test -overlay=<scratch>/m<n>.json -count=1 -v -run '^TestFixShellParse$' ./internal/doctor/`, then rerun on the final file state. A `diff` against `checks.go` showed exactly the one intended line per mutation.
+    - Each of M1 to M5 exited 1, with `--- FAIL` for `sh`, `dash`, `bash`, `zsh`, and the top-level test.
+    - Decisive lines, from `sh`:
+      - M1: `sh parses fix "rm -f .specwave/a b" (linux, link ".specwave/a b") wrongly: words ["rm" "-f" ".specwave/a" "b"], want ["rm" "-f" ".specwave/a b"]`.
+      - M2: `sh parses fix "rm -f .specwave/it's" ... exit: exit status 2; stderr "/bin/sh: -c: line 0: unexpected EOF while looking for matching ...`, plus the Go-level line `fix "rm -f .specwave/it's" names an entry off the allowlist`.
+      - M3: `sh parses fix "rm -f .specwave/$x" ... words ["rm" "-f" ".specwave/"]`.
+      - M4: `sh parses fix "rm -r .specwave" (linux, directory of another user ".specwave") wrongly: words ["rm" "-r" ".specwave"], want ["sudo" "rm" "-r" ".specwave"]`, plus the Go-level line `fix "rm -r .specwave" is intended as ... but as ...`.
+      - M5: `words ["find" ".specwave" "!" "-type" "d" "!" "-type" "f" "-exec" "rm" "-f" "+"]`, which lacks `{}`.
+    - The unmutated run exited 0 with PASS for `sh`, `dash`, `bash`, and `zsh`.
+    - After every run, `git status --short` listed only this change's files. `checks.go` is unmodified.
+- [x] 2.6 Link sentinel (round 1, stage 5 follow-up; design D7 as amended).
+  - Add a symbolic link `.specwave/run/link` to `server.json` to the POSIX sentinel tree (`posixLinkSentinels`). The name-free fix `find .specwave ! -type d ! -type f -exec rm -f {} +` removes only entries that are neither a directory nor a regular file, so before this the check could not see that fix run.
+  - `checkSentinels` reads each link with `Lstat` and `Readlink` and never follows it: it must still be a link with the same target. The `cmd.exe` tree gets no link.
+  - Add `TestFixShellParseSentinels` (skipped on Windows). It checks that the POSIX tree holds an entry below `.specwave` that the name-free fix would remove. It also checks, through a recorder, that `checkSentinels` reports the link once it is moved aside, replaced by a file, or pointed elsewhere. It only renames entries inside its `t.TempDir()`.
+  - Verify that each revert turns a test red, using `go test -overlay` with scratch copies, so that no worktree file changes.
+  - Evidence (2026-12-04, `GOTOOLCHAIN=go1.27.4`):
+    - `TestFixShellParseSentinels` passes. `TestFixShellParse` still gives `--- PASS` for `sh`, `dash`, `bash`, and `zsh`, with 35 fixes each and the link in each tree.
+    - Mutation method: `go test -overlay=<scratch>/<m>.json -count=1 -v -run '^TestFixShellParse' ./internal/doctor/`. `diff` showed only the intended lines. Afterwards, `shasum -a 256 -c` reported `fixparse_test.go` OK.
+    - ML1, no link sentinel (`posixLinkSentinels` empty): `TestFixShellParseSentinels` is red with `no sentinel below .specwave is neither a directory nor a regular file, so the check could not see the name-free fix "find .specwave ! -type d ! -type f -exec rm -f {} +" run (FR-05, SEC-05)`.
+    - ML2, `sentinelTree` creates no link: `sh`, `dash`, `bash`, `zsh`, and `TestFixShellParseSentinels` are red with `sentinel link ".specwave/run/link" is gone after the parse: lstat <tmp>/.specwave/run/link: no such file or directory`.
+    - ML3, `checkSentinels` skips the links: `TestFixShellParseSentinels` is red with `link moved aside: sentinel problems [], want one naming ".specwave/run/link" that says "is gone"`. The same check fails for "replaced by a file" and "pointed elsewhere".
+    - ML4, `Stat` instead of `Lstat` for a link: the four POSIX subtests and `TestFixShellParseSentinels` are red with `sentinel link ".specwave/run/link" is no longer a symbolic link after the parse: mode -rw-------`.
+    - ML6, the case the finding names: the POSIX harness runs the name-free fix itself, with `PATH=/usr/bin:/bin`. It ran only inside each subtest's `t.TempDir()`. Each of the four POSIX subtests reports `sentinel link ".specwave/run/link" is gone after the parse`, next to the word check's `words [], want ["find" ...]`.
+    - ML6b, which is ML6 without the link sentinel: the four subtests report only the word check, with 0 sentinel lines. That is the gap the finding describes, and it is now closed.
+    - The two test files have no `os.Remove`. Neither has a byte outside printable ASCII, tab, and newline (`perl` byte check: 0 lines).
+
+## 3. CI step (`specwave-release-engineer`)
+
+- [x] 3.1 In `.github/workflows/ci.yml`, job `windows`, add one step after "Require both PowerShell runs and the Git Bash hand-over" (design D8).
+  - The step uses `shell: bash` and runs `go test -count=1 -v -run '^TestFixShellParse$' ./internal/doctor/ 2>&1 | tee doctor-parse.log`.
+  - It then fails, naming the shell, unless `--- PASS: TestFixShellParse/<s> ` appears for `cmd`, `powershell`, and `pwsh`.
+  - Add one comment line on the job saying it also parses doctor's fixes and that fish is never installed (ADR-040).
+  - Add no `uses:`, no install or download step, and touch no other job.
+  - Verify:
+    - `git diff origin/main -- .github/workflows/ci.yml` shows only that step and the comment.
+    - `grep -n -i fish .github/workflows/*.yml` matches at most that comment.
+    - `GOTOOLCHAIN=go1.27.4 go test -count=1 -run 'TestWorkflowsPinned|TestWorkflowTriggers|TestNPMPublishGate|TestUnpinnedDetector' ./scripts/releasecheck/` passes.
+    - actionlint `v1.7.12` passes when it is already in the local module cache (`GOFLAGS=-mod=mod GOPROXY=off go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12`). Otherwise record "actionlint: CI only, not in the module cache".
+  - Evidence (2026-12-04):
+    - Diff: `git diff origin/main -- .github/workflows/ci.yml` adds only two things. One is the job comment line `# Also parses doctor's remove fixes there; CI never installs fish (ADR-040).`. The other is the step `Parse doctor's remove fixes in cmd.exe and both PowerShells`: `shell: bash`, the `go test ... | tee doctor-parse.log` line, and the `for s in cmd powershell pwsh` grep loop. It adds no `uses:` and no install or download, and no other job changed.
+    - `grep -n -i fish .github/workflows/*.yml` matched only `ci.yml:131`, the comment.
+    - The `scripts/releasecheck` subset passed.
+    - actionlint:
+      - The task's `GOPROXY=off` form stops at `go run`'s deprecation lookup (`module lookup disabled by GOPROXY=off`).
+      - actionlint is in the module cache, so it was run offline with `GOPROXY=file://<GOMODCACHE>/cache/download GOSUMDB=off`. It exited 0 with no output.
+      - `shellcheck` is not installed here, so actionlint's shellcheck pass over `run:` blocks is CI only.
+    - Step simulation: the step's `run:` block, extracted from `ci.yml`, ran under `bash --noprofile --norc -eo pipefail` (as `shell: bash` does), with a fake `go` that prints a canned log.
+      - The real local log, with `cmd`, `powershell`, and `pwsh` skipped: exit 1, `TestFixShellParse/cmd did not pass`.
+      - Three PASS lines: exit 0.
+      - Three PASS lines but `go` exiting 1: exit 1, through `pipefail`.
+      - `pwsh` skipped: exit 1, `TestFixShellParse/pwsh did not pass`.
+      - So the step cannot pass while a Windows shell skips or the test fails.
+
+## 4. Tests (TEST SCOPE moderate)
+
+- [x] 4.1 Run the TEST SCOPE checks and verify that all pass. Record the counts and the per-shell PASS and SKIP lines in the Review group.
+  - `GOTOOLCHAIN=go1.27.4 go vet ./internal/doctor/` and `GOTOOLCHAIN=go1.27.4 GOOS=windows GOARCH=amd64 go vet ./internal/doctor/`.
+  - `gofmt -l internal/doctor`, which must print nothing.
+  - `GOTOOLCHAIN=go1.27.4 go test -race -count=1 ./internal/doctor/... ./internal/archtest`.
+  - The `scripts/releasecheck` subset from task 3.1.
+
+  No golden session, web test, fixture, or e2e spec is affected: `web/` and `testdata/` are untouched.
+  - Evidence (2026-12-04, stage 1, final file state; the per-shell lines are under 2.2):
+    - vet:
+      - `GOTOOLCHAIN=go1.27.4 go vet ./internal/doctor/`: clean.
+      - `GOTOOLCHAIN=go1.27.4 GOOS=windows GOARCH=amd64 go vet ./internal/doctor/`: clean.
+    - `gofmt -l internal/doctor` printed nothing.
+    - `GOTOOLCHAIN=go1.27.4 go test -race -count=1 ./internal/doctor/... ./internal/archtest` gave `ok internal/doctor` and `ok internal/archtest`. From `-json`:
+      - doctor: 20 top-level tests pass (including `TestFixShellParse` and `TestFixShellParseDecoding`), 257 subtests pass, and 4 subtests skip (`fish`, `cmd`, `powershell`, `pwsh`).
+      - archtest: 7 top-level tests and 17 subtests pass.
+    - `GOTOOLCHAIN=go1.27.4 go test -count=1 -run 'TestWorkflowsPinned|TestWorkflowTriggers|TestNPMPublishGate|TestUnpinnedDetector' ./scripts/releasecheck/` gave `ok`.
+    - Extra, for the `go-minimum` CI job: `GOTOOLCHAIN=go1.23.12 GOPROXY=off go vet ./internal/doctor/` is clean, and `go test -run '^TestFixShellParse'` with that toolchain gave `ok`.
+- [x] 4.2 Run `TestFixShellParse` with `HOME`, `XDG_CACHE_HOME`, and `TMPDIR` pointed at fresh scratch dirs. Verify afterwards that `git status --short` lists only this change's files, the scratch `HOME` and cache are empty, and the scratch `TMPDIR` holds nothing the test left behind.
+  - Evidence (2026-12-04):
+    - The race test binary was compiled first, with the normal environment (`go test -race -c`).
+      - Running `go test` itself under a scratch `HOME` makes the go command fetch its toolchain into `$HOME/go` and write its build cache and telemetry there, all writes of the tool, not the test.
+      - The scratch dir of that first attempt was deleted.
+    - The binary then ran from `internal/doctor` with `HOME`, `XDG_CACHE_HOME`, and `TMPDIR` at fresh scratch dirs: `-test.run '^TestFixShellParse'`, PASS.
+    - Afterwards, `find <home> <cache> <tmp> -mindepth 1 | wc -l` gave `0`.
+    - `git status --short` listed only `.github/workflows/ci.yml`, `openspec/changes/test-doctor-fix-shell-parse/design.md`, `tasks.md`, and the two new test files.
+- [x] 4.3 Stage 3 QA pass (workflow request, `specwave-qa-engineer`). It runs:
+  - `make lint WEB_CHECKS=0`, which includes `go vet ./...` and the gofmt check;
+  - `go vet ./internal/doctor/` under `GOOS=windows` and `GOOS=linux`;
+  - `go test -race -count=1 ./...` without the heavy timing tests;
+  - mutation checks of the new tests, one mutation at a time through `go test -overlay`, so no worktree file changes;
+  - a run with only some shells on PATH;
+  - a simulation of the new CI step.
+
+  Verify that every run is green, that every mutant turns a test red, and that each run is recorded with its counts in the Stage 3 record at the end of group 6.
+  - Evidence (2026-12-04):
+    - Every run is green and nothing failed. The new tests kill every mutant but one.
+    - The survivor is `rmdir /S` without quotes on Windows. `TestRefusedFix` kills it here; the new test needs a Windows shell to see it (task 6.4).
+    - No test was added, since the scenario map found no material gap.
+    - `web/`, `npm/`, and `testdata/` are untouched, so no web, npm, golden, or e2e test applies.
+    - The counts, commands, mutants, and scenario map are in the Stage 3 record.
+- [x] 4.4 Map every delta scenario to a test (Review group, Stage 3 record). Verify that each scenario's WHEN/THEN is asserted by a test that passes here. The `cmd.exe` and PowerShell parts, which no local shell can run, are asserted by the Windows CI step of task 6.4 instead.
+  - Evidence (2026-12-04):
+    - All eight scenarios map to assertions in `TestFixShellParse`, `TestFixShellParseDecoding`, and the Windows CI step. The table is in the Stage 3 record.
+    - The POSIX parts of scenarios 1 and 3 to 7 pass here in `sh`, `dash`, `bash`, and `zsh`.
+    - Scenario 2, and the `cmd.exe` and PowerShell parts of scenarios 3, 4, 6, and 8, are asserted but first run in CI (task 6.4, still open).
+
+## 5. Documentation (`specwave-docs-keeper`)
+
+- [x] 5.1 `docs/ARCHITECTURE.md` §14, CI paragraph, **plugin launchers** job: add that on `windows-latest` it also runs `TestFixShellParse` and fails unless the `cmd.exe`, Windows PowerShell 5.1, and PowerShell 7 parts passed, and that fish is never installed in CI (ADR-040). Verify with `git diff docs/ARCHITECTURE.md`.
+  - Evidence (2026-12-04, round 1, `specwave-docs-keeper`):
+    - The stage 5 QA found the first wording false for macOS. No macOS job runs `./internal/doctor/`: the `macos` job runs only `./internal/adapter/claudecode/plugin/`, and `demo fold` runs only `./internal/project/` and `./internal/demo/`. The clause is corrected.
+    - `git diff --stat origin/main -- docs/ARCHITECTURE.md` gives `1 insertion(+), 1 deletion(-)`: one line, the §14 CI paragraph.
+    - `git diff --word-diff=plain origin/main -- docs/ARCHITECTURE.md` replaces `hand-over)` in the **plugin launchers** job with this text: "hand-over; it also runs `TestFixShellParse`, which parses the remove fixes `specwave doctor` prints in `cmd.exe`, `powershell` 5.1 and `pwsh` 7 without running them, and fails unless those three parts passed; the POSIX shells `sh`, `dash`, and `bash` are covered on `ubuntu-latest` through `make test`; zsh is not covered in CI, and fish, being GPL and not preinstalled, is never installed in CI and so is not covered there, ADR-040)".
+    - `grep -c 'macos-latest` as installed' docs/ARCHITECTURE.md` gives 0.
+- [x] 5.2 Run the docs-keeper sweep over `docs/`, `README.md`, `CLAUDE.md`, and `.claude/skills/specwave-*/SKILL.md` for the CI job list, ADR-040, fish, `pwsh`, `cmd.exe`, and the doctor remediation text. The proposal claims no drift in:
+  - TRD §7.1, §11, and §14;
+  - ARCHITECTURE §15 and the §16 ADR-040 row;
+  - README's doctor table and its cmd.exe note;
+  - CLAUDE.md's CI bullet and plugin-test line;
+  - `docs/RELEASING.md`, `docs/CONFIG.md`, `docs/RESEARCH.md`, `docs/LOGO.md`, and the skills.
+
+  Verify that the report lists each file as amended or "no drift".
+  - Evidence (2026-12-04, round 1, `specwave-docs-keeper`, on the round 1 file state):
+    - Method: count the matching lines per file with `grep -c -i -E 'fish|pwsh|cmd\.exe|ADR-040|plugin launchers|TestFixShellParse|rmdir /S|find \.specwave|ls -laR|dir /AL|macos-latest|windows-latest|zsh'`, then read each match in context. The counts follow each file name.
+    - `docs/ARCHITECTURE.md` (8): **amended**, in the §14 CI paragraph only (5.1). These parts have no drift:
+      - §4, the `doctor/` layout row;
+      - §15, the failure-modes row with the doctor fixes and the `cmd.exe` note (the fix text is unchanged);
+      - §16, the ADR-029 and ADR-040 rows. ADR-040 says that OS images and system packages in CI test environments are not dependencies. That covers the runner's `sh`, `dash`, `bash`, `cmd.exe`, and PowerShell. `bash` already ran in CI through `shell: bash` steps and `TestModesHostileName`.
+    - `docs/TRD.md` (3): no drift.
+      - The §7.1 `specwave doctor` row names no shell.
+      - §11 has no CLI-diagnostics row, as the proposal says.
+      - The §14 ADR-040 exception holds: no shell is installed or downloaded, and no new GPL tool runs.
+    - `docs/CONFIG.md` (1): no drift. The match is the launchers' reserved variables.
+    - `docs/RELEASING.md` (4): no drift. The tools table lists ShellCheck as the CI-only GPL tool, and the shells are runner OS components.
+    - `docs/RESEARCH.md` (1): no drift. The match is the launcher's Windows CI checks.
+    - `docs/LOGO.md` (0): no drift (5.3).
+    - `README.md` (3): no drift. The doctor table and the cmd.exe note describe fixes this change does not alter.
+    - `CLAUDE.md` (4): no drift.
+      - The CI bullet still names "the Windows and macOS plugin-launcher jobs".
+      - The plugin-test line and the ADR-040 paragraph are unchanged by this change.
+    - `.claude/skills/specwave-invariants/SKILL.md` (2): no drift (ADR-040 and the launchers).
+    - `specwave-design-system`, `specwave-event-model`, `specwave-hook-contract`, and `specwave-openspec-contract` (0 each): no drift.
+- [x] 5.3 Verify `git diff --stat origin/main -- assets/logo docs/LOGO.md` is empty
+  - Evidence (2026-12-04, round 1): `git diff --stat origin/main -- assets/logo docs/LOGO.md` printed nothing. Stage 5 found the same.
+
+## 6. Review
+
+- [x] 6.1 Stage 5 gate (moderate, plus the security reviewer for F4). Both run on one stable snapshot. Verify that both return ship and that the reviewer ends with `VERDICT: pass`.
+  - `specwave-qa-engineer` checks acceptance against the eight delta scenarios and the test evidence of groups 2 to 4.
+  - `specwave-security-reviewer` checks:
+    - ADR-040: no step installs or downloads fish or any shell, and no new dependency.
+    - No egress: PowerShell telemetry and update check are off, and no shell reaches the network.
+    - The test deletes nothing outside its temporary directories.
+    - The CI step cannot pass if a Windows shell skipped.
+    - The design's observation about names the walk never produces.
+  - Stage 5, `specwave-qa-engineer` (2026-12-04, read-only, snapshot `eb2a7c4`; the code is unchanged since the stage 3 snapshot `ffd7a5b`, only `tasks.md` and `docs/ARCHITECTURE.md` moved). `GOTOOLCHAIN=go1.27.4`, `HOME` and `XDG_CACHE_HOME` in scratch dirs. The heavy-test slot was held but not used: the change touches no heavy-test path. Verdict: **do-not-ship**, one blocking finding (docs).
+    - Blocking: `docs/ARCHITECTURE.md:1350` says "the POSIX shells are covered on `ubuntu-latest` and `macos-latest` as installed". No macOS job runs `./internal/doctor/`: the `macos` job (`ci.yml:176-192`) runs only `./internal/adapter/claudecode/plugin/`, and `demo-fold` runs only `./internal/project/` and `./internal/demo/`. So zsh is not covered in CI (design D8). Minimum fix, `specwave-docs-keeper`: say that `sh`, `dash`, and `bash` are covered on `ubuntu-latest` through `make test` and that zsh is not covered in CI. Then record evidence under 5.1 to 5.3, which are ticked with none.
+    - Runs, all green:
+      - `go vet ./internal/doctor/` (host, `GOOS=windows`, `GOOS=linux`, and `go1.23.12`): clean. `gofmt -l internal/doctor`: nothing.
+      - `go test -race -count=1 -json ./internal/doctor/... ./internal/archtest`: exit 0. doctor: 20 top-level tests and 257 subtests pass, 4 subtests skip. archtest: 7 and 17 pass.
+      - `go test -race -count=1 -v -run '^TestFixShellParse' ./internal/doctor/`: `--- PASS` for `sh`, `dash`, `bash`, and `zsh` (35 fixes each), `--- SKIP` with the named reason for `fish`, `cmd`, `powershell`, and `pwsh`. `TestFixShellParseDecoding` passes.
+      - `go test -race -count=1 ./scripts/releasecheck/`: 22 tests pass. actionlint v1.7.12 (offline, from the module cache) on `ci.yml`: exit 0. `openspec validate test-doctor-fix-shell-parse --strict`: valid.
+    - Scenarios: 1, 5, and 7 pass here, and so do the POSIX halves of 3, 4, and 6. Scenario 2 and the `cmd.exe` and PowerShell halves of 3, 4, 6, and 8 are asserted but have never run, since no Windows shell is on this machine, so task 6.4 must pass before merge. A static review of the 34 generated `cmd.exe` lines and of the dumped parse script (3,290 bytes) found no defect.
+    - Independent checks, beyond the test:
+      - A scratch `-overlay` dump confirmed the WHEN texts `rm -f '.specwave/run/a b'` and `rmdir /S ".specwave\a b"`, and that the five example names of scenario 3 get a name-free fix under `linux`, `darwin`, and `windows` for all four kinds.
+      - A separate probe under `env -i` with an empty `PATH` gave the intended words, exit 0, and an empty stderr for the lines of scenarios 1, 3, and 6 in `sh`, `dash`, `bash`, and `zsh`. The hidden-command control exited 127 with `rm` on stderr, and the sentinels stayed.
+      - The test binary with only `sh` and `dash` on `PATH` passed those two and skipped the other six by name.
+      - The CI step's `run:` block under `bash --noprofile --norc -eo pipefail` exited 0 only with the three PASS lines and `go` exit 0 (8 cases).
+      - Mutations through `-overlay`: `shellQuote` never quoting, and the POSIX shells given `PATH=/bin:/usr/bin`, each turned `sh`, `dash`, `bash`, and `zsh` red. The second removed `.specwave/b` only inside the subtest's `t.TempDir()`, and `checkSentinels` reported it. `git status --short` stayed empty.
+      - No secret-shaped literal in the added lines, no non-ASCII byte and no `os.Remove` in the two test files, and `git diff --stat origin/main -- assets/logo docs/LOGO.md` is empty.
+    - Follow-up, not blocking: the POSIX sentinel tree holds no symbolic link, so it cannot show the name-free `find` fix running. The empty `PATH` and the word check still catch that.
+  - Stage 5 round 2, `specwave-qa-engineer` (2026-12-04, read-only, snapshot `9484330`, tree `8e083ca`). `GOTOOLCHAIN=go1.27.4`. `HOME` and `XDG_CACHE_HOME` pointed at scratch dirs; `GOCACHE`, `GOMODCACHE`, `GOPATH`, and `GOENV` kept their usual paths. The heavy-test slot was held but not used, because the change touches no heavy-test path. Verdict: **ship** (QA), with no blocking finding. The box stays unticked until `specwave-security-reviewer` records `VERDICT: pass` on this snapshot; none is recorded yet.
+    - Pre-merge condition (not a finding): scenario 2, and the `cmd.exe` and PowerShell parts of scenarios 3, 4, 6, and 8, have never run, because this host has no Windows shell and no `pwsh`. Task 6.4 must show the three PASS lines before merge.
+    - Runs, all green:
+      - `gofmt -l internal/doctor` printed nothing.
+      - `go vet ./internal/doctor/` is clean for the host, `GOOS=windows` (amd64), and `GOOS=linux`. It is also clean with `go1.23.12`, for the host and `GOOS=windows`.
+      - `make lint WEB_CHECKS=0` exited 0.
+      - `go test -race -count=1 -json ./internal/doctor/... ./internal/archtest` exited 0:
+        - doctor: 21 top-level tests and 257 subtests pass, and 4 subtests skip (`fish`, `cmd`, `powershell`, `pwsh`);
+        - archtest: 7 top-level tests and 17 subtests pass.
+      - `go test -race -count=1 -v -run '^TestFixShellParse' ./internal/doctor/` logged `35 distinct POSIX fixes, 34 distinct Windows fixes`.
+        - `--- PASS` for `sh`, `dash`, `bash`, and `zsh`. Each logged `35 fixes parsed as intended; the split and hidden-command controls failed as they must; the sentinel tree is intact`.
+        - `--- SKIP` with the named reason for `fish`, `cmd`, `powershell`, and `pwsh`.
+        - `TestFixShellParseDecoding` and `TestFixShellParseSentinels` pass.
+      - Other runs of the test:
+        - with `go1.23.12`, `-run '^TestFixShellParse'` gave `ok`;
+        - under `-short`, `--- PASS: TestFixShellParse`;
+        - `GOOS=windows GOARCH=amd64 go test -c` built a `PE32+ executable (console) x86-64`.
+      - `go test -race -count=1 ./scripts/releasecheck/`: 22 tests pass. actionlint v1.7.12, run offline from the module cache on `ci.yml`, exited 0. shellcheck is not installed here, so its pass over the `run:` blocks happens only in CI.
+      - `openspec validate test-doctor-fix-shell-parse --strict` reports the change valid. The delta is one ADDED requirement in `cli-diagnostics` with 8 scenarios. Its name clashes neither with the main spec nor with the MODIFIED requirement of `fix-doctor-remove-quoting`.
+    - Scenarios:
+      - 1: a scratch `-overlay` dump gives `rm -f '.specwave/run/a b'` under `linux` and `darwin`. A separate probe (Python, `env -i`, `PATH` an empty dir, a scratch tree that includes the link) ran in `sh`, `dash`, `bash`, and `zsh`. In each shell, all 35 POSIX fixes exited 0, wrote nothing to stderr, and gave the intended words.
+      - 2: the dump gives `rmdir /S ".specwave\a b"`. It cannot run here, so task 6.4 covers it. A static review found no defect in the 34 generated `cmd.exe` lines or in the 36-line parse script (3,290 bytes, 8,776 characters encoded, no backtick, no non-ASCII byte, no syntax that only PowerShell 7 has).
+      - 3: under `linux`, `darwin`, and `windows`, all four entry kinds of the five example names get a name-free fix (`find .specwave ! -type d ! -type f -exec rm -f {} +`, `ls -laR .specwave`, or `dir /AL /S .specwave`), and no fix contains the name. The POSIX words pass here; the Windows words are checked only in CI.
+      - 4: the probe left every sentinel and the link in place. Two mutants made something run:
+        - QH2 gave the shells `PATH=/usr/bin:/bin`, so `.specwave/b` was removed;
+        - ML6 ran the `find` fix itself, so `.specwave/run/link` was removed.
+        - Both removals happened only inside each subtest's `t.TempDir()`, and `checkSentinels` reported them in all four shells. This also closes the round 0 follow-up above.
+      - 5: in the probe, the hidden-command control exited 127 with `rm` on stderr in all four shells (for example `/bin/dash: 1: rm: not found`). Mutant QH1, whose verdict ignores the exit status and stderr, is red: `sh: the verdict passed the hidden-command control`.
+      - 6: the probe split `rm -f .specwave/a b` into `.specwave/a` and `b` in all four shells. Mutant QH3, which quotes the control, is red.
+      - 7: the test binary ran under `env -i` with only `sh` and `dash` on `PATH`.
+        - It passed `sh` and `dash`.
+        - It skipped `bash` and `zsh` (`not on PATH`), `fish` (`fish: not on PATH; CI never installs fish (GPL-2.0, ADR-040)`), `cmd` (`cmd.exe is Windows only`), and `powershell` and `pwsh` (`not on PATH`).
+        - It left 0 entries in its scratch `TMPDIR` and `HOME`.
+        - The install grep over `.github/workflows/*.yml` matches only the new comment (`ci.yml:131`), and the diff adds no `uses:`.
+      - 8: the step's `run:` block ran under `bash --noprofile --norc -eo pipefail` with a fake `go`.
+        - It exited 0 only with the three PASS lines and `go` exiting 0.
+        - It exited 1 for each of: `go` exiting 1, `pwsh` skipped, `cmd` failed, PASS lines only for `cmdx`, `powershellx`, and `pwshx`, the `powershell` line missing, and the real local log.
+        - `TestFixShellParseDecoding` pins `powerShellIs`.
+    - Mutants, through `-overlay` and one at a time; each turned `sh`, `dash`, `bash`, and `zsh` red:
+      - M1, `shellQuote` never quotes: `words ["rm" "-f" ".specwave/a" "b"], want ["rm" "-f" ".specwave/a b"]`;
+      - QH1, QH2, QH3, and ML6, as listed under the scenarios.
+      - Afterwards, `git status --porcelain --ignored` printed nothing, and `checks.go` and `fixparse_test.go` kept their SHA-256.
+    - Hygiene:
+      - No production file changed. `git diff --stat origin/main` over the doctor sources and `checks_test.go`, `cmd/`, `web/`, `testdata/`, `npm/`, `bin/`, and `hooks/` is empty.
+      - `go.mod`, `go.sum`, TRD, README, `CLAUDE.md`, the skills, and the logo files are unchanged.
+      - The new files have no `os.Remove`, `t.Parallel`, `Setenv`, or `Chdir`, and no byte outside printable ASCII, tab, and newline.
+      - The 1,808 added lines hold no secret-shaped literal.
+      - ADR-070 is named only as unused, and ROADMAP.md gains only row 47.
+    - New follow-ups: none.
+  - Gate result, 2026-12-04 (finalize): both stage 5 gates returned ship on snapshot `9484330` (tree `8e083ca`), the final state after loop round 1 (stage 5). One is the QA round 2 verdict above. The other is the `specwave-security-reviewer` verdict, returned to the workflow orchestrator, which started this finalize step only on ship from both gates. The reviewer's report itself is not copied into this file.
+  - Finalize rerun (2026-12-04, `GOTOOLCHAIN=go1.27.4`, load average about 3). `HOME` and `XDG_CACHE_HOME` pointed at scratch dirs. HEAD's tree is `8e083ca`, and only this file differs from it.
+    - `gofmt -l internal/doctor` printed nothing. `go vet ./internal/doctor/` is clean for the host, `GOOS=windows` (amd64), and `GOOS=linux` (amd64).
+    - `go test -race -count=1 -json ./internal/doctor/... ./internal/archtest` exited 0. doctor: 21 top-level tests and 257 subtests pass, and 4 subtests skip. archtest: 7 top-level tests and 17 subtests pass.
+    - `go test -race -count=1 -v -run '^TestFixShellParse' ./internal/doctor/` exited 0. It gave `--- PASS` for `sh`, `dash`, `bash`, and `zsh`, with 35 fixes each, and `--- SKIP` with the named reason for `fish`, `cmd`, `powershell`, and `pwsh`. `TestFixShellParseDecoding` and `TestFixShellParseSentinels` pass. Afterwards the scratch `HOME` held only the go command's telemetry files.
+    - `make lint WEB_CHECKS=0` exited 0 (`licensecheck: 1 module passes the licence policy`). The `scripts/releasecheck` subset of 3.1 gave `ok`.
+    - Secret-shaped literal grep over every added line, before the amend (`git diff origin/main`, 1,857 lines) and after it (`git diff origin/main...HEAD`): 0 matches. It used the nine patterns of the finalize brief (Databricks, Slack, GitHub classic and fine-grained, OpenAI-style, AWS access key, GitLab, PEM header, JWT), plus npm, Google API, and Stripe live keys. No added line holds a home path. Characters outside ASCII appear only in the OpenSpec markdown (the section sign, the ellipsis, and the right arrow); the Go test files and `ci.yml` have none.
+    - `openspec validate test-doctor-fix-shell-parse --strict` printed "Change 'test-doctor-fix-shell-parse' is valid".
+- [x] 6.2 Record each loop round (findings, owning role, what was rerun or reused); verify there is one line per round, or "no loop"
+  - Round 1 (stage 5), 2026-12-04, `GOTOOLCHAIN=go1.27.4`, load average about 6. The findings came from the stage 5 QA gate on `eb2a7c4`. Owners: `specwave-docs-keeper` for the docs and process items, `specwave-qa-engineer` for the follow-up. All were fixed in one pass, and no user decision was needed.
+    - Fixed:
+      - Blocking, docs: the §14 macOS claim is corrected (5.1).
+      - Process: 5.1 to 5.3 now have evidence, with the per-file sweep under 5.2.
+      - Follow-up: the link sentinel, checked with `Lstat`. Its regression test is `TestFixShellParseSentinels` (2.6, design D7). Mutants ML1 to ML4 and ML6 are killed.
+    - Not fixable here: the pre-merge condition. This host has no `cmd.exe`, `powershell`, or `pwsh`, and this run may not push. Task 6.4 stays open: before merge, the pull request's Windows job must show the three PASS lines with both PowerShell versions logged, and `lint and test` must pass.
+    - Rerun, all green:
+      - `gofmt -l internal/doctor` printed nothing.
+      - `go vet ./internal/doctor/` is clean for the host, `GOOS=linux`, `GOOS=windows` (amd64), and `go1.23.12`.
+      - `make lint WEB_CHECKS=0` exits 0.
+      - `go test -race -count=1 -json ./internal/doctor/... ./internal/archtest`:
+        - doctor: 21 top-level tests pass (one more, `TestFixShellParseSentinels`), 257 subtests pass, and 4 skip;
+        - archtest: 7 top-level tests and 17 subtests pass.
+      - `go test -race -count=1 -v -run '^TestFixShellParse' ./internal/doctor/`:
+        - `--- PASS` for `sh`, `dash`, `bash`, and `zsh`, with 35 fixes each;
+        - `--- SKIP` for `fish` (`fish: not on PATH; CI never installs fish (GPL-2.0, ADR-040)`), `cmd` (`cmd: cmd.exe is Windows only`), and `powershell` and `pwsh` (`not on PATH`);
+        - `TestFixShellParseDecoding` and `TestFixShellParseSentinels` pass.
+      - The `scripts/releasecheck` subset of 3.1 gives `ok`.
+      - With `go1.23.12`, `-run '^TestFixShellParse'` gives `ok`.
+      - `GOOS=windows GOARCH=amd64 go test -c` builds `PE32+ executable (console) x86-64, for MS Windows`.
+      - The race test binary ran with `HOME`, `XDG_CACHE_HOME`, and `TMPDIR` in fresh scratch dirs: PASS, and 0 entries were left behind.
+      - `openspec validate test-doctor-fix-shell-parse --strict` reports the change valid.
+    - Reused: none of the test evidence, because the test file changed. The stage 3 record and the stage 5 runs stay as the history of their snapshots.
+  - No further round. Stage 5 QA round 2 on `9484330` returned ship with no finding, and the security reviewer returned ship to the workflow (6.1), so round 1 is the only loop round.
+- [x] 6.3 Write `test-doctor-fix-shell-parse-commit.txt` and `PR-<nn>-test-doctor-fix-shell-parse.md` in the session scratchpad and show both raw; verify nothing is pushed or merged before the user says so
+  - Evidence (2026-12-04, finalize): written as `test-doctor-fix-shell-parse-commit.txt` and `PR-test-doctor-fix-shell-parse.md` in the session scratchpad. The PR number is not known yet, so the file name has none. The commit was amended with the message file: its subject has 66 characters, and it has no trailer. Nothing was pushed, no pull request was opened, and nothing was merged.
+- [ ] 6.4 CI evidence on the pull request, before merge. The `plugin launchers (windows)` job log shows `--- PASS: TestFixShellParse/cmd`, `--- PASS: TestFixShellParse/powershell`, and `--- PASS: TestFixShellParse/pwsh`, with both PowerShell versions logged, and `lint and test` passes. Verify by recording the run URL and those three lines from `gh run view <id> --log`.
+  - Open at finalize (2026-12-04): no pull request exists yet, and this step may not push. Before merging, the merge step must find the three PASS lines and both PowerShell versions in the pull request's `plugin launchers (windows)` log, and `lint and test` must pass. The run URL is then recorded here and the box ticked.
+
+Stage 3 record (`specwave-qa-engineer`, 2026-12-04, `GOTOOLCHAIN=go1.27.4`). It ran on `ffd7a5b`; the stage 3 amend changes only this file. The load average was 38 to 96 on 12 cores, with no heavy-test slot. `HOME` and `XDG_CACHE_HOME` pointed at scratch dirs, and `GOCACHE`, `GOMODCACHE`, `GOPATH`, and `GOENV` kept their usual paths.
+
+- Lint and vet:
+  - `make lint WEB_CHECKS=0` exits 0. `go vet ./...` is clean, and the gofmt check prints nothing. It also prints `licensecheck: 1 module passes the licence policy` and `pin-npm-checksums: npm/checksums.json matches .../bin/checksums.txt`.
+  - `GOOS=windows GOARCH=amd64 go vet ./internal/doctor/` is clean, and so is the same command with `GOOS=linux`.
+- Full suite: `go test -race -count=1 -p 6 -timeout 40m -json -skip '_NFR01|^TestFsync|^TestStage3ForwarderLatency$|^TestHostileInputLinear$|^TestHostileEventLinear$|^TestNormalizeLatency$|^TestRecover100kUnderOneSecond_NFR02_NFR06$|^TestPowerShellLauncherTiming$' ./...`, 1:28 wall. No test that the skip pattern names ran.
+  - Packages: 27 ok and none failed. One has no test files (`internal/adapter/codex`).
+  - Top-level tests: 1,118 pass and none fail. Two skip, both pre-existing: `TestCrashHelperProcess` and `TestRecover100kRSS_NFR02`.
+  - Subtests: 3,424 pass and none fail. Four skip: `TestFixShellParse/fish`, `/cmd`, `/powershell`, and `/pwsh`.
+  - `internal/doctor`: 20 top-level tests and 257 subtests pass, and 4 subtests skip, the same counts as task 4.1.
+  - Afterwards, `git status --short --ignored` prints nothing. The scratch `HOME` holds only the go command's telemetry directory, with no `specwave` or `.claude` path.
+- `go test -race -count=1 -v -run '^TestFixShellParse' ./internal/doctor/` exits 0:
+  - `--- PASS` for `sh`, `dash`, `bash`, and `zsh`. Each logs `35 fixes parsed as intended; the split and hidden-command controls failed as they must; the sentinel tree is intact`.
+  - `--- SKIP` for `fish` (`fish: not on PATH; CI never installs fish (GPL-2.0, ADR-040)`), `cmd` (`cmd: cmd.exe is Windows only`), and `powershell` and `pwsh` (`not on PATH`).
+  - `TestFixShellParseDecoding` passes.
+
+| Scenario | Asserted by | Result here | CI |
+|---|---|---|---|
+| A named entry with a space stays one word on POSIX | `TestFixShellParse/{sh,dash,bash,zsh,fish}`, row `.specwave/run/a b`, kind link: `rm -f '.specwave/run/a b'` must give exit 0, an empty stderr, and the words `rm`, `-f`, `.specwave/run/a b` (`verdict`) | pass in `sh`, `dash`, `bash`, `zsh`; fish absent; QM1 killed | `lint and test` (`sh`, `dash`, `bash`) |
+| A named entry with a space stays one word on Windows | `TestFixShellParse/{cmd,powershell,pwsh}`, row `.specwave\a b`, kind directory: `rmdir /S ".specwave\a b"` must give `rmdir`, `/S`, `.specwave\a b`; `TestRefusedFix` pins the text | skipped, no Windows shell; QM4 killed only by `TestRefusedFix` | Windows step (task 6.4) |
+| A name off the allowlist gets a name-free fix that also parses | `fixParseCases`: a rejected name is absent from its fix, and the words come from the table; every shell subtest parses `find ... {} +`, `ls -laR .specwave`, and `dir /AL /S .specwave` | pass; QM2 and QM3 (Windows allowlist branches) killed on this host; stage 1 M2, M3, M5 | both jobs |
+| The check runs no remove command | `sentinelTree` and `checkSentinels` around each POSIX subtest and `cmd` | pass; QH2 killed | both jobs |
+| A command hidden after the name fails the POSIX check | `posixHiddenControl`: printf's words equal those of `rm -f .specwave/a`, exit status 127 with `rm` on stderr, `verdict` fails, and `.specwave/b` survives | pass; QH1 and QH2 killed | `lint and test` |
+| The check sees a split word | `posixSplitControl` in the POSIX subtests; `windowsSplitControl` in `cmd` and both PowerShell subtests | pass (POSIX); QH3 killed | both jobs |
+| A shell that is not available is skipped by name | the `t.Skip` messages of `testPOSIXFixParse`, `testCmdFixParse`, and `testPowerShellFixParse`; no workflow step installs a shell | pass: the skip lines above, the limited-PATH run, and the install grep below | not applicable |
+| CI requires the Windows shells | the new step's `grep` loop for `--- PASS: TestFixShellParse/<s> `; on Windows, `powerShellIs` (`powershell` must be 5 `Desktop`, `pwsh` 7 or later `Core`), pinned by `TestFixShellParseDecoding` | step simulation below; QH5 killed | Windows step (task 6.4) |
+
+- Mutations:
+  - Method: `go test -overlay=<scratch>/<m>.json -count=1 -v -run '^TestFixShellParse' ./internal/doctor/`, one mutation at a time.
+  - `diff` showed only the intended lines.
+  - Afterwards, `shasum -a 256 -c` reports `checks.go` and `fixparse_test.go` OK, and `git status --short` prints nothing.
+  - QM1, `shellQuote` never quotes (stage 1 M1, rerun). `sh`, `dash`, `bash`, and `zsh` are red: `sh parses fix "rm -f .specwave/a b" (linux, link ".specwave/a b") wrongly: words ["rm" "-f" ".specwave/a" "b"], want ["rm" "-f" ".specwave/a b"]`.
+  - QM2, `printableName` admits `%` on Windows only. The top-level test is red on this host: `windows, link ".specwave\\%PATH%": fix "del \".specwave\\%PATH%\"" names an entry off the allowlist (FR-05, SEC-05)`.
+  - QM3, the Windows rule for a part that ends in a space or a dot is removed. The top-level test is red: `windows, link ".specwave\\x ": fix "del \".specwave\\x \"" names an entry off the allowlist`.
+  - QM4, Windows `rmdir /S` without quotes:
+    - The new test stays green here, because only `cmd.exe` and PowerShell can see the change.
+    - The whole package under the same overlay fails in `TestRefusedFix`: `fix for {Path:.specwave\a b Dir:true ...} = "rmdir /S .specwave\\a b", want "rmdir /S \".specwave\\a b\""`.
+    - In CI, the Windows step also catches it.
+  - QH1, `verdict` ignores the exit status and stderr. All four POSIX shells are red: `sh: the verdict passed the hidden-command control "rm -f .specwave/a; rm -f .specwave/b"`.
+  - QH2, the POSIX shells inherit the real `PATH`. All four are red:
+    - `exit <nil>, stderr ""; want exit status 127 and rm named on stderr`;
+    - `sentinel ".specwave/b" is gone after the parse`. That was the only removal, inside the subtest's `t.TempDir()`.
+  - QH3, the split control is quoted. All four are red: `split control "rm -f '.specwave/a b'": words ["rm" "-f" ".specwave/a b"], want ["rm" "-f" ".specwave/a" "b"]`.
+  - QH5, `powerShellIs` ignores the edition. `TestFixShellParseDecoding` is red: `powerShellIs("powershell", "version 5.1.20348.2849 Core") = true, want false`.
+- Limited PATH (scenario 7):
+  - Method: the test binary from `go test -c` ran under `env -i`, with a `PATH` that holds only links to `/bin/sh` and `/bin/dash`. It exited 0.
+  - `--- PASS` for `sh` and `dash`.
+  - `--- SKIP` with these messages:
+    - `bash: not on PATH`;
+    - `zsh: not on PATH`;
+    - `fish: not on PATH; CI never installs fish (GPL-2.0, ADR-040)`;
+    - `cmd: cmd.exe is Windows only`;
+    - `powershell: not on PATH`;
+    - `pwsh: not on PATH`.
+- Install grep (scenario 7, CI never installs a shell): `grep -n -i -E 'fish|zsh|apt-get|apt install|choco|winget|brew install|install-powershell|setup-pwsh|powershell/releases' .github/workflows/*.yml` matches only `ci.yml:131`, the new comment `# Also parses doctor's remove fixes there; CI never installs fish (ADR-040).`
+- CI step simulation (scenario 8):
+  - Method: the step's `run:` block, extracted from `ci.yml`, ran under `bash --noprofile --norc -eo pipefail` (GitHub's `shell: bash`), with a fake `go` that prints a canned log.
+  - The real local log, with the Windows shells skipped: exit 1, `TestFixShellParse/cmd did not pass`.
+  - All three skipped: exit 1.
+  - Three PASS lines: exit 0.
+  - Three PASS lines with `go` exiting 1: exit 1 (`pipefail`).
+  - `pwsh` skipped: exit 1, `TestFixShellParse/pwsh did not pass`.
+  - `cmd` FAIL: exit 1.
+  - PASS lines for `cmdx`, `powershellx`, and `pwshx`: exit 1.
+- Observation, not a defect: on a host without a Windows shell, a Windows-only quoting regression is caught only by `TestRefusedFix` (QM4). The target shells first see it in the Windows CI step, which task 6.4 requires before merge. The Windows allowlist rows are still checked on every host (QM2, QM3).
+
+## Workflow follow-up
+
+- Archive: run the docs-keeper sweep against the final state, then `openspec validate test-doctor-fix-shell-parse --strict` and `openspec archive test-doctor-fix-shell-parse`. Check that the `cli-diagnostics` main spec keeps its Purpose and gains the requirement "Printed fixes are checked by the shells they target". Mark ROADMAP.md row 47 in "Post-v0.1 fixes" as archived, with the date and the PR.
+- Security: archive only after `specwave-security-reviewer` has returned `VERDICT: pass` on the final state, since it is part of this change's gate.
+- Cleanup:
+  - Remove the worktree `.claude/worktrees/test-doctor-fix-shell-parse` once it is clean and its branch is merged (`git merge-base --is-ancestor`). Then delete the local branch and run `git worktree prune`.
+  - Remove the scratch dirs under `wf7-test-doctor-fix-shell-parse/`, but keep the PR body and the commit message.
+  - This change starts no server.
+  - Verify with `git worktree list` and `lsof -i :4777`.
