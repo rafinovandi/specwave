@@ -14,6 +14,9 @@
 //   replay` on a free port, a cookie set for its origin, the recording
 //   request seen with Authorization and no Cookie; a same-origin fetch with
 //   the default credentials is the control that the cookie would be sent.
+//   The axe scan waits for the recording to end under reduced motion: the
+//   approval card fades in while the replay runs, and a scan that lands in
+//   that fade measures a partly transparent card (colour-contrast, flaky).
 // - "dashboard-live-state › Rejected token dropped": the snapshot (a golden
 //   session with a pending approval) is served through page.route and the
 //   stream answers 401; once the indicator shows Offline, Approve makes no
@@ -95,10 +98,14 @@ test.describe('harden-dashboard-client', () => {
     const srv = await startReplay(join(SESSIONS, 'two-subagents-approval.events.jsonl'), ['--speed', '8'], project);
     try {
       await context.addCookies([{ name: 'probe', value: 'cookie-must-not-travel', url: srv.base }]);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       const recording = page.waitForRequest((r) => new URL(r.url()).pathname === '/v1/stream');
       await step('WHEN the dashboard opens with #replay=<speed> and the browser holds a cookie for the server origin', async () => {
         await page.goto(`${srv.base}/#token=${srv.token}&replay=8`);
         await expect(page.getByTestId('connection-indicator')).toHaveAttribute('data-state', 'connected');
+        // The view changes until the recording ends; scan the final, still view.
+        await expect(page.getByTestId('replay-controls')).toHaveAttribute('data-state', 'ended', { timeout: 30_000 });
+        await expect(page.getByTestId('approval-card')).toHaveCount(1);
         await settle(page);
         await scanView('replay dashboard');
       });
