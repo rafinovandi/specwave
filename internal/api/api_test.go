@@ -81,7 +81,7 @@ func TestHealthz(t *testing.T) {
 // carries the same security headers.
 func TestDashboardRoute(t *testing.T) {
 	h := NewHandler(Options{Version: "1.2.3", PID: 4242, Port: testPort, Token: "tok"})
-	const wantCSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
+	const wantCSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 	tests := []struct {
 		method, path string

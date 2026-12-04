@@ -78,6 +78,8 @@ describe('snapshot, then the stream after its cursor (FR-83, G3)', () => {
       ['/v1/stream', e[2]!.id],
     ]);
     expect(r.server.calls.every((c) => c.authorization === 'Bearer tok-test')).toBe(true);
+    // Every request goes out without ambient credentials (SEC-02): the snapshot and the stream.
+    expect(r.server.calls.map((c) => c.credentials)).toEqual(['omit', 'omit']);
     expect(wire(r.store.getState())).toEqual(r.server.snapshot());
   });
 

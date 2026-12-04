@@ -31,8 +31,9 @@ const (
 )
 
 // CSP is the Content-Security-Policy every dashboard response carries
-// (SEC-08, ARCHITECTURE §11).
-const CSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
+// (SEC-08, ARCHITECTURE §11). frame-ancestors is honoured only in a header,
+// so it is here and not in the export page's meta policy (ADR-061).
+const CSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 // Assets returns the embedded dashboard files: the built UI when one was
 // staged into the binary, otherwise the placeholder page. built reports which.

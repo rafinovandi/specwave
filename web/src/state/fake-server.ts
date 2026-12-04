@@ -10,6 +10,8 @@ interface Call {
   path: string;
   authorization: string | null;
   lastEventId: string | null;
+  /** The request's `credentials` option, as the page set it. */
+  credentials: RequestCredentials | undefined;
 }
 
 export class FakeServer {
@@ -81,7 +83,7 @@ export class FakeServer {
   fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input), 'http://127.0.0.1:4777');
     const headers = new Headers(init?.headers);
-    this.calls.push({ path: url.pathname, authorization: headers.get('authorization'), lastEventId: headers.get('last-event-id') });
+    this.calls.push({ path: url.pathname, authorization: headers.get('authorization'), lastEventId: headers.get('last-event-id'), credentials: init?.credentials });
     if (!this.up) return Promise.reject(new TypeError('network error'));
     if (url.searchParams.has('token') || headers.get('authorization') !== `Bearer ${this.token}`) {
       return Promise.resolve(reply(401, 'application/json', '{"error":"unauthorized"}'));

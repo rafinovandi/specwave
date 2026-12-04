@@ -12,7 +12,7 @@ import (
 
 // wantCSP is spelled out here, not taken from CSP, so a change to the
 // constant fails this test (dashboard-shell: Content Security Policy).
-const wantCSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
+const wantCSP = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 var testFS = fstest.MapFS{
 	"index.html":                 {Data: []byte("<!doctype html><title>t</title>")},
@@ -54,6 +54,28 @@ func assertSecurityHeaders(t *testing.T, res *http.Response) {
 func TestCSPConstant(t *testing.T) {
 	if CSP != wantCSP {
 		t.Fatalf("CSP = %q, want %q", CSP, wantCSP)
+	}
+}
+
+// dashboard-shell: Dashboard cannot be framed. Every response, an unknown
+// path and a refused method included, says no page may embed the dashboard.
+func TestCSPForbidsFraming(t *testing.T) {
+	h := NewHandler(testFS)
+	for _, tt := range []struct{ method, path string }{
+		{http.MethodGet, "/"},
+		{http.MethodGet, "/assets/index-abc123.js"},
+		{http.MethodGet, "/nope"},
+		{http.MethodPost, "/"},
+	} {
+		res := get(t, h, tt.method, tt.path, nil)
+		res.Body.Close()
+		got := res.Header.Values("Content-Security-Policy")
+		if len(got) != 1 || !strings.HasSuffix(got[0], "; frame-ancestors 'none'") {
+			t.Errorf("%s %s: Content-Security-Policy = %q, want it to end with frame-ancestors 'none'", tt.method, tt.path, got)
+		}
+		if res.Header.Get("X-Frame-Options") != "" {
+			t.Errorf("%s %s: X-Frame-Options set; frame-ancestors is the one rule", tt.method, tt.path)
+		}
 	}
 }
 

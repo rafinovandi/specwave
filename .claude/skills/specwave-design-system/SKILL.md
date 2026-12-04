@@ -94,7 +94,7 @@ no serious issues (FR-84); `web/e2e` runs Playwright + axe against `specwave ser
 
 Agent-originated text (briefs, reports, tool output, notes) is rendered as text nodes only — no
 `innerHTML`, no `dangerouslySetInnerHTML`, no markdown rendering (SEC-09). CSP:
-`default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'`, sent with
+`default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, sent with
 `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` by `internal/web`. No inline
 scripts, styles, or handlers, no `eval`, no `data:` assets (Vite `assetsInlineLimit: 0`), no remote
 fonts or scripts. Fonts are self-hosted in `web/public/fonts` (Inter and JetBrains Mono Latin
