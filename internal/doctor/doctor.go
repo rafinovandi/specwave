@@ -75,12 +75,12 @@ func Run(ctx context.Context, checks []Check) []Result {
 func runOne(ctx context.Context, c Check) (r Result) {
 	defer func() {
 		if p := recover(); p != nil {
-			r = Result{Name: c.Name, Status: Fail, Reason: fmt.Sprintf("the check itself failed: %v", p), Fix: ReportFix}
+			r = Result{Name: c.Name, Status: Fail, Reason: squeezeSpaces(oneLine(fmt.Sprintf("the check itself failed: %v", p))), Fix: ReportFix}
 		}
 	}()
 	r = c.Run(ctx)
 	r.Name = c.Name
-	r.Reason = oneLine(r.Reason)
+	r.Reason = squeezeSpaces(oneLine(r.Reason))
 	r.Fix = oneLine(r.Fix)
 	switch r.Status {
 	case Pass:
