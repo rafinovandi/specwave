@@ -184,14 +184,49 @@ func TestStreamEmptyCursorIngestDuringReplay_FR83(t *testing.T) {
 
 // Spec: Slow clients do not stall the pipeline (NFR-02, NFR-05): "a client
 // whose buffer is full SHALL be disconnected". A tab that stops reading
-// leaves its handler blocked on a full socket after the hub evicts it; the
-// per-write deadline (design: 10 s, http.ResponseController) ends that
-// handler and closes the connection without the client reading, so a stuck
-// tab holds no goroutine or socket.
+// leaves its handler blocked on a full socket; the server ends that stream
+// either way, so a stuck tab holds no goroutine or socket:
+//   - by eviction: the 256-frame hub buffer overflows first, the hub evicts
+//     the client, and the per-write deadline (design: 10 s,
+//     http.ResponseController) then ends the handler blocked in Write;
+//   - by write deadline: on a slow host the handler's blocked Write reaches
+//     its deadline before the hub buffer has overflowed, and the handler
+//     ends without an eviction.
+//
+// Both endings satisfy NFR-05, and the check logs which one it saw
+// (harden-ci-timing-flakes, release-artifacts "Stalled stream check accepts
+// either server-side ending"). It fails when neither happens within 30 s,
+// when the handler still runs writeTimeout + 15 s after an eviction, or when
+// the connection stays open after the handler ended. The eviction itself
+// keeps its deterministic check, TestSlowClientEvicted_NFR05 in
+// internal/hub (the stalled client is closed with Evicted, Stats().Evicted
+// is 1); TestStreamStalledClient_NFR05 (stream_test.go) accepts either
+// ending too and checks that the other client gets every event.
 func TestStreamStalledClientConnectionEnds_NFR05(t *testing.T) {
-	const writeTimeout = time.Second
+	stalledStreamEnds(t, time.Second, 0)
+}
+
+// TestStreamStalledClientWriteDeadlineEnds_NFR05 takes the write-deadline
+// ending on every host (release-artifacts "Write deadline first on a slow
+// runner"), so that path is checked without a slow runner: a 50 ms write
+// deadline and a 4,096-frame hub buffer, which the publish loop cannot fill
+// before the deadline. The handler ends without an eviction, as it does on
+// a slow runner with the 1 s deadline, and the connection still reaches its
+// end.
+func TestStreamStalledClientWriteDeadlineEnds_NFR05(t *testing.T) {
+	if stalledStreamEnds(t, 50*time.Millisecond, 1<<12) {
+		t.Fatal("the hub evicted the stalled client first; want its write deadline to end the stream")
+	}
+}
+
+// stalledStreamEnds opens a stream whose client never reads, with the given
+// handler write timeout and hub buffer (0: the default 256 frames), and
+// publishes 16 KiB frames until the server ends it. It reports whether the
+// hub evicted the client first (else the write deadline ended the handler)
+// and fails t as TestStreamStalledClientConnectionEnds_NFR05 describes.
+func stalledStreamEnds(t *testing.T, writeTimeout time.Duration, hubBuf int) (byEviction bool) {
 	var ended atomic.Int32
-	env := newLiveEnv(t, liveOpt{api: func(l *liveAPI) {
+	env := newLiveEnv(t, liveOpt{hubBuf: hubBuf, api: func(l *liveAPI) {
 		l.writeTimeout = writeTimeout
 		// No pings; the stop func runs when a stream handler returns.
 		l.tick = func(time.Duration) (<-chan time.Time, func()) {
@@ -203,28 +238,36 @@ func TestStreamStalledClientConnectionEnds_NFR05(t *testing.T) {
 	waitFor(t, "viewer", func() bool { return env.hub.Viewers() == 1 })
 
 	// 16 KiB frames, paced so the handler keeps up until the socket is full;
-	// it then blocks in Write and its 256-frame hub buffer overflows.
+	// it then blocks in Write and either its hub buffer (256 frames unless
+	// hubBuf says otherwise) overflows or the write deadline ends it,
+	// whichever comes first.
 	big := json.RawMessage(`{"text":"` + strings.Repeat("x", 16<<10) + `"}`)
-	giveUp := time.Now().Add(60 * time.Second)
-	for env.hub.Stats().Evicted == 0 {
+	started := time.Now()
+	giveUp := started.Add(30 * time.Second)
+	for env.hub.Stats().Evicted == 0 && ended.Load() == 0 {
 		if time.Now().After(giveUp) {
-			t.Fatal("stalled client never evicted")
+			t.Fatalf("stalled stream neither evicted nor ended by its write deadline within %v", time.Since(started))
 		}
 		e := ev("s1", event.KindToolPost, "")
 		e.Payload = big
 		env.hub.Publish(e, nil) // live frames only: the log is not needed here
 		time.Sleep(200 * time.Microsecond)
 	}
-	evicted := time.Now()
-
-	// Nobody reads the socket: only the write deadline can end the handler.
-	for ended.Load() == 0 {
-		if time.Since(evicted) > writeTimeout+15*time.Second {
-			t.Fatalf("handler of the stalled client still running %v after eviction (write timeout %v)", time.Since(evicted), writeTimeout)
+	if env.hub.Stats().Evicted > 0 {
+		byEviction = true
+		evicted := time.Now()
+		t.Logf("ended by eviction, %v after the first frame", evicted.Sub(started))
+		// Nobody reads the socket: only the write deadline can end the handler.
+		for ended.Load() == 0 {
+			if time.Since(evicted) > writeTimeout+15*time.Second {
+				t.Fatalf("handler of the stalled client still running %v after eviction (write timeout %v)", time.Since(evicted), writeTimeout)
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
-		time.Sleep(10 * time.Millisecond)
+		t.Logf("stalled handler ended %v after eviction", time.Since(evicted))
+	} else {
+		t.Logf("ended without eviction (write deadline or handler return), %v after the first frame", time.Since(started))
 	}
-	t.Logf("stalled handler ended %v after eviction", time.Since(evicted))
 
 	// The server closed the connection: reading drains what the kernel
 	// buffered, then ends instead of waiting for more.
@@ -235,6 +278,7 @@ func TestStreamStalledClientConnectionEnds_NFR05(t *testing.T) {
 	if _, err := io.Copy(io.Discard, conn); errors.As(err, &ne) && ne.Timeout() {
 		t.Fatalf("connection still open after the handler ended: %v", err)
 	}
+	return byEviction
 }
 
 // recordEarlierRun writes sessions to a store directory as an earlier

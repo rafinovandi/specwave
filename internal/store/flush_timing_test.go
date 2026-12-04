@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -54,26 +55,39 @@ func (r *syncRecorder) snapshot() []syncRecord {
 	return append([]syncRecord(nil), r.recs...)
 }
 
-func (r *syncRecorder) await(t *testing.T, timeout time.Duration) {
-	t.Helper()
+func (r *syncRecorder) await(tb testing.TB, timeout time.Duration) {
+	tb.Helper()
 	select {
 	case <-r.ch:
 	case <-time.After(timeout):
-		t.Fatalf("no fsync within %v", timeout)
+		tb.Fatalf("no fsync within %v", timeout)
 	}
 }
 
-// openRealClock opens a store with the real timer and the recorder as fsync.
-func openRealClock(t *testing.T, rec *syncRecorder) (*Store, *Session) {
-	t.Helper()
-	st, err := Open(Options{Dir: filepath.Join(t.TempDir(), "store"), Keep: true,
+// openRealClock opens a store with the real timer and the recorder as fsync,
+// in a fresh temporary directory: every call is a new store and session.
+func openRealClock(tb testing.TB, rec *syncRecorder) (*Store, *Session) {
+	tb.Helper()
+	st, err := Open(Options{Dir: filepath.Join(tb.TempDir(), "store"), Keep: true,
 		syncFile: rec.sync, floor: func(string) error { return nil }})
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.Close() })
-	sess, _ := mustOpenSession(t, st, "timing")
+	tb.Cleanup(func() { _ = st.Close() })
+	sess, _, err := st.OpenSession("timing")
+	if err != nil {
+		tb.Fatalf("OpenSession(timing): %v", err)
+	}
 	return st, sess
+}
+
+// appendOrFatal is mustAppend for a testing.TB (the repeat-once attempts run
+// against the recording fake of TestTimingRepeatOnce too).
+func appendOrFatal(tb testing.TB, sess *Session, e event.Event) {
+	tb.Helper()
+	if err := sess.Append(e); err != nil {
+		tb.Fatalf("Append(%s): %v", e.ID, err)
+	}
 }
 
 // coveringSync returns the first fsync that started with at least end bytes
@@ -98,7 +112,23 @@ func coveringSync(recs []syncRecord, end int64) (syncRecord, bool) {
 // that never fires leaves a lone event pending for seconds) without failing
 // on the 100-200 ms scheduler stalls seen on shared GitHub runners under
 // -race (PR #15 CI: fsync start 133 ms, durable 213 ms).
+//
+// In both modes a run of TestFsyncTimeBound_NFR06 or
+// TestFsyncSustained200PerSecond_NFR06 that misses only its latency bound is
+// logged and repeated once on a fresh session (repeatOnce); the test fails
+// only when the repeat also misses (harden-ci-timing-flakes, TRD R10). The
+// bounds are the same on both runs. The batching count bound fails at once,
+// without a repeat, and TestFsyncCountBound_NFR06 (its latency checks and
+// its count-flush precondition) repeats nothing.
 func strictTiming() bool { return !raceEnabled && os.Getenv("CI") == "" }
+
+// nfr06Label is the prefix of the repeat-once log and failure lines.
+func nfr06Label() string {
+	if strictTiming() {
+		return "NFR-06 (strict)"
+	}
+	return "NFR-06 (tolerant)"
+}
 
 const (
 	tolerantStart   = 3 * DefaultFlushInterval
@@ -106,36 +136,47 @@ const (
 )
 
 // TestFsyncTimeBound_NFR06 is the "Time-based flush" scenario on the real
-// clock: one event appended and nothing after it is durable within 100 ms.
+// clock: one event appended and nothing after it is durable within 100 ms
+// (strict; tolerant: fsync started before tolerantStart and durable within
+// tolerantDurable). A run that misses is repeated once on a fresh session.
 func TestFsyncTimeBound_NFR06(t *testing.T) {
+	repeatOnce(t, nfr06Label(), "session", func(n int) string { return timeBoundAttempt(t, n) })
+}
+
+// timeBoundAttempt is run n (1 or 2) of the time-bound check on a fresh
+// store. It returns "" when the run met its latency bound, else the miss
+// with its measurements and the bound, without failing tb.
+func timeBoundAttempt(tb testing.TB, n int) (miss string) {
+	tb.Helper()
 	rec := newSyncRecorder()
-	_, sess := openRealClock(t, rec)
+	_, sess := openRealClock(tb, rec)
 	g := idGen()
 	var worstStart, worstEnd time.Duration
 	for i := 0; i < 5; i++ {
-		e := mkEvent(t, g, "timing", i)
+		e := mkEvent(tb, g, "timing", i)
 		t0 := time.Now()
-		mustAppend(t, sess, e)
-		rec.await(t, 5*time.Second)
+		appendOrFatal(tb, sess, e)
+		rec.await(tb, 5*time.Second)
 		r := rec.snapshot()[i]
 		worstStart = max(worstStart, r.start.Sub(t0))
 		worstEnd = max(worstEnd, r.end.Sub(t0))
 	}
-	t.Logf("NFR-06 time flush, 5 single appends: fsync started <= %v, durable <= %v after Append (strict=%v)",
-		worstStart, worstEnd, strictTiming())
+	tb.Logf("NFR-06 time flush, run %d, 5 single appends: fsync started <= %v, durable <= %v after Append (strict=%v)",
+		n, worstStart, worstEnd, strictTiming())
+	var reasons []string
 	if strictTiming() {
 		if worstEnd > DefaultFlushInterval {
-			t.Errorf("NFR-06: a lone event became durable %v after Append, want <= %v (fsync started %v after)",
-				worstEnd, DefaultFlushInterval, worstStart)
+			reasons = append(reasons, fmt.Sprintf("want durable <= %v", DefaultFlushInterval))
 		}
-		return
+	} else {
+		if worstStart >= tolerantStart {
+			reasons = append(reasons, fmt.Sprintf("want fsync started before %v", tolerantStart))
+		}
+		if worstEnd > tolerantDurable {
+			reasons = append(reasons, fmt.Sprintf("want durable <= %v", tolerantDurable))
+		}
 	}
-	if worstStart >= tolerantStart {
-		t.Errorf("NFR-06 (tolerant): fsync started %v after Append, want before %v", worstStart, tolerantStart)
-	}
-	if worstEnd > tolerantDurable {
-		t.Errorf("NFR-06 (tolerant): a lone event became durable %v after Append, want <= %v", worstEnd, tolerantDurable)
-	}
+	return missText(n, fmt.Sprintf("a lone event: fsync started %v, durable %v after Append", worstStart, worstEnd), reasons)
 }
 
 // TestFsyncCountBound_NFR06 is the "Count-based flush" scenario on the real
@@ -218,47 +259,44 @@ type eventLine struct {
 // checks that fsync is batched: about one per 100 ms window, not one per
 // event.
 //
-// In the tolerant mode (CI, -race) a shared runner can stall the whole
-// process for a few hundred milliseconds, which no store can prevent. A run
-// that exceeds only the tolerant latency bounds is repeated once on a fresh
-// session; the test fails when the second run also exceeds them, so a store
-// that really delays fsync still fails. The batching bound is never retried,
-// and the strict mode (local, no -race) never retries.
+// A shared runner or a loaded machine can stall the whole process for a few
+// hundred milliseconds, which no store can prevent. In both modes a run that
+// misses only its latency bounds is repeated once on a fresh session; the
+// test fails when the second run also misses them, so a store that really
+// delays fsync still fails. A missed batching bound fails at once and is not
+// repeated (harden-ci-timing-flakes, TRD R10).
 func TestFsyncSustained200PerSecond_NFR06(t *testing.T) {
 	if testing.Short() {
 		t.Skip("one-second real-clock run skipped in -short mode")
 	}
-	if sustainedAttempt(t, !strictTiming()) {
-		t.Log("NFR-06 (tolerant): the host stalled the first run; repeating once on a fresh session")
-		sustainedAttempt(t, false)
-	}
+	repeatOnce(t, nfr06Label(), "session", func(n int) string { return sustainedAttempt(t, n) })
 }
 
-// sustainedAttempt is one second of load. With retry set, exceeding the
-// tolerant latency bounds is logged and reported by the return value instead
-// of failing the test.
-func sustainedAttempt(t *testing.T, retry bool) (stalled bool) {
-	t.Helper()
+// sustainedAttempt is run n (1 or 2): one second of load on a fresh store. A
+// missed batching bound fails tb at once; a missed latency bound is returned
+// as the miss text, with its measurements and the bound, without failing tb.
+func sustainedAttempt(tb testing.TB, n int) (miss string) {
+	tb.Helper()
 	rec := newSyncRecorder()
-	_, sess := openRealClock(t, rec)
+	_, sess := openRealClock(tb, rec)
 	g := idGen()
-	const n = 200
-	at := make([]time.Time, n)
-	ends := make([]int64, n)
+	const events = 200
+	at := make([]time.Time, events)
+	ends := make([]int64, events)
 	var total int64
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()
-	for i := 0; i < n; i++ {
+	for i := 0; i < events; i++ {
 		<-tick.C
-		e := mkEvent(t, g, "timing", i)
+		e := mkEvent(tb, g, "timing", i)
 		b, err := json.Marshal(e)
 		if err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 		total += int64(len(b) + 1)
 		ends[i] = total
 		at[i] = time.Now()
-		mustAppend(t, sess, e)
+		appendOrFatal(tb, sess, e)
 	}
 	span := time.Since(at[0])
 	// Wait for the last window's fsync.
@@ -269,7 +307,7 @@ func sustainedAttempt(t *testing.T, retry bool) (stalled bool) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("last event not fsynced within 5s")
+			tb.Fatalf("last event not fsynced within 5s")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -279,7 +317,7 @@ func sustainedAttempt(t *testing.T, retry bool) (stalled bool) {
 	for i := range at {
 		r, ok := coveringSync(recs, ends[i])
 		if !ok {
-			t.Fatalf("event %d never fsynced", i)
+			tb.Fatalf("event %d never fsynced", i)
 		}
 		if d := r.end.Sub(at[i]); d > worst {
 			worst, worstAt = d, i
@@ -287,38 +325,38 @@ func sustainedAttempt(t *testing.T, retry bool) (stalled bool) {
 		worstStart = max(worstStart, r.start.Sub(at[i]))
 	}
 	// The fsync count is a batching-efficiency check, not a number from the
-	// spec (the spec bounds latency, asserted strictly below). The adaptive
-	// flush timer arms a little before 100 ms to leave room for the fsync
-	// itself, so windows are slightly shorter than 100 ms: allow one window
-	// per 100 ms plus three (12 over a ~1 s run; was plus two, 11, before the
+	// spec (the spec bounds latency, asserted below). The adaptive flush
+	// timer arms a little before 100 ms to leave room for the fsync itself,
+	// so windows are slightly shorter than 100 ms: allow one window per
+	// 100 ms plus three (12 over a ~1 s run; was plus two, 11, before the
 	// adaptive timer; orchestrator decision, loop round 1). One fsync per
-	// event would be 200.
+	// event would be 200. Tolerant: one per 50 ms plus three.
 	maxSyncs := int(span/DefaultFlushInterval) + 3
-	t.Logf("NFR-06 sustained: %d events over %v, %d fsyncs (max %d), worst append-to-durable %v (event %d), worst append-to-fsync-start %v (strict=%v)",
-		n, span.Round(time.Millisecond), len(recs), maxSyncs, worst, worstAt, worstStart, strictTiming())
 	if !strictTiming() {
-		if tolerant := int(span/(DefaultFlushInterval/2)) + 3; len(recs) > tolerant {
-			t.Errorf("NFR-06 (tolerant): %d fsyncs for %d events over %v, want <= %d", len(recs), n, span, tolerant)
+		maxSyncs = int(span/(DefaultFlushInterval/2)) + 3
+	}
+	tb.Logf("NFR-06 sustained, run %d: %d events over %v, %d fsyncs (max %d), worst append-to-durable %v (event %d), worst append-to-fsync-start %v (strict=%v)",
+		n, events, span.Round(time.Millisecond), len(recs), maxSyncs, worst, worstAt, worstStart, strictTiming())
+	switch {
+	case len(recs) > maxSyncs:
+		tb.Errorf("%s: %d fsyncs for %d events over %v, want <= %d (batched per window; not repeated)",
+			nfr06Label(), len(recs), events, span, maxSyncs)
+	case forceBatchMiss != nil && forceBatchMiss(n):
+		tb.Errorf("%s: %d fsyncs for %d events over %v, want <= %d (batched per window; not repeated) [forced by test seam]",
+			nfr06Label(), len(recs), events, span, maxSyncs)
+	}
+	var reasons []string
+	if strictTiming() {
+		if worst > DefaultFlushInterval {
+			reasons = append(reasons, fmt.Sprintf("want durable <= %v", DefaultFlushInterval))
 		}
-		report := t.Errorf
-		if retry {
-			report = t.Logf
-		}
+	} else {
 		if worstStart >= tolerantStart {
-			report("NFR-06 (tolerant): an fsync started %v after its event, want before %v", worstStart, tolerantStart)
-			stalled = true
+			reasons = append(reasons, fmt.Sprintf("want fsync started before %v", tolerantStart))
 		}
 		if worst > tolerantDurable {
-			report("NFR-06 (tolerant): event %d became durable %v after Append, want <= %v", worstAt, worst, tolerantDurable)
-			stalled = true
+			reasons = append(reasons, fmt.Sprintf("want durable <= %v", tolerantDurable))
 		}
-		return stalled
 	}
-	if len(recs) > maxSyncs {
-		t.Errorf("NFR-06: %d fsyncs for %d events over %v, want <= %d (batched per 100 ms window)", len(recs), n, span, maxSyncs)
-	}
-	if worst > DefaultFlushInterval {
-		t.Errorf("NFR-06: event %d became durable %v after Append, want <= %v", worstAt, worst, DefaultFlushInterval)
-	}
-	return false
+	return missText(n, fmt.Sprintf("event %d durable %v after Append, an fsync started %v after its event", worstAt, worst, worstStart), reasons)
 }

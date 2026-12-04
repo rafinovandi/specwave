@@ -308,7 +308,22 @@ jobs:
         run: pnpm --dir web install --frozen-lockfile
 
       # Chromium at the version pinned by @playwright/test in the lockfile.
-      - name: Install Chromium for Playwright
+      # Time-boxed (harden-ci-timing-flakes): a slow apt mirror once took
+      # 27 minutes here, so attempt 1 may run 8 minutes and fail, and
+      # attempt 2 runs only when it did not succeed. The job limit stays 60.
+      # scripts/releasecheck TestBrowserChecksInstallBounded checks these steps.
+      - name: Let apt retry downloads
+        run: echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-specwave-ci
+
+      - name: Install Chromium for Playwright (attempt 1)
+        id: chromium1
+        timeout-minutes: 8
+        continue-on-error: true
+        run: pnpm --dir web exec playwright install --with-deps chromium
+
+      - name: Install Chromium for Playwright (attempt 2)
+        if: steps.chromium1.outcome != 'success'
+        timeout-minutes: 12
         run: pnpm --dir web exec playwright install --with-deps chromium
 
       - name: Build static binary
