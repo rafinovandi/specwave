@@ -75,6 +75,12 @@ type IngestOptions struct {
 	steerMode    steer.Mode                // delivery mode; the server always uses steer.Direct (internal/steer doc)
 	pauseTick    time.Duration             // pause expiry sweep period; zero means pauseSweepEvery
 	beforeHold   func()                    // runs between submitting a held event and holding it
+
+	// maxSessions is pipeline.Options.MaxSessions; zero means the default.
+	maxSessions int
+	// steerSubmit stands in for pipeline.Submit in steering's agent.resume
+	// commits (steering.submit); it gets the real Submit to call.
+	steerSubmit func(e event.Event, submit func(event.Event) bool) bool
 }
 
 // Ingest is the hook-ingest composition: the adapters, the pipeline, and
@@ -240,6 +246,7 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 			rec:     steer.NewRecorder(steer.RecorderOptions{CaptureContent: capture, HashKey: opts.HashKey, Now: now}),
 			holders: steer.NewHolders(),
 			in:      in,
+			submit:  opts.steerSubmit,
 		}
 		recovered = in.steer.recovered
 		// The holder record sees every event folded into a projection, on
@@ -256,6 +263,7 @@ func NewIngest(opts IngestOptions) (*Ingest, error) {
 		Recovered:    recovered,
 		QueueSize:    opts.queueSize,
 		SessionQueue: opts.sessionQueue,
+		MaxSessions:  opts.maxSessions,
 		NoteInterval: opts.noteInterval,
 		Now:          now,
 		Logger:       log,
@@ -321,6 +329,16 @@ func (in *Ingest) observer(next pipeline.Publisher) pipeline.Publisher {
 // events (approval broker, steering queue, I/O enrichers) and for state
 // snapshots.
 func (in *Ingest) Pipeline() *pipeline.Pipeline { return in.pipe }
+
+// submitHook submits one normalized event of a hook. With steering on, an
+// agent.stop or session.end goes through steering.submitHook, which records
+// it as an end in flight in the pause table first.
+func (in *Ingest) submitHook(e event.Event) bool {
+	if in.steer != nil {
+		return in.steer.submitHook(e)
+	}
+	return in.pipe.Submit(e)
+}
 
 // StageRequests returns the coalesced reconcile requests of the stage
 // detector, or nil when stage detection is off. The OpenSpec reconciler
