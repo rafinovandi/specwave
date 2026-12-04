@@ -15,6 +15,7 @@ const (
 	wsaeaddrinuse                  = syscall.Errno(10048)
 )
 
+// processAlive reports whether pid is a running process, whoever owns it.
 func processAlive(pid int) bool {
 	if pid <= 0 {
 		return false
@@ -29,6 +30,15 @@ func processAlive(pid int) bool {
 		return false
 	}
 	return code == stillActive
+}
+
+// serverProcessAlive reports whether pid can be this project's running
+// server for serve, stop, status, and doctor. On Windows it stays the looser
+// processAlive (ADR-071): an elevated server must still be found from a
+// non-elevated shell, and Windows has no zombie state; /healthz must still
+// answer with the pid.
+func serverProcessAlive(pid int) bool {
+	return processAlive(pid)
 }
 
 // ownProcessAlive reports whether pid is a running process whose token user

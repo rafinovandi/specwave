@@ -22,7 +22,9 @@ import (
 
 // inspectServer reads this project's server record and asks the recorded
 // server for /healthz once, without retries, so a down server is reported
-// well within a second.
+// well within a second. The pid counts as alive only as serverProcessAlive
+// says: on Unix a zombie or another user's process is not this project's
+// server, whatever /healthz on the port answers (ADR-071).
 func inspectServer(ctx context.Context, p runtimePaths) (serverInfo, doctor.Server) {
 	var d doctor.Server
 	if path, err := checkRuntimeTree(p); err != nil {
@@ -40,7 +42,7 @@ func inspectServer(ctx context.Context, p runtimePaths) (serverInfo, doctor.Serv
 		return serverInfo{}, d
 	}
 	d.PID, d.Port, d.URL = s.PID, s.Port, s.url()
-	if s.PID <= 0 || s.Port <= 0 || !processAlive(s.PID) {
+	if s.PID <= 0 || s.Port <= 0 || !serverProcessAlive(s.PID) {
 		return s, d
 	}
 	d.Alive = true

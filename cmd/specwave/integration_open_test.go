@@ -112,7 +112,7 @@ func TestBinaryDetachOpen(t *testing.T) {
 	if r3.code != 0 {
 		t.Fatalf("stop: exit %d stderr %q", r3.code, r3.stderr)
 	}
-	waitFor(t, 5*time.Second, "detached server exit", func() bool { return !processAlive(s.PID) })
+	waitFor(t, 5*time.Second, "detached server exit", func() bool { return !pidInUse(s.PID) })
 	if _, err := os.Stat(p.token); !os.IsNotExist(err) {
 		t.Errorf("token file present after stop: %v", err)
 	}

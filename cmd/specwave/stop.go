@@ -44,17 +44,17 @@ func runStop(ctx context.Context, e env, args []string) int {
 		fmt.Fprintf(e.stderr, "%s stop: find pid %d: %v\n", brand.Name, s.PID, err)
 		return exitError
 	}
-	if err := terminate(proc); err != nil && processAlive(s.PID) {
+	if err := terminate(proc); err != nil && serverProcessAlive(s.PID) {
 		fmt.Fprintf(e.stderr, "%s stop: signal pid %d: %v\n", brand.Name, s.PID, err)
 		return exitError
 	}
 	if !waitStopped(p.serverJSON, s.PID, stopWait) {
 		fmt.Fprintf(e.stderr, "%s stop: pid %d did not shut down within %s; killing it\n", brand.Name, s.PID, stopWait)
-		if err := proc.Kill(); err != nil && processAlive(s.PID) {
+		if err := proc.Kill(); err != nil && serverProcessAlive(s.PID) {
 			fmt.Fprintf(e.stderr, "%s stop: kill pid %d: %v\n", brand.Name, s.PID, err)
 			return exitError
 		}
-		if !waitStopped(p.serverJSON, s.PID, killWait) && processAlive(s.PID) {
+		if !waitStopped(p.serverJSON, s.PID, killWait) && serverProcessAlive(s.PID) {
 			fmt.Fprintf(e.stderr, "%s stop: pid %d is still running\n", brand.Name, s.PID)
 			return exitError
 		}
@@ -72,12 +72,13 @@ func runStop(ctx context.Context, e env, args []string) int {
 	return exitOK
 }
 
-// waitStopped waits until the process is gone or has removed its own record,
-// which it does after its listener is closed.
+// waitStopped waits until the process is gone (on Unix also a zombie, which
+// is no longer running) or has removed its own record, which it does after
+// its listener is closed.
 func waitStopped(serverJSON string, pid int, wait time.Duration) bool {
 	deadline := time.Now().Add(wait)
 	for {
-		if !processAlive(pid) || !recordNames(serverJSON, pid) {
+		if !serverProcessAlive(pid) || !recordNames(serverJSON, pid) {
 			return true
 		}
 		if time.Now().After(deadline) {

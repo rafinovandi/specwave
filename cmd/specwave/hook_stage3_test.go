@@ -167,7 +167,7 @@ func TestStage3ForwarderFailsOpen(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		port     string // "none": no server.json; "refused"; "hang"; "dead": fake server, exited pid; "" fake server
+		port     string // "none": no server.json; "refused"; "hang"; "dead": fake server, exited pid; "zombie": fake server, own zombie pid; "" fake server
 		respond  func(http.ResponseWriter, *http.Request)
 		stdin    []byte
 		want     string // exact stdout
@@ -195,6 +195,11 @@ func TestStage3ForwarderFailsOpen(t *testing.T) {
 		// ADR-066; SEC-07, SEC-04): the recorded pid has exited and another
 		// process listening on the port answers allow; nothing is sent.
 		{name: "stale record, dead pid, squatter answers allow", port: "dead", stdin: []byte(permissionRq), respond: write(200, respAllow), wantSent: 0, maxTime: 2600 * time.Millisecond},
+		// The crashed server's pid is an unreaped zombie
+		// (fix-forwarder-zombie-pid, ADR-071; SEC-07, SEC-04): kill(pid, 0)
+		// still succeeds for it, the kernel record on macOS and Linux says
+		// zombie, so nothing is sent. Skipped elsewhere (ownZombiePID).
+		{name: "stale record, own zombie pid, squatter answers allow", port: "zombie", stdin: []byte(permissionRq), respond: write(200, respAllow), wantSent: 0, maxTime: 2600 * time.Millisecond},
 		// Malformed JSON stdin with a server up: forwarded unchanged; the
 		// server's {} is passed through.
 		{name: "malformed JSON stdin", stdin: []byte(`{"hook_event_name":"PostToolUse",`), want: respEmptyObject, wantSent: 1},
@@ -252,9 +257,12 @@ func TestStage3ForwarderFailsOpen(t *testing.T) {
 				case "none":
 				case "dead":
 					pid := exitedPID(t)
-					if processAlive(pid) {
+					if pidInUse(pid) {
 						t.Skipf("pid %d was reused before the check", pid)
 					}
+					writeRuntimeRecord(t, dir, fmt.Sprintf(`{"pid":%d,"host":"127.0.0.1","port":%d}`, pid, srv.port))
+				case "zombie":
+					pid := ownZombiePID(t) // reaped at cleanup
 					writeRuntimeRecord(t, dir, fmt.Sprintf(`{"pid":%d,"host":"127.0.0.1","port":%d}`, pid, srv.port))
 				case "refused":
 					writeRuntimeFile(t, dir, "127.0.0.1", refused)
