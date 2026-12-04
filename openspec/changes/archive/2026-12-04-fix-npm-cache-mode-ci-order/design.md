@@ -6,7 +6,7 @@ Three programs share one cached binary, `${XDG_CACHE_HOME:-$HOME/.cache}/specwav
 
 - All three create the folders `0700` and refuse an existing `specwave/` or `<version>/` folder that is a link, belongs to someone else, or is writable by group or others (`checkPrivateDir`, `private_dir`, `Test-PrivateDir`).
 - All three `chmod` the verified download `0755` before the rename (`npm/lib/launcher.js` around line 246, `bin/specwave` line 284, `bin/specwave.ps1` line 340). The npm launcher also `chmod`s a cached file `0755` when it has no execute bit (line 195).
-- None looks at the mode or the owner of a cached file. The checks on a cache hit are "regular file, not a link" and the SHA-256. The download temp file is `0600` (npm `download.js`, `mktemp`, `FileMode.CreateNew`).
+- None looks at the mode or the owner of a cached file. The checks on a cache hit are "regular file, not a link" and the SHA-256. The download temp file is `0600` from npm `download.js` and `mktemp` (Corrected 2026-12-04, archive docs sweep: the `FileMode.CreateNew` temp file of `bin/specwave.ps1` under `pwsh` off Windows is .NET's default `0666` masked by the umask, `0644` under umask `022`, inside the version folder already checked to be this user's `0700` folder).
 - ARCHITECTURE §10 step 4 says "Then `chmod 0755`", and the §11 threat row says "The cache directory is `0700`, the binary `0755`". ADR-029 and ADR-046 do not state the file mode.
 
 A folder with mode `0755` that the user owns still blocks other users from writing new names, but it does not stop them from writing into an existing file whose own mode allows it. Verifying a hash and then executing is a time-of-check to time-of-use pair; a file that others can write widens that window to anyone with an open handle.
@@ -184,7 +184,7 @@ What each part reads or writes. No `events.jsonl`, `meta.json`, `server.json`, `
 flowchart LR
   pins[("npm/checksums.json and bin/checksums.txt")] --> launchers["npm and plugin launchers"]
   launchers <--> bin[("cache file, mode 0700, in a 0700 folder")]
-  launchers -. "temp .specwave.download.*, mode 0600, removed on every path" .-> tmp[("cache folder")]
+  launchers -. "temp .specwave.download.*, mode 0600 (pwsh off Windows: umask), removed on every path" .-> tmp[("cache folder")]
   webdist[("web/dist-export and internal/web/bundle/export/dist/export.html: git-ignored build output")] --> test["TestExportTemplate"]
   placeholder[("internal/web/bundle/export/placeholder/export.html: committed")] -. "only without a build, and then not in strict mode" .-> test
 ```
