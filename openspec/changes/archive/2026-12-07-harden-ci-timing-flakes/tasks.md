@@ -150,8 +150,9 @@
       - Neither run printed a `repeating once` line.
     - (g) Forwarder budget set to `time.Microsecond`: `go test ./cmd/specwave/` exit 1, `NFR-01 (design measure, strict=true): missed on both runs: first run forwarder p99 = 17.191833ms, want < 1µs; repeat forwarder p99 = 18.649125ms, want < 1µs`.
     - (h) The loop condition from before this change (`for env.hub.Stats().Evicted == 0`), run against the stage 3 test `TestStreamStalledClientWriteDeadlineEnds_NFR05`: exit 1, `stalled stream neither evicted nor ended by its write deadline within 30.000048042s`. This is the failure mode of #73. Restored: `ok`.
-- [ ] 5.4 On the PR's own CI run, record the `browser checks` step timings (attempt 1 time, attempt 2 skipped) and that `go.mod minimum Go` and `lint and test` passed. Verified by the run URL and step times in this line.
+- [x] 5.4 On the PR's own CI run, record the `browser checks` step timings (attempt 1 time, attempt 2 skipped) and that `go.mod minimum Go` and `lint and test` passed. Verified by the run URL and step times in this line.
   - Open at stage 3 (2026-12-04): there is no PR yet.
+  - PR #75, head `ac9dfbd`, `pull_request` run https://github.com/santekno/specwave/actions/runs/47316996391 (attempt 1, success; recorded at archive, 2026-12-07). `browser checks`: "Let apt retry downloads" 10:33:30 to 10:33:30, "Install Chromium for Playwright (attempt 1)" success 10:33:30 to 10:33:51 (21 s), "(attempt 2)" skipped. `go.mod minimum Go` and `lint and test`: success, no rerun. The `push` run 47316982945 also passed. Squash-merged 2026-12-04T11:18:57Z as `ca3c2b0`.
 - [x] 5.5 Scenario-to-test table: one row per delta scenario of `specs/release-artifacts/spec.md`, naming the test or CI evidence that covers it. Verified by every scenario having a row.
   - The table is at the top of group 7: 10 rows for the 10 scenarios (stage 3, 2026-12-04).
 
@@ -302,14 +303,15 @@ Stage 3 addition (2026-12-04):
   - `git status -sb` shows `## change/harden-ci-timing-flakes...origin/main [ahead 1, behind 2]`. `origin/main` moved to `aeb6fbd` (#73, #74) after the branch point `a3b759a`.
     - `git merge-tree --write-tree origin/main HEAD` conflicts only in `openspec/ROADMAP.md`: their rows 49 and 50 and this change's row 52 sit at the same place. `docs/TRD.md` and `docs/ARCHITECTURE.md` auto-merge.
     - Bring the branch up to date before the PR and keep all three rows. This step does not rebase.
-- [ ] 7.4 Archive only after the gate returns ship and the PR is merged:
+- [x] 7.4 Archive only after the gate returns ship and the PR is merged:
   1. Docs-keeper archive sweep.
   2. `openspec validate harden-ci-timing-flakes --strict`.
   3. `openspec archive harden-ci-timing-flakes`, which merges the `release-artifacts` delta.
   4. Check the main spec keeps a real Purpose.
   5. Mark ROADMAP row 52 archived with the date.
-- [ ] 7.5 Cleanup:
+- [x] 7.5 Cleanup:
   1. Remove scratch copies of task 3.2.
   2. Remove the worktree `.claude/worktrees/harden-ci-timing-flakes` once it is clean and its branch is merged (`git merge-base --is-ancestor`).
   3. Delete the local branch, run `git worktree prune`, and check `git worktree list` and `lsof -nP -i :4777`.
   4. Record what was removed.
+  - Done at archive (2026-12-07, branch `chore/archive-batch8`): PR #75 merged as `ca3c2b0` after the gate returned ship. Docs-keeper sweep: no amendments. `openspec validate harden-ci-timing-flakes --strict` valid, then `openspec archive` merged the `release-artifacts` delta; the main spec keeps its Purpose; ROADMAP row 52 marked archived. Cleanup on 2026-12-04 after the merge: head `ac9dfbd` equal to the PR head, PR `MERGED`, worktree clean, then `git worktree remove .claude/worktrees/harden-ci-timing-flakes` and `git branch -D change/harden-ci-timing-flakes`; the remote branch is kept. Task 3.2's scratch copies lived in the session scratchpad only. No server was started by this change.

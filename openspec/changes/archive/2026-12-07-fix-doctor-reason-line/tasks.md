@@ -97,7 +97,7 @@
 
 ## 6. Review
 
-- [x] 6.1 Stage 5 gate (moderate + security follow-up): `specwave-qa-engineer` (acceptance against the eight delta scenarios, test evidence) and `specwave-security-reviewer` (SEC-05 reason text: no space, control, layout, or non-ASCII character in a shown name, no raw name through an error cause, the fix line unchanged, `CGO_ENABLED=0`, no new dependency) on one stable snapshot; verify both return ship and the reviewer ends with `VERDICT: pass`
+- [x] 6.1 Stage 5 gate (moderate + security follow-up): `specwave-qa-engineer` (acceptance against the ten delta scenarios, test evidence) and `specwave-security-reviewer` (SEC-05 reason text: no space, control, layout, or non-ASCII character in a shown name, no raw name through an error cause, the fix line unchanged, `CGO_ENABLED=0`, no new dependency) on one stable snapshot; verify both return ship and the reviewer ends with `VERDICT: pass`
   - Stage 5 QA (2026-12-04, `specwave-qa-engineer`, snapshot 8736da6, `origin/main` bb024c8 + 1, clean): verdict **do-not-ship** (F2 below). `git ls-remote origin refs/heads/main` still gives bb024c8, so row 47 has not landed and `TestFixShellParse` does not exist yet.
     - Reruns, all pass:
       - `openspec validate fix-doctor-reason-line --strict`: valid.
@@ -107,7 +107,7 @@
       - The CLI seam of task 4.1: 90 checks, 0 failed.
       - Fuzz ran 25 s each in a `git archive` copy of the snapshot, so no corpus was written to the worktree. `FuzzShownName`: 7,477,186 execs. Scratch fuzzers for `causeText`: 8,021,817 execs; for `errorCause` and `refusedReason`: 8,157,382 execs. The only failure is N2 below.
       - 0 secret-shaped literals in the 1,238 added lines. The three new Go files are ASCII only. `go.mod`, `go.sum`, `checks_test.go`, `fixparse*`, and the logo files are unchanged.
-    - All eight delta scenarios are met at the check level: the stage 3 table, plus the binary seam for each scenario. N4 rewords one clause.
+    - All ten delta scenarios are met at the check level: the stage 3 table, plus the binary seam for each scenario. N4 rewords one clause.
     - F2, blocking (requirement level, owner `specwave-go-backend`): the port check does not meet the requirement "A reason shows a runtime entry's name safely" (`specs/cli-diagnostics/spec.md:6`), nor the clause this change adds to TRD §7.1 (`docs/TRD.md:346`) and ARCHITECTURE §15 (`docs/ARCHITECTURE.md:1359`).
       - Cause: `cmd/specwave/doctor.go:71` appends `cfgErr` with `%v`. A project-file error names `<absolute project path>/.specwave/config.yaml` (`internal/config/config.go:294`, `Origin`) and quotes the value with `strconv.Quote` (`internal/config/load.go:276`, `:285`), which keeps spaces and printable non-ASCII.
       - Reproduced in a scratch copy with the port probe faked, so no port was dialled:
@@ -193,3 +193,7 @@ Finding F1 (stage 3, requirement level; owner `specwave-go-backend` with the orc
 - Cleanup: remove this change's worktree (clean, merged), its local branch, the scratch project, and the scratch build output. Keep the PR body and commit message. Verify with `git worktree list` and `lsof -i :4777`.
 
 - Docs evidence (2026-12-04): README.md row 110, TRD §7.1, and ARCHITECTURE §15 amended and agree; CLAUDE.md, RESEARCH, LOGO, CONFIG, skills: no drift; ROADMAP row 49 present once, no ADR or TRD risk added (last ADR is ADR-066); `git diff --stat -- assets/logo docs/LOGO.md` empty; `openspec validate fix-doctor-reason-line --strict` valid.
+
+## Archive (2026-12-07)
+
+- [x] A.1 Final-state security review on main `a78485b` (after #73 to #76): `specwave-security-reviewer` ended `VERDICT: pass`, nits only. At archive the delta was narrowed to what the gates checked: the no-project-path sentence reads "A non-probe reason" (the `claude` and `openspec` probe-failure reasons stay out of scope, proposal), the configuration-error scenario names a key that makes the file fail to load (an unknown key is only a warning that doctor discards), and tasks 6.1 and stage 5 now say ten scenarios. Follow-ups, not fixed here: `specwave status` prints the read error with `%v` (`cmd/specwave/status.go:67`); probe-failure reasons can hold a path under PATH and blank-looking non-space characters (`internal/doctor/checks.go:123`, `:155`). Docs sweep: no amendments.
