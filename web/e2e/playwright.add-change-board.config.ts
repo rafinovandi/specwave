@@ -19,6 +19,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import { join } from 'node:path';
 import { outRoot } from './support/server';
+import { recording } from './support/recording';
 
 const out = outRoot('add-change-board');
 const desktop = { width: 1280, height: 800 };
@@ -41,9 +42,7 @@ export default defineConfig({
     ['json', { outputFile: join(out, 'results.json') }],
   ],
   use: {
-    screenshot: { mode: 'on', fullPage: true },
-    video: 'retain-on-failure',
-    trace: 'retain-on-failure',
+    ...recording(),
     locale: 'en-US',
     timezoneId: 'UTC',
   },

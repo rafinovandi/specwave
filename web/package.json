@@ -15,7 +15,9 @@
     "tokens:diff-prototype": "node scripts/tokens.mjs --diff-prototype",
     "build": "node scripts/tokens.mjs && tsc --noEmit && vite build && node scripts/check-dist.mjs && node scripts/stage-embed.mjs && vite build --config vite.export.config.ts && node scripts/build-export.mjs",
     "test": "node scripts/tokens.mjs --check && vitest run",
-    "lint": "node scripts/lint.mjs && tsc --noEmit && node scripts/tokens.mjs --check"
+    "lint": "node scripts/lint.mjs && tsc --noEmit && node scripts/tokens.mjs --check",
+    "e2e:plan": "node scripts/e2e-shard.mjs plan --shards 20",
+    "e2e:coverage": "node scripts/e2e-shard.mjs coverage --plan plan.json"
   },
   "dependencies": {
     "preact": "^10.29.8"

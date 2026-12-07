@@ -301,7 +301,9 @@ func TestWorkflowsPinned(t *testing.T) {
 	}
 }
 
-// The release workflow runs on version tags only; CI never runs on tags.
+// The release workflow runs on version tags only. CI runs on pull requests,
+// on pushes to main and when release.yml calls it, never on tags or on pushes
+// to other branches (release-artifacts › CI runs once per change).
 func TestWorkflowTriggers(t *testing.T) {
 	rel := yamlMap(t, ".github/workflows/release.yml")
 	on := asMap(t, rel["on"], "release.yml on")
@@ -323,12 +325,44 @@ func TestWorkflowTriggers(t *testing.T) {
 
 	ci := yamlMap(t, ".github/workflows/ci.yml")
 	cion := asMap(t, ci["on"], "ci.yml on")
-	cipush := asMap(t, cion["push"], "ci.yml on.push")
-	if _, ok := cipush["tags"]; ok || cipush["branches"] == nil {
-		t.Errorf("ci.yml on.push = %v, want branches and no tags", cipush)
+	var events []string
+	for k := range cion {
+		events = append(events, k)
 	}
-	if _, ok := cion["workflow_call"]; !ok {
-		t.Error("ci.yml must be callable (workflow_call) so release.yml runs the same gates")
+	sort.Strings(events)
+	if want := []string{"pull_request", "push", "workflow_call"}; !slices.Equal(events, want) {
+		t.Errorf("ci.yml on has %v, want exactly %v", events, want)
+	}
+	cipush := asMap(t, cion["push"], "ci.yml on.push")
+	if len(cipush) != 1 || cipush["branches"] == nil {
+		t.Errorf("ci.yml on.push = %v, want branches only (no tags, no paths)", cipush)
+	} else if b := strs(t, cipush["branches"], "ci.yml on.push.branches"); !slices.Equal(b, []string{"main"}) {
+		t.Errorf("ci.yml on.push.branches = %q, want [main]: a branch push runs CI through its pull request", b)
+	}
+	if pr := cion["pull_request"]; pr != nil {
+		t.Errorf("ci.yml on.pull_request = %v, want no filter (the browser filter is a job, so the check always reports)", pr)
+	}
+	call, ok := cion["workflow_call"].(map[string]any)
+	if !ok {
+		t.Fatal("ci.yml must be callable (workflow_call) so release.yml runs the same gates")
+	}
+	inputs := asMap(t, call["inputs"], "ci.yml on.workflow_call.inputs")
+	for _, in := range []string{"require-demo", "strict-pins"} {
+		i, ok := inputs[in].(map[string]any)
+		if !ok || i["type"] != "boolean" || i["default"] != false {
+			t.Errorf("ci.yml workflow_call input %s = %v, want a boolean defaulting to false", in, inputs[in])
+		}
+	}
+
+	gates := asMap(t, asMap(t, rel["jobs"], "release.yml jobs")["gates"], "release.yml jobs.gates")
+	if gates["uses"] != "./.github/workflows/ci.yml" {
+		t.Errorf("release.yml gates uses %v, want ./.github/workflows/ci.yml", gates["uses"])
+	}
+	with := asMap(t, gates["with"], "release.yml jobs.gates.with")
+	for _, in := range []string{"require-demo", "strict-pins"} {
+		if _, ok := with[in]; !ok {
+			t.Errorf("release.yml gates does not pass %s", in)
+		}
 	}
 }
 

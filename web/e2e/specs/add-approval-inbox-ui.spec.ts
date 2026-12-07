@@ -1145,7 +1145,9 @@ test('approval-inbox › Request arrives with reduced motion', { tag: ['@NFR-09'
       // A command card also names the arguments caution (Approve allows every argument, not only the command).
       const said = `${msg('inbox.announce')}: Bash, ${SUB_LABEL}. ${msg('inbox.args')}`;
       await expect(live).toHaveText(said);
-      expect(rec.announced.filter((a) => a.text === said), 'announced once').toHaveLength(1);
+      // Read the recorder again: the snapshot above can predate the live region's update when no step screenshot slows the test (CI records only on failure).
+      const announced = (await recorded(page)).announced;
+      expect(announced.filter((a) => a.text === said), 'announced once').toHaveLength(1);
       await scanView('reduced motion, one pending request');
     });
 
