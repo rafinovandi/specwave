@@ -45,7 +45,25 @@ type Fixtures = {
 /** Waits for fonts and for any running transition or animation to finish. */
 export async function settle(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  // Wait for a quiet spell, not one quiet frame: a part that mounts a frame later (an approval card
+  // fading in after a replay jump) starts its animation after a single check has already passed.
+  await page.evaluate(() => {
+    (window as unknown as { __swQuietSince?: number }).__swQuietSince = undefined;
+  });
+  await page.waitForFunction(
+    () => {
+      const w = window as unknown as { __swQuietSince?: number };
+      const now = performance.now();
+      if (document.getAnimations().some((a) => a.playState === 'running')) {
+        w.__swQuietSince = undefined;
+        return false;
+      }
+      w.__swQuietSince ??= now;
+      return now - w.__swQuietSince >= 250;
+    },
+    undefined,
+    { polling: 'raf' },
+  );
 }
 
 export const test = base.extend<Fixtures>({
