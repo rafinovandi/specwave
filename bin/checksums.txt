@@ -1,15 +1,14 @@
-# Pinned SHA-256 checksums of the specwave release binaries.
+# Pinned SHA-256 checksums of the specwave release binaries, version 0.1.0-rc.1.
 #
-# bin/specwave and bin/specwave.ps1 refuse to run a downloaded or cached
-# binary whose SHA-256 differs from its line here. scripts/pin-checksums.sh
-# writes this file before the tag, from the checksums.txt of CI's
-# release-candidate snapshot; the release job only verifies that every built
-# binary matches its pin (ADR-039). Never edit it by hand.
+# bin/specwave and bin/specwave.ps1 refuse to run a downloaded or cached binary
+# whose SHA-256 differs from its line here. Written by scripts/pin-checksums.sh
+# before the tag, from the checksums.txt of CI's release-candidate snapshot;
+# the release job only verifies the pins (ADR-039). Never edit it by hand.
 #
 # Format: one "<64 lowercase hex>  <asset>" line per release binary, the same
 # line format as GoReleaser's checksums.txt. Lines starting with # are ignored.
-# Asset names: specwave_<version>_<os>_<arch>, with .exe for windows, for
-# darwin/arm64, darwin/amd64, linux/amd64, linux/arm64 and windows/amd64 (FR-03).
-#
-# No release has been published yet, so no binary is pinned and the launchers
-# exit 0 with "no pinned checksum" until the first release fills this file.
+e032afe4669ba94d7393791d073ec3cd88c259e3ac467856ff1c22932cb91979  specwave_0.1.0-rc.1_darwin_arm64
+6e883f3792e0de3d336fba7b33b7c0cf3c8aecf468b6bde128d9e5c014b896a2  specwave_0.1.0-rc.1_darwin_amd64
+908fd274c2a428f84ff2ad1672bb4f033dade8fca48b3618c4e3ec8b432a3a2a  specwave_0.1.0-rc.1_linux_amd64
+a011baede2a8babbc6ee3475fda3f70a9435413b8dcba7a830d599898915d4fb  specwave_0.1.0-rc.1_linux_arm64
+6c99fa51485df6b968f8c74a40972709b60b09d4e89583b42e06ead0bea1ed7e  specwave_0.1.0-rc.1_windows_amd64.exe

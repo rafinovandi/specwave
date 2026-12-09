@@ -1,4 +1,10 @@
 {
   "version": "0.1.0-rc.1",
-  "assets": {}
+  "assets": {
+    "specwave_0.1.0-rc.1_darwin_arm64": "e032afe4669ba94d7393791d073ec3cd88c259e3ac467856ff1c22932cb91979",
+    "specwave_0.1.0-rc.1_darwin_amd64": "6e883f3792e0de3d336fba7b33b7c0cf3c8aecf468b6bde128d9e5c014b896a2",
+    "specwave_0.1.0-rc.1_linux_amd64": "908fd274c2a428f84ff2ad1672bb4f033dade8fca48b3618c4e3ec8b432a3a2a",
+    "specwave_0.1.0-rc.1_linux_arm64": "a011baede2a8babbc6ee3475fda3f70a9435413b8dcba7a830d599898915d4fb",
+    "specwave_0.1.0-rc.1_windows_amd64.exe": "6c99fa51485df6b968f8c74a40972709b60b09d4e89583b42e06ead0bea1ed7e"
+  }
 }
