@@ -1,5 +1,5 @@
 {
-  "description": "Specwave, command-hook variant: every event goes through the specwave hook forwarder, run from the project root ($CLAUDE_PROJECT_DIR) and reading the server port from .specwave/run/server.json there, so any port works. Every hook fails open.",
+  "description": "Specwave, command-hook variant: every event goes through the specwave hook forwarder, run from the project root ($CLAUDE_PROJECT_DIR) and reading the server port from .specwave/run/server.json there, so any port works. UserPromptSubmit also starts the server in the background, for a session whose SessionStart hook did not run (plugin installed mid-session). Every hook fails open.",
   "hooks": {
     "SessionStart": [
       {
@@ -9,7 +9,14 @@
       }
     ],
     "SessionEnd": [ { "hooks": [ { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 } ] } ],
-    "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 } ] } ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 },
+          { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" serve --detach --quiet </dev/null >/dev/null 2>&1 || true", "async": true }
+        ]
+      }
+    ],
     "UserPromptExpansion": [ { "hooks": [ { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 } ] } ],
     "PreToolUse": [ { "hooks": [ { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 } ] } ],
     "PostToolUse": [ { "hooks": [ { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 } ] } ],

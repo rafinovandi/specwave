@@ -1,5 +1,5 @@
 {
-  "description": "Specwave: start the local dashboard server and send hook events to it. SessionStart and SessionEnd go through the specwave hook forwarder, every other event is an HTTP hook. Every hook fails open.",
+  "description": "Specwave: start the local dashboard server and send hook events to it. SessionStart and SessionEnd go through the specwave hook forwarder, every other event is an HTTP hook. UserPromptSubmit also starts the server in the background, for a session whose SessionStart hook did not run (plugin installed mid-session). Every hook fails open.",
   "hooks": {
     "SessionStart": [
       {
@@ -9,7 +9,14 @@
       }
     ],
     "SessionEnd": [ { "hooks": [ { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" hook || true", "timeout": 3 } ] } ],
-    "UserPromptSubmit": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 },
+          { "type": "command", "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; \"$CLAUDE_PLUGIN_ROOT/bin/specwave\" serve --detach --quiet </dev/null >/dev/null 2>&1 || true", "async": true }
+        ]
+      }
+    ],
     "UserPromptExpansion": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
     "PreToolUse": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],
     "PostToolUse": [ { "hooks": [ { "type": "http", "url": "http://127.0.0.1:4777/v1/hooks/claude-code", "timeout": 2 } ] } ],

@@ -193,16 +193,21 @@ func TestServeWritesRuntimeFile(t *testing.T) {
 		}
 	}
 	// No temp files left behind by the atomic writes. hash_key is the
-	// content-hash key (add-hook-ingest), mode 0600.
+	// content-hash key (add-hook-ingest), serve.lock the start lock
+	// (start-server-on-first-prompt), both mode 0600.
 	entries, _ := os.ReadDir(p.run)
 	for _, ent := range entries {
-		if ent.Name() != "server.json" && ent.Name() != "token" && ent.Name() != "hash_key" {
+		switch ent.Name() {
+		case "server.json", "token", "hash_key", "serve.lock":
+		default:
 			t.Errorf("unexpected file %s in run/", ent.Name())
 		}
 	}
 	if runtime.GOOS != "windows" {
-		if m := fileMode0(t, p.hashKey); m != fileMode {
-			t.Errorf("hash_key mode = %o, want %o", m, fileMode)
+		for _, f := range []string{p.hashKey, p.startLock} {
+			if m := fileMode0(t, f); m != fileMode {
+				t.Errorf("%s mode = %o, want %o", filepath.Base(f), m, fileMode)
+			}
 		}
 	}
 

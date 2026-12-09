@@ -59,8 +59,19 @@ func runServe(ctx context.Context, e env, args []string) int {
 		fmt.Fprintf(e.stderr, "%s serve: %v\n", brand.Name, err)
 		return exitError
 	}
+	// One start at a time per project (startlock.go): the record check, the
+	// bind, server.json, and the first /healthz answer happen under the
+	// lock, so an overlapping start finds the winner's live record and
+	// attaches, whatever the port (port 0 included).
+	release, err := acquireStartLock(ctx, paths)
+	if err != nil {
+		reportStartLockError(e, err)
+		return exitError
+	}
+	defer release()
 	switch s, st := runningServer(ctx, paths); st {
 	case recordLive:
+		release()
 		return attach(ctx, e, paths, s, opts)
 	case recordKept:
 		fmt.Fprintf(e.stderr, "%s serve: %s\n", brand.Name, keptRecordReason())
@@ -69,9 +80,12 @@ func runServe(ctx context.Context, e env, args []string) int {
 		return exitError
 	}
 	if opts.detach {
+		// The detached child takes the lock itself; holding it here would
+		// make the child wait out startLockWait.
+		release()
 		return serveDetached(ctx, e, paths, opts)
 	}
-	return serveForeground(ctx, e, paths, opts, cfg, warnings)
+	return serveForeground(ctx, e, paths, opts, cfg, warnings, release)
 }
 
 // wantOpen decides whether serve prints and opens the dashboard link (user
@@ -286,11 +300,16 @@ func openRunning(ctx context.Context, e env, paths runtimePaths, s serverInfo) i
 	return exitOK
 }
 
-func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveOptions, cfg config.Config, warnings []config.Warning) int {
+// serveForeground runs the server in this process. It holds the start lock
+// (release, idempotent) until the server is serving, so a start that waited
+// for the lock finds a record whose /healthz answers.
+func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveOptions, cfg config.Config, warnings []config.Warning, release func()) int {
+	defer release()
 	addr := net.JoinHostPort(opts.host, strconv.Itoa(opts.port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		if addrInUse(err) {
+			release()
 			return reportConflict(ctx, e, paths, opts)
 		}
 		fmt.Fprintf(e.stderr, "%s serve: listen on %s: %v\n", brand.Name, addr, err)
@@ -369,6 +388,9 @@ func serveForeground(ctx context.Context, e env, paths runtimePaths, opts serveO
 	})
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
+	// The listener is bound and accepting, server.json names it, and Serve
+	// runs: a start waiting for the lock now attaches to this server.
+	release()
 
 	logger.Info("server started", "addr", ln.Addr().String(), "pid", pid, "version", version)
 	if !opts.quiet {

@@ -30,6 +30,7 @@ type runtimePaths struct {
 	serverLog  string
 	token      string // plaintext token for an attaching serve --open (0600)
 	hashKey    string // per-store content-hash key (0600), kept across restarts
+	startLock  string // OS file lock serializing starts (0600), never removed (startlock.go)
 }
 
 func pathsFor(projectDir string) runtimePaths {
@@ -42,6 +43,7 @@ func pathsFor(projectDir string) runtimePaths {
 		serverLog:  filepath.Join(run, "server.log"),
 		token:      filepath.Join(run, "token"),
 		hashKey:    filepath.Join(run, "hash_key"),
+		startLock:  filepath.Join(run, "serve.lock"),
 	}
 }
 
@@ -52,7 +54,8 @@ func pathsFor(projectDir string) runtimePaths {
 //
 // An existing .specwave/ or run/ that is a symlink, not a directory, or not
 // owned by this user is refused, and so is a server.json, server.log, or
-// token that is a symlink or not an owned regular file (safefs.go).
+// token, hash_key, or serve.lock that is a symlink or not an owned regular
+// file (safefs.go).
 func ensureRuntimeDir(projectDir string) (runtimePaths, error) {
 	p := pathsFor(projectDir)
 	created := false

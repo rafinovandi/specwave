@@ -222,7 +222,9 @@ at once; the server keeps going in memory, banner on, export off, until restart.
 lists recorded sessions only (`{"sessions":[]}` for a store unusable since open).
 `.specwave/run/server.json` holds pid, host, port,
 `token_hash`, started_at, version (`0600`); `.specwave/run/token` holds this start's token for
-`serve --open` (`0600`, removed on stop). `store.capture_content: false` keeps only
+`serve --open` (`0600`, removed on stop); `.specwave/run/serve.lock` (`0600`, empty, never removed) is the
+OS lock that serializes starts of one project, so overlapping starts leave one server even on port 0 (a
+file system without advisory locks starts unlocked, never fails). `store.capture_content: false` keeps only
 hashes and lengths of prompts, tool I/O, and message bodies, applied in the adapter (ARCH §9). Every
 `K_hash` is HMAC-SHA-256 under a per-store random key (`Options.HashKey`, created by
 `serve` in `.specwave/run/hash_key`, `0600`, kept across restarts); no key or a key shorter than 32 bytes means no hash, never plain SHA-256. Capture on

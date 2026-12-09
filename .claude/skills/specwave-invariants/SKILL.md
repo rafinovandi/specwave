@@ -15,6 +15,7 @@ needs to break one stops and asks the user for an explicit decision. Never work 
    - Body is empty or a JSON object. Never a non-JSON non-empty body.
    - Malformed payload gets `{}` plus a `note` event.
    - Full ingest queue drops and counts; never slows the handler.
+   - While no server listens, Claude Code may show its own non-blocking `hook failed` notice per HTTP hook; the agent is never blocked or altered (FR-06, ADR-075).
    - Observational hooks answer in < 20 ms p99 (NFR-01).
    - `specwave hook` (the command-hook forwarder, ADR-028) always exits 0, prints only an empty body or
      one JSON object (never `continue: false`, `updatedInput`, `updatedPermissions`), dials

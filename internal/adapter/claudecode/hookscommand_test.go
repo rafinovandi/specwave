@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -130,8 +131,14 @@ func TestHooksCommandCoversFR10(t *testing.T) {
 	}
 }
 
+// startCommand is the second UserPromptSubmit handler of both hooks files: it
+// starts the server for a session whose SessionStart hook never ran, with
+// stdin closed and all output discarded, and never forwards (ADR-075).
+var startCommand = projectCd + `"$CLAUDE_PLUGIN_ROOT/bin/` + brand.Name + `" serve --detach --quiet </dev/null >/dev/null 2>&1 || true`
+
 // TestHooksCommandHandlers checks every handler: a command hook through the
 // forwarder, the right timeout, and nothing the contract forbids.
+// UserPromptSubmit also has the start command, after its forwarder.
 func TestHooksCommandHandlers(t *testing.T) {
 	hf := commandHooks(t)
 	for ev, groups := range hf.Hooks {
@@ -140,9 +147,16 @@ func TestHooksCommandHandlers(t *testing.T) {
 			continue
 		}
 		g := groups[0]
-		if len(g.Hooks) != 1 {
-			t.Errorf("%s: %d handlers, want 1 (handlers of one event run in parallel)", ev, len(g.Hooks))
+		handlers := 1
+		if ev == "UserPromptSubmit" {
+			handlers = 2
+		}
+		if len(g.Hooks) != handlers {
+			t.Errorf("%s: %d handlers, want %d (handlers of one event run in parallel)", ev, len(g.Hooks), handlers)
 			continue
+		}
+		if ev == "UserPromptSubmit" {
+			checkStartCommand(t, g.Hooks[1])
 		}
 		h := g.Hooks[0]
 		if typ := rawString(t, h["type"]); typ != "command" {
@@ -200,6 +214,29 @@ func checkSessionStart(t *testing.T, h hookHandler, cmd string) {
 	}
 }
 
+// checkStartCommand asserts the UserPromptSubmit start handler: exactly
+// type, command and async, and the start command. No timeout (an async hook
+// ignores it) and no once (ignored outside skill frontmatter, hooks/README.md).
+func checkStartCommand(t *testing.T, h hookHandler) {
+	t.Helper()
+	if typ := rawString(t, h["type"]); typ != "command" {
+		t.Errorf("UserPromptSubmit start handler: type %q, want command", typ)
+	}
+	for k := range h {
+		switch k {
+		case "type", "command", "async":
+		default:
+			t.Errorf("UserPromptSubmit start handler: unexpected key %q", k)
+		}
+	}
+	if raw := h["async"]; string(raw) != "true" {
+		t.Errorf("UserPromptSubmit start handler: async = %s, want true", raw)
+	}
+	if cmd := rawString(t, h["command"]); cmd != startCommand {
+		t.Errorf("UserPromptSubmit start handler: command %q, want %q", cmd, startCommand)
+	}
+}
+
 func TestHooksCommandForbiddenContent(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(hooksDir, "hooks.command.json"))
 	if err != nil {
@@ -214,10 +251,10 @@ func TestHooksCommandForbiddenContent(t *testing.T) {
 
 // TestHooksCommandMirrorsHooksJSON asserts that hooks.json and
 // hooks.command.json register the same events with the same matchers, and
-// that every command hook in hooks.json (SessionStart, SessionEnd) is the
-// same command in hooks.command.json, so the two wirings start the server
-// and forward from the same directory. It skips while hooks/hooks.json is
-// absent from a branch.
+// that every command hook in hooks.json (SessionStart, SessionEnd, the
+// UserPromptSubmit start command) is an identical handler in
+// hooks.command.json, so the two wirings start the server and forward from
+// the same directory. It skips while hooks/hooks.json is absent from a branch.
 func TestHooksCommandMirrorsHooksJSON(t *testing.T) {
 	cmdHooks := commandHooks(t)
 	httpHooks, ok := loadHooksFile(t, "hooks.json")
@@ -235,10 +272,45 @@ func TestHooksCommandMirrorsHooksJSON(t *testing.T) {
 		if len(want) == 0 {
 			continue
 		}
-		if got := commandsOf(t, cmdHooks.Hooks[ev]); !slices.Equal(got, want) {
+		got := commandsOf(t, cmdHooks.Hooks[ev])
+		if ev == "UserPromptSubmit" {
+			// hooks.command.json forwards this event by command too; the
+			// start command is the one both files share.
+			got = slices.DeleteFunc(got, func(c string) bool { return c == projectCd+forwarderCommand })
+		}
+		if !slices.Equal(got, want) {
 			t.Errorf("%s: commands %q in hooks.command.json, %q in hooks.json", ev, got, want)
 		}
+		for _, h := range commandHandlers(t, groups) {
+			if !slices.ContainsFunc(commandHandlers(t, cmdHooks.Hooks[ev]), func(o map[string]any) bool { return reflect.DeepEqual(o, h) }) {
+				t.Errorf("%s: hooks.json handler %v has no identical handler in hooks.command.json", ev, h)
+			}
+		}
 	}
+}
+
+// commandHandlers returns the command hooks in groups, decoded, so two
+// handlers compare equal whatever their key order or spacing.
+func commandHandlers(t *testing.T, groups []hookGroup) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, g := range groups {
+		for _, h := range g.Hooks {
+			if rawString(t, h["type"]) != "command" {
+				continue
+			}
+			m := map[string]any{}
+			for k, v := range h {
+				var x any
+				if err := json.Unmarshal(v, &x); err != nil {
+					t.Fatalf("handler key %q: %v", k, err)
+				}
+				m[k] = x
+			}
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // commandsOf returns the command strings of the command hooks in groups.
