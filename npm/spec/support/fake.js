@@ -11,7 +11,8 @@ const path = require('node:path');
 const { selectTarget } = require('../../lib/platform');
 const { NAME } = require('../../lib/constants');
 
-const VERSION = '0.1.0';
+// The package's own version, so the suite also passes for a prerelease such as 0.1.0-rc.1.
+const VERSION = require('../../package.json').version;
 
 // host() is the release target of this machine, or null.
 function host() {

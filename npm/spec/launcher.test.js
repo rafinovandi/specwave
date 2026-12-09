@@ -230,7 +230,7 @@ test('without a pin for the asset nothing is downloaded or run', async (t) => {
   const s = await setup(t, { pinned: good, served: good });
   const result = await run({ ...s.options, checksums: { version: VERSION, assets: {} } });
   assert.equal(result.code, 1);
-  assert.match(s.errors.join(''), /no pinned checksum for specwave_0\.1\.0_linux_amd64/);
+  assert.ok(s.errors.join('').includes(`no pinned checksum for specwave_${VERSION}_linux_amd64`), s.errors.join(''));
   assert.deepEqual(s.host.requests, []);
   assert.equal(s.spawns.length, 0);
   assert.ok(!fs.existsSync(s.versionDir), 'no cache folder created');
