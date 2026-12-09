@@ -549,11 +549,20 @@ func TestErrorCause(t *testing.T) {
 		// error's tail is not trusted.
 		{"record host", fmt.Errorf("%s/.specwave/run/server.json: %w", project, ErrRecordHost), ErrRecordHost.Error()},
 		{"record host, sentence only", fmt.Errorf("%s/.specwave/run/server.json: %s", project, ErrRecordHost.Error()), causeHidden},
+		{"record unchecked", fmt.Errorf("%s/.specwave/run/server.json: %w", project, ErrRecordUnchecked), "this machine's interfaces could not be listed to confirm its address, so it is kept"},
+		{"record unchecked, sentence only", fmt.Errorf("%s/.specwave/run/server.json: %s", project, ErrRecordUnchecked.Error()), causeHidden},
+		// The token read of `specwave status` (change fix-security-nits,
+		// design D1): a token file that is too large has a fixed tail.
+		{"token too large", fmt.Errorf("%s/.specwave/run/token: it is too large to be a token", project), "it is too large to be a token"},
+		{"token too large with more", fmt.Errorf("%s/.specwave/run/token: it is too large to be a token fix: rm", project), causeHidden},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := errorCause(tt.err)
 			if got != tt.want {
 				t.Errorf("errorCause = %q, want %q", got, tt.want)
+			}
+			if c := Cause(tt.err); c != got {
+				t.Errorf("Cause = %q, want errorCause's %q", c, got)
 			}
 			if strings.Contains(got, "/home") || strings.Contains(got, "  ") || strings.Contains(got, ": ") {
 				t.Errorf("errorCause = %q names a path or holds a space run", got)

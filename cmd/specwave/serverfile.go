@@ -159,13 +159,15 @@ var probeClient = &http.Client{
 var probeCalls atomic.Int64
 
 // probeHealth asks the server at host:port for /healthz. A host that
-// dialHost refuses gives errHostNotLocal before anything is dialed.
+// dialHost refuses gives errHostNotLocal before anything is dialed
+// (errInterfacesUnlisted, which wraps it, when only a failed interface list
+// refused it).
 func probeHealth(ctx context.Context, host string, port int) (api.Health, error) {
 	probeCalls.Add(1)
 	var h api.Health
-	ip, ok := dialHost(host)
-	if !ok {
-		return h, errHostNotLocal
+	ip, err := checkHost(host)
+	if err != nil {
+		return h, err
 	}
 	u := "http://" + net.JoinHostPort(ip, strconv.Itoa(port)) + "/healthz"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -198,21 +200,30 @@ var (
 	probeBackoff  = 100 * time.Millisecond // doubled after each failed attempt
 )
 
-// liveServerPatient is liveServer with retries while the pid is alive.
-// A pid that is not this user's running process fails at once: there is
-// nothing to wait for.
-func liveServerPatient(ctx context.Context, s serverInfo) bool {
+// probePatient is liveServer with retries while the pid is alive. A pid
+// that is not this user's running process fails at once: there is nothing
+// to wait for. It also reports, as unlisted, a probe refused because this
+// machine's interfaces could not be listed to confirm the recorded host
+// (errInterfacesUnlisted, design D4 of fix-security-nits). That ends the
+// retries: the record cannot be judged, so it is not stale. A cancelled
+// context also ends the retries with (false, false); the caller checks
+// ctx.Err() and removes nothing (runningServer's recordInterrupted).
+func probePatient(ctx context.Context, s serverInfo) (live, unlisted bool) {
 	wait := probeBackoff
 	for attempt := 1; ; attempt++ {
-		if liveServer(ctx, s) {
-			return true
+		ok, err := liveServerErr(ctx, s)
+		if ok {
+			return true, false
+		}
+		if errors.Is(err, errInterfacesUnlisted) {
+			return false, true
 		}
 		if attempt >= probeAttempts || !serverProcessAlive(s.PID) {
-			return false
+			return false, false
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return false, false
 		case <-time.After(wait):
 		}
 		wait *= 2
@@ -225,9 +236,18 @@ func liveServerPatient(ctx context.Context, s serverInfo) bool {
 // the recorded pid is therefore not taken for the server while that pid is a
 // zombie or another user's process.
 func liveServer(ctx context.Context, s serverInfo) bool {
+	ok, _ := liveServerErr(ctx, s)
+	return ok
+}
+
+// liveServerErr is liveServer that also returns the probe's error.
+func liveServerErr(ctx context.Context, s serverInfo) (bool, error) {
 	if s.PID <= 0 || s.Port <= 0 || !serverProcessAlive(s.PID) {
-		return false
+		return false, nil
 	}
 	h, err := probeHealth(ctx, s.Host, s.Port)
-	return err == nil && h.PID == s.PID
+	if err != nil {
+		return false, err
+	}
+	return h.PID == s.PID, nil
 }

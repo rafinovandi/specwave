@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -64,7 +65,9 @@ func runStatus(ctx context.Context, e env, args []string) int {
 	var detailErr error
 	code := exitOK
 	if d.ReadErr != nil {
-		fmt.Fprintf(e.stderr, "%s status: %v\n", brand.Name, d.ReadErr)
+		// doctor's server health reason for the same record: no path, no
+		// host (change fix-security-nits, design D1; SEC-05).
+		fmt.Fprintf(e.stderr, "%s status: %s\n", brand.Name, doctor.ServerHealth(d).Reason)
 		code = exitError
 	}
 	if d.Healthy {
@@ -89,6 +92,33 @@ func runStatus(ctx context.Context, e env, args []string) int {
 	return code
 }
 
+// sessionCause is how the session line shows a failed session read, with
+// no path, host, or token (change fix-security-nits, design D1; SEC-05):
+// the fixed texts of this command and the route errors as they are, a
+// token file error as "the token file cannot be used: " and an error of
+// .specwave/ or .specwave/run as "the runtime directory cannot be used: ",
+// each with its cause by doctor's rule, and any other error by doctor's
+// rule alone.
+func sessionCause(err error) string {
+	var re *routeError
+	var te *tokenFileError
+	switch {
+	case errors.Is(err, errTokenNotServers):
+		return errTokenNotServers.Error()
+	case errors.Is(err, errNotLoopback):
+		return errNotLoopback.Error()
+	case errors.Is(err, errHostNotLocal):
+		return errHostNotLocal.Error() + "; the token is sent only to loopback"
+	case errors.As(err, &re):
+		return re.Error()
+	case errors.As(err, &te) && te.dir:
+		return "the runtime directory cannot be used: " + doctor.Cause(te.err)
+	case errors.As(err, &te):
+		return "the token file cannot be used: " + doctor.Cause(te.err)
+	}
+	return doctor.Cause(err)
+}
+
 func writeStatusJSON(w io.Writer, rep statusReport) error {
 	b, err := json.Marshal(rep)
 	if err != nil {
@@ -99,6 +129,12 @@ func writeStatusJSON(w io.Writer, rep statusReport) error {
 }
 
 func writeStatusText(w io.Writer, rep statusReport, d doctor.Server, detailErr error) {
+	if !rep.Running && errors.Is(d.ReadErr, doctor.ErrRecordUnchecked) {
+		// The recorded server may run: serve would keep the record and
+		// refuse to start, so no start hint (change fix-security-nits).
+		fmt.Fprintf(w, "%s: not confirmed: the server record could not be checked\ncheck it with: %s\n", brand.Name, doctor.ReportFix)
+		return
+	}
 	if !rep.Running {
 		why := "no server is running for this project"
 		if d.Recorded && d.ReadErr == nil {
@@ -113,7 +149,7 @@ func writeStatusText(w io.Writer, rep statusReport, d doctor.Server, detailErr e
 	fmt.Fprintf(w, "  port:      %d\n", rep.Port)
 	fmt.Fprintf(w, "  dashboard: %s (run \"%s\" for a signed-in tab)\n", rep.URL, doctor.StartFix)
 	if detailErr != nil {
-		fmt.Fprintf(w, "  session:   unknown: %v\n", detailErr)
+		fmt.Fprintf(w, "  session:   unknown: %s\n", sessionCause(detailErr))
 		return
 	}
 	if rep.Session == nil {

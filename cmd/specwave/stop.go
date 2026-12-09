@@ -33,8 +33,14 @@ func runStop(ctx context.Context, e env, args []string) int {
 		fmt.Fprintf(e.stderr, "%s stop: %v\n", brand.Name, err)
 		return exitError
 	}
-	s, ok := runningServer(ctx, p) // removes a stale record
-	if !ok {
+	s, st := runningServer(ctx, p) // removes a stale record
+	switch st {
+	case recordKept: // never signalled: the record cannot be judged
+		fmt.Fprintf(e.stderr, "%s stop: %s\n", brand.Name, keptRecordReason())
+		return exitError
+	case recordInterrupted: // interrupted: signal nothing, remove nothing
+		return exitError
+	case recordNone:
 		fmt.Fprintf(e.stdout, "%s: nothing was running for this project\n", brand.Name)
 		return exitOK
 	}

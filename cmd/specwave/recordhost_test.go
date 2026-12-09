@@ -11,10 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/santekno/specwave/internal/brand"
 	"github.com/santekno/specwave/internal/doctor"
 )
 
@@ -142,8 +144,8 @@ func TestDialHost(t *testing.T) {
 			if ok != (tt.want != "") || got != tt.want {
 				t.Errorf("dialHost(%q) = %q %v, want %q", tt.host, got, ok, tt.want)
 			}
-			if (serverInfo{Host: tt.host}).hostLocal() != (tt.want != "") {
-				t.Errorf("hostLocal disagrees for %q", tt.host)
+			if (hostVerdict(tt.host) == verdictLocal) != (tt.want != "") {
+				t.Errorf("hostVerdict disagrees for %q", tt.host)
 			}
 		})
 	}
@@ -419,7 +421,7 @@ func TestRecordHostOffMachine(t *testing.T) {
 			// with no probe and so no retry (the pid is alive, so a probe
 			// would be retried probeAttempts times).
 			p := pathsFor(dir)
-			if _, ok := runningServer(context.Background(), p); ok {
+			if _, st := runningServer(context.Background(), p); st == recordLive {
 				t.Error("runningServer accepted the record")
 			}
 			for _, f := range []string{p.serverJSON, p.token} {
@@ -508,7 +510,7 @@ func TestRecordHostLoopbackProbed(t *testing.T) {
 		if strings.Contains(out, "localhost") || strings.Contains(out, "0.0.0.0") {
 			t.Errorf("host %q: url names a name or the wildcard: %q", host, out)
 		}
-		if _, ok := runningServer(context.Background(), pathsFor(dir)); !ok {
+		if _, st := runningServer(context.Background(), pathsFor(dir)); st != recordLive {
 			t.Errorf("host %q: runningServer did not find the server", host)
 		}
 	}
@@ -588,9 +590,9 @@ func TestRecordHostLocalAddress(t *testing.T) {
 	if err := refuseOffMachine("tcp4", net.JoinHostPort(local, "80"), nil); err != nil {
 		t.Errorf("Control refused this machine's address: %v", err)
 	}
-	got, ok := runningServer(context.Background(), pathsFor(dir))
-	if !ok || got.PID != s.PID {
-		t.Fatalf("runningServer = %+v %v, want the server at %s", got, ok, local)
+	got, st := runningServer(context.Background(), pathsFor(dir))
+	if st != recordLive || got.PID != s.PID {
+		t.Fatalf("runningServer = %+v %v, want the server at %s", got, st, local)
 	}
 	_, out, errOut := runCmd(t, dir, "status", "--json")
 	var rep statusReport
@@ -666,5 +668,503 @@ func TestStopReachesLocalAddress(t *testing.T) {
 		if a != want {
 			t.Errorf("stop dialed %q, want only %s", a, want)
 		}
+	}
+}
+
+// errTestUnlisted stands for a failed interface list.
+var errTestUnlisted = errors.New("test: interfaces cannot be listed")
+
+// failInterfaces makes interfaceAddrs fail for this test, as it does in
+// some sandboxes (change fix-security-nits, design D4).
+func failInterfaces(t *testing.T) {
+	t.Helper()
+	old := interfaceAddrs
+	interfaceAddrs = func() ([]net.Addr, error) { return nil, errTestUnlisted }
+	t.Cleanup(func() { interfaceAddrs = old })
+}
+
+// TestHostVerdict covers the three-way host verdict of design D4 (change
+// fix-security-nits): a host refused only because the interface list
+// failed is unknown, every other refusal is off, and dialHost and
+// refuseOffMachine keep their results.
+func TestHostVerdict(t *testing.T) {
+	listed := []string{"127.0.0.1/8", "::1/128", "192.0.2.10/24", "2001:db8::5"}
+	for _, tt := range []struct {
+		host       string
+		ok, failed verdict // with the list read, and with the list failing
+	}{
+		{"", verdictLocal, verdictLocal},
+		{"localhost", verdictLocal, verdictLocal},
+		{"0.0.0.0", verdictLocal, verdictLocal},
+		{"::", verdictLocal, verdictLocal},
+		{"127.0.0.1", verdictLocal, verdictLocal},
+		{"::1", verdictLocal, verdictLocal},
+		{"::ffff:127.0.0.1", verdictLocal, verdictLocal},
+		{"192.0.2.10", verdictLocal, verdictUnknown},
+		{"2001:db8::5", verdictLocal, verdictUnknown},
+		{"10.0.0.1", verdictOff, verdictUnknown},
+		{"::ffff:10.0.0.1", verdictOff, verdictUnknown},
+		{"example.com", verdictOff, verdictOff},
+		{"127.0.0.1.nip.io", verdictOff, verdictOff},
+		{"[::ffff:10.0.0.1]", verdictOff, verdictOff},
+		{"fe80::1%lo0", verdictOff, verdictOff},
+		{"0x7f.1", verdictOff, verdictOff},
+		{"169.254.169.254", verdictOff, verdictOff},
+		{"fe80::1", verdictOff, verdictOff},
+		{"224.0.0.1", verdictOff, verdictOff},
+		{"ff02::1", verdictOff, verdictOff},
+	} {
+		t.Run(strconv.Quote(tt.host), func(t *testing.T) {
+			fakeInterfaces(t, listed...)
+			if got := hostVerdict(tt.host); got != tt.ok {
+				t.Errorf("listed: hostVerdict = %d, want %d", got, tt.ok)
+			}
+			if _, ok := dialHost(tt.host); ok != (tt.ok == verdictLocal) {
+				t.Errorf("listed: dialHost ok = %v", ok)
+			}
+			failInterfaces(t)
+			if got := hostVerdict(tt.host); got != tt.failed {
+				t.Errorf("list failed: hostVerdict = %d, want %d", got, tt.failed)
+			}
+			_, err := checkHost(tt.host)
+			if _, ok := dialHost(tt.host); ok != (err == nil) || ok != (tt.failed == verdictLocal) {
+				t.Errorf("list failed: dialHost ok = %v, checkHost %v", ok, err)
+			}
+			if err != nil && !errors.Is(err, errHostNotLocal) {
+				t.Errorf("list failed: checkHost = %v, want an errHostNotLocal", err)
+			}
+			if err != nil && strings.Contains(err.Error(), strings.Trim(tt.host, "[]")) {
+				t.Errorf("checkHost error names the host: %v", err)
+			}
+		})
+	}
+	// The connect-time check: an address it cannot confirm gives
+	// errInterfacesUnlisted, which is still an errHostNotLocal; loopback
+	// needs no list.
+	failInterfaces(t)
+	if err := refuseOffMachine("tcp", "192.0.2.10:80", nil); !errors.Is(err, errInterfacesUnlisted) || !errors.Is(err, errHostNotLocal) {
+		t.Errorf("refuseOffMachine with a failed list = %v, want errInterfacesUnlisted", err)
+	}
+	if err := refuseOffMachine("tcp", "127.0.0.1:80", nil); err != nil {
+		t.Errorf("refuseOffMachine loopback with a failed list = %v", err)
+	}
+	if err := refuseOffMachine("tcp", "[fe80::1]:80", nil); !errors.Is(err, errHostNotLocal) || errors.Is(err, errInterfacesUnlisted) {
+		t.Errorf("refuseOffMachine link-local with a failed list = %v, want plain errHostNotLocal", err)
+	}
+}
+
+// keptLine is the spec's kept-record text (scenario "Serve keeps a LAN
+// record it cannot check"), written out here, not taken from the code.
+var keptLine = uncheckedReason + "; run \"" + brand.Name + " doctor\""
+
+// uncheckedReason is the spec's server health reason for a record whose
+// host could not be checked (scenario "Doctor names a record it cannot
+// check"), written out here, not taken from the code.
+const uncheckedReason = "the server record could not be checked: this machine's interfaces could not be listed to confirm its address, so it is kept"
+
+// recordBytes returns server.json and the token file, to compare a kept
+// record byte for byte.
+func recordBytes(t *testing.T, p runtimePaths) [2][]byte {
+	t.Helper()
+	var b [2][]byte
+	for i, f := range []string{p.serverJSON, p.token} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		b[i] = data
+	}
+	return b
+}
+
+// TestKeepRecordHostUnchecked covers the scenarios "Serve keeps a LAN
+// record it cannot check" and "Stop keeps a LAN record it cannot check"
+// (change fix-security-nits, design D4): with the interface list failing,
+// a record naming an IP literal and a running pid of this user is neither
+// dialed nor removed, serve and stop print one stderr line with no host
+// and no path, and exit 1. The pid is this test process: a signal from
+// stop would end the test.
+func TestKeepRecordHostUnchecked(t *testing.T) {
+	const lan = "192.0.2.10"
+	for _, args := range [][]string{
+		{"serve", "--port", "0", "--detach"},
+		{"serve", "--port", "0", "--detach", "--quiet"},
+		{"serve", "--port", "0"},
+		{"stop"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			failInterfaces(t)
+			rec := recordDials(t, nil)
+			probes := probeCalls.Load()
+			dir := t.TempDir()
+			p := writeRecord(t, dir, serverInfo{PID: os.Getpid(), Host: lan, Port: freePort(t), StartedAt: time.Now().UTC()})
+			before := recordBytes(t, p)
+			code, out, errOut := runCmd(t, dir, args...)
+			want := fmt.Sprintf("%s %s: %s\n", brand.Name, args[0], keptLine)
+			if code != exitError || errOut != want || out != "" {
+				t.Errorf("exit %d stdout %q stderr %q, want exit %d and stderr %q", code, out, errOut, exitError, want)
+			}
+			if strings.Contains(out+errOut, lan) || strings.Contains(out+errOut, dir) {
+				t.Errorf("output names the host or the project path: %q %q", out, errOut)
+			}
+			if after := recordBytes(t, p); string(after[0]) != string(before[0]) || string(after[1]) != string(before[1]) {
+				t.Error("the record or the token file changed")
+			}
+			if got := rec.seen(); len(got) != 0 {
+				t.Errorf("dials: %v", got)
+			}
+			if n := probeCalls.Load() - probes; n != 0 {
+				t.Errorf("%d probes, want none", n)
+			}
+			if _, err := os.Stat(p.serverLog); !os.IsNotExist(err) {
+				t.Errorf("a background server was started (server.log: %v)", err)
+			}
+		})
+	}
+}
+
+// TestKeepRecordListFailsAtConnect covers the scenario "Interface list
+// fails between the check and the probe": the list is read for the host
+// verdict and for the probe's host check, then fails when the /healthz
+// connection is made, so the connect-time check refuses it and the record
+// is kept, with no retry. The dial goes through guardedDialer, so nothing
+// can connect off the machine.
+func TestKeepRecordListFailsAtConnect(t *testing.T) {
+	const local = "192.0.2.10"
+	var failing atomic.Bool
+	addrs := []net.Addr{&net.IPNet{IP: net.ParseIP(local), Mask: net.CIDRMask(24, 32)}}
+	old := interfaceAddrs
+	interfaceAddrs = func() ([]net.Addr, error) {
+		if failing.Load() {
+			return nil, errTestUnlisted
+		}
+		return addrs, nil
+	}
+	t.Cleanup(func() { interfaceAddrs = old })
+	d, guard := guardedDialer()
+	var dials atomic.Int64
+	next := probeDial
+	probeDial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dials.Add(1)
+		failing.Store(true) // the list fails from the connect on
+		return d.DialContext(ctx, network, addr)
+	}
+	t.Cleanup(func() { probeDial = next })
+
+	dir := t.TempDir()
+	p := writeRecord(t, dir, serverInfo{PID: os.Getpid(), Host: local, Port: freePort(t), StartedAt: time.Now().UTC()})
+	before := recordBytes(t, p)
+	code, out, errOut := runCmd(t, dir, "serve", "--port", "0")
+	want := brand.Name + " serve: " + keptLine + "\n"
+	if code != exitError || errOut != want || out != "" {
+		t.Errorf("exit %d stdout %q stderr %q, want exit 1 and the kept line", code, out, errOut)
+	}
+	if after := recordBytes(t, p); string(after[0]) != string(before[0]) || string(after[1]) != string(before[1]) {
+		t.Error("the record or the token file changed")
+	}
+	if n := dials.Load(); n != 1 {
+		t.Errorf("%d probe dials, want exactly 1 (refused at connect, no retry)", n)
+	}
+	if got := guard.seen(); len(got) != 0 {
+		t.Errorf("refuseOffMachine let %v through", got)
+	}
+}
+
+// TestStaleRecordWhenListFails covers the scenarios "A dead pid is still
+// stale when the list fails" and "A name is still refused when the list
+// fails" (design D4): a failed interface list keeps only a record it
+// cannot judge.
+func TestStaleRecordWhenListFails(t *testing.T) {
+	t.Run("dead pid", func(t *testing.T) {
+		failInterfaces(t)
+		rec := recordDials(t, nil)
+		dir := t.TempDir()
+		p := writeRecord(t, dir, serverInfo{PID: exitedPID(t), Host: "192.0.2.10", Port: freePort(t)})
+		old, err := readTokenFile(p.token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		startInProcess(t, dir, "--port", "0")
+		s := waitRecord(t, dir)
+		if s.Host != defaultHost || s.PID != os.Getpid() {
+			t.Errorf("new record %+v", s)
+		}
+		if tok, err := readTokenFile(p.token); err != nil || tok == old {
+			t.Errorf("token file not replaced: %v", err)
+		}
+		rec.assertLiteralDials(t, "192.0.2.10")
+	})
+	t.Run("name", func(t *testing.T) {
+		failInterfaces(t)
+		rec := recordDials(t, nil)
+		dir := t.TempDir()
+		p := writeRecord(t, dir, serverInfo{PID: os.Getpid(), Host: "example.com", Port: freePort(t)})
+		code, out, errOut := runCmd(t, dir, "stop")
+		if code != exitOK || !strings.Contains(out, "nothing was running") || errOut != "" {
+			t.Errorf("stop: exit %d stdout %q stderr %q", code, out, errOut)
+		}
+		for _, f := range []string{p.serverJSON, p.token} {
+			if _, err := os.Stat(f); !os.IsNotExist(err) {
+				t.Errorf("stop left %s: %v", f, err)
+			}
+		}
+		if got := rec.seen(); len(got) != 0 {
+			t.Errorf("dials: %v", got)
+		}
+	})
+}
+
+// TestInterruptedProbeKeepsRecord covers the scenario "An interrupted
+// probe removes nothing": a context cancelled (SIGINT or SIGTERM through
+// signal.NotifyContext in main) before or during the /healthz probe of a
+// record with a running pid says nothing about that server, so serve and
+// stop keep server.json and the token file byte for byte, start or signal
+// nothing, print nothing (no "nothing was running"), and exit 1. The pid is
+// this test process: a signal from stop would end the test.
+func TestInterruptedProbeKeepsRecord(t *testing.T) {
+	for _, when := range []string{"before", "during"} {
+		for _, args := range [][]string{
+			{"serve", "--port", "0"},
+			{"serve", "--port", "0", "--detach"},
+			{"stop"},
+		} {
+			t.Run(when+" "+strings.Join(args, " "), func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				var dials atomic.Int64
+				next := probeDial
+				probeDial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+					dials.Add(1)
+					cancel() // the signal arrives while the probe connects
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				t.Cleanup(func() { probeDial = next })
+				if when == "before" {
+					cancel()
+				}
+				probes := probeCalls.Load()
+				dir := t.TempDir()
+				p := writeRecord(t, dir, serverInfo{PID: os.Getpid(), Host: defaultHost, Port: freePort(t), StartedAt: time.Now().UTC()})
+				before := recordBytes(t, p)
+				var out, errOut lockedBuffer
+				code := run(ctx, env{dir: dir, environ: testEnviron(), stdout: &out, stderr: &errOut}, args)
+				if code != exitError || out.String() != "" || errOut.String() != "" {
+					t.Errorf("exit %d stdout %q stderr %q, want exit 1 and no output", code, out.String(), errOut.String())
+				}
+				if after := recordBytes(t, p); string(after[0]) != string(before[0]) || string(after[1]) != string(before[1]) {
+					t.Error("the record or the token file changed")
+				}
+				if n := probeCalls.Load() - probes; n != 1 {
+					t.Errorf("%d probes, want 1 (no retry after the cancel)", n)
+				}
+				if when == "during" && dials.Load() != 1 {
+					t.Errorf("%d probe dials, want 1", dials.Load())
+				}
+				if _, err := os.Stat(p.serverLog); !os.IsNotExist(err) {
+					t.Errorf("a background server was started (server.log: %v)", err)
+				}
+			})
+		}
+	}
+}
+
+// TestStaleRecordPortZeroWhenListFails covers the last sentence of "Keep
+// a record whose host cannot be checked": a record with no port is stale
+// even when its host cannot be checked and its pid runs, as runningServer
+// judges a port of 0 or less before the host.
+func TestStaleRecordPortZeroWhenListFails(t *testing.T) {
+	failInterfaces(t)
+	rec := recordDials(t, nil)
+	dir := t.TempDir()
+	p := writeRecord(t, dir, serverInfo{PID: os.Getpid(), Host: "192.0.2.10", Port: 0})
+	code, out, errOut := runCmd(t, dir, "stop")
+	if code != exitOK || !strings.Contains(out, "nothing was running") || errOut != "" {
+		t.Errorf("stop: exit %d stdout %q stderr %q", code, out, errOut)
+	}
+	for _, f := range []string{p.serverJSON, p.token} {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("stop left %s: %v", f, err)
+		}
+	}
+	if got := rec.seen(); len(got) != 0 {
+		t.Errorf("dials: %v", got)
+	}
+}
+
+// TestRecordUncheckedReported covers the scenarios "Doctor names a record
+// it cannot check", "Status names a record it cannot check", and "Doctor
+// names a dead pid's record as not running when the list fails" (change
+// fix-security-nits): status and doctor give the record serve and stop
+// keep its own reason, the same text serve and stop print, and a fix that
+// removes nothing; neither dials, names the host, or changes a file. A
+// dead pid's record, which serve removes, is reported as not running with
+// the start fix.
+func TestRecordUncheckedReported(t *testing.T) {
+	const lan = "192.0.2.10"
+	installFakes(t, goodVersions, false)
+	t.Run("live pid", func(t *testing.T) {
+		failInterfaces(t)
+		rec := recordDials(t, nil)
+		probes := probeCalls.Load()
+		dir := t.TempDir()
+		p := writeRecord(t, dir, serverInfo{PID: os.Getpid(), Host: lan, Port: freePort(t), StartedAt: time.Now().UTC()})
+		before := recordBytes(t, p)
+
+		code, out, errOut := runCmd(t, dir, "status", "--json")
+		wantErr := brand.Name + " status: " + uncheckedReason + "\n"
+		if code != exitError || errOut != wantErr {
+			t.Errorf("status --json: exit %d stderr %q, want exit 1 and %q", code, errOut, wantErr)
+		}
+		var rep statusReport
+		if err := json.Unmarshal([]byte(out), &rep); err != nil {
+			t.Fatalf("status --json %q: %v", out, err)
+		}
+		if rep.Running || rep.URL != "" || rep.PID != 0 || rep.Port != 0 {
+			t.Errorf("status --json = %+v", rep)
+		}
+		all := out + errOut
+
+		code, out, errOut = runCmd(t, dir, "status")
+		wantOut := brand.Name + ": not confirmed: the server record could not be checked\ncheck it with: " + brand.Name + " doctor\n"
+		if code != exitError || out != wantOut || errOut != wantErr {
+			t.Errorf("status: exit %d stdout %q stderr %q, want %q and %q", code, out, errOut, wantOut, wantErr)
+		}
+		all += out + errOut
+
+		code, out, errOut = runCmdEnv(t, dir, doctorEnviron(t), "doctor")
+		wantLine := "FAIL  " + doctor.NameServer + ": " + uncheckedReason + "\n"
+		if code != exitError || !strings.Contains(out, wantLine) {
+			t.Errorf("doctor: exit %d, want 1 and %q:\n%s", code, wantLine, out)
+		}
+		if fix := serverFix(out); fix != brand.Name+" doctor" {
+			t.Errorf("doctor server health fix %q, want %q", fix, brand.Name+" doctor")
+		}
+		if strings.Contains(out, "rm -f") || strings.Contains(out, "del ") || strings.Contains(out, doctor.RecordPath) {
+			t.Errorf("doctor offers to remove the record:\n%s", out)
+		}
+		all += out + errOut
+
+		if hostShown(all, lan) || strings.Contains(all, dir) {
+			t.Errorf("output names the host or the project path:\n%s", all)
+		}
+		if after := recordBytes(t, p); string(after[0]) != string(before[0]) || string(after[1]) != string(before[1]) {
+			t.Error("the record or the token file changed")
+		}
+		if got := rec.seen(); len(got) != 0 {
+			t.Errorf("dials: %v", got)
+		}
+		if n := probeCalls.Load() - probes; n != 0 {
+			t.Errorf("%d probes, want none", n)
+		}
+	})
+	t.Run("dead pid", func(t *testing.T) {
+		failInterfaces(t)
+		rec := recordDials(t, nil)
+		dir := t.TempDir()
+		pid := exitedPID(t)
+		writeRecord(t, dir, serverInfo{PID: pid, Host: lan, Port: freePort(t), StartedAt: time.Now().UTC()})
+		code, out, errOut := runCmdEnv(t, dir, doctorEnviron(t), "doctor")
+		wantLine := fmt.Sprintf("FAIL  %s: the server record names pid %d, which is not running\n", doctor.NameServer, pid)
+		if code != exitError || !strings.Contains(out, wantLine) || serverFix(out) != doctor.StartFix {
+			t.Errorf("doctor: exit %d, want %q and fix %q:\n%s", code, wantLine, doctor.StartFix, out)
+		}
+		if hostShown(out+errOut, lan) || strings.Contains(out, uncheckedReason) {
+			t.Errorf("doctor names the host or the unchecked reason:\n%s%s", out, errOut)
+		}
+		if got := rec.seen(); len(got) != 0 {
+			t.Errorf("dials: %v", got)
+		}
+	})
+	t.Run("list fails at connect", func(t *testing.T) {
+		const local = "192.0.2.10"
+		var failing atomic.Bool
+		addrs := []net.Addr{&net.IPNet{IP: net.ParseIP(local), Mask: net.CIDRMask(24, 32)}}
+		old := interfaceAddrs
+		interfaceAddrs = func() ([]net.Addr, error) {
+			if failing.Load() {
+				return nil, errTestUnlisted
+			}
+			return addrs, nil
+		}
+		t.Cleanup(func() { interfaceAddrs = old })
+		d, guard := guardedDialer()
+		next := probeDial
+		probeDial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			failing.Store(true) // the list fails from the connect on
+			return d.DialContext(ctx, network, addr)
+		}
+		t.Cleanup(func() { probeDial = next })
+		dir := t.TempDir()
+		writeRecord(t, dir, serverInfo{PID: os.Getpid(), Host: local, Port: freePort(t), StartedAt: time.Now().UTC()})
+		code, _, errOut := runCmd(t, dir, "status", "--json")
+		if want := brand.Name + " status: " + uncheckedReason + "\n"; code != exitError || errOut != want {
+			t.Errorf("status --json: exit %d stderr %q, want exit 1 and %q", code, errOut, want)
+		}
+		if got := guard.seen(); len(got) != 0 {
+			t.Errorf("refuseOffMachine let %v through", got)
+		}
+	})
+}
+
+// TestStatusSessionCheckedAtConnect covers the scenario "Status session
+// read is checked at connect time" (change fix-security-nits, design D3):
+// the status session client dials through refuseOffMachine, so a
+// connection that would reach an address off this machine is refused
+// before any byte is sent, and the token goes nowhere.
+func TestStatusSessionCheckedAtConnect(t *testing.T) {
+	fakeInterfaces(t, "127.0.0.1/8", "::1/128")
+	// The production statusDial carries the check: the wildcard is not a
+	// remote address it accepts, and without the check a connect to it
+	// would only reach this machine (a closed port).
+	addr := net.JoinHostPort("0.0.0.0", strconv.Itoa(freePort(t)))
+	if c, err := statusDial(context.Background(), "tcp", addr); err == nil {
+		_ = c.Close()
+		t.Fatalf("statusDial %s connected", addr)
+	} else if !errors.Is(err, errHostNotLocal) {
+		t.Errorf("statusDial %s: %v, want errHostNotLocal from its Control", addr, err)
+	}
+
+	dir := t.TempDir()
+	startInProcess(t, dir, "--port", "0")
+	waitRecord(t, dir)
+	token, err := readTokenFile(pathsFor(dir).token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The seam sends the session read to an address that is not on this
+	// machine, through refuseOffMachine and then a guard that refuses
+	// anything off loopback, so nothing can leave the machine.
+	d, guard := guardedDialer()
+	var dials []string
+	var mu sync.Mutex
+	next := statusDial
+	statusDial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		mu.Lock()
+		dials = append(dials, addr)
+		mu.Unlock()
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		return d.DialContext(ctx, network, net.JoinHostPort("10.0.0.1", port))
+	}
+	t.Cleanup(func() { statusDial = next })
+
+	code, out, errOut := runCmd(t, dir, "status")
+	if code != exitOK || !strings.Contains(out, brand.Name+": running\n") || !strings.Contains(out, "\n  session:   unknown: /v1/state: the server did not answer\n") {
+		t.Errorf("exit %d stdout:\n%s\nstderr %q", code, out, errOut)
+	}
+	if strings.Contains(out+errOut, token) {
+		t.Error("output holds the token")
+	}
+	mu.Lock()
+	n := len(dials)
+	mu.Unlock()
+	if n == 0 {
+		t.Error("the session read did not dial through statusDial")
+	}
+	if got := guard.seen(); len(got) != 0 {
+		t.Errorf("refuseOffMachine let %v through", got)
 	}
 }

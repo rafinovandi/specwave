@@ -343,6 +343,71 @@ func TestBinaryDetach(t *testing.T) {
 	}
 }
 
+// TestBinaryServeDetachReplacesOffMachineRecord covers the spec scenario
+// "Serve replaces a record that names another machine" through the built
+// binary and its detached child (change fix-security-nits, design D6): a
+// private record whose pid is this test process (a running process of this
+// user) and whose host is example.com is replaced as stale, the detached
+// server records a loopback host and a new token, and nothing printed or
+// logged names example.com. The binary runs with GODEBUG=netdns=go+2, which
+// the child inherits, so any name lookup of example.com would print
+// "go package net: hostLookupOrder(example.com) = ..." on stderr or into
+// server.log and fail that check: the name is not resolved. That it is
+// never dialed and gets no probe retry is shown in process by
+// TestServeReplacesOffMachineRecord's dial recorder and
+// TestRecordHostOffMachine's probe count, which a subprocess cannot use.
+func TestBinaryServeDetachReplacesOffMachineRecord(t *testing.T) {
+	const offHost = "example.com"
+	dir := t.TempDir()
+	cleanupRecorded(t, dir)
+	t.Cleanup(func() { runBin(t, dir, "stop") })
+	p, err := ensureRuntimeDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldTok, err := newToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := serverInfo{PID: os.Getpid(), Host: offHost, Port: freePort(t), TokenHash: hashToken(oldTok), StartedAt: time.Now().UTC()}
+	if err := writeServerInfo(p.serverJSON, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTokenFile(p.token, oldTok); err != nil {
+		t.Fatal(err)
+	}
+
+	// Debug output of the Go resolver: one line per name lookup, naming
+	// the host (checked against example.com below).
+	r := runBinEnv(t, dir, append(os.Environ(), "GODEBUG=netdns=go+2"), "serve", "--port", "0", "--detach", "--quiet")
+	if r.code != 0 {
+		t.Fatalf("exit %d stdout %q stderr %q", r.code, r.stdout, r.stderr)
+	}
+	// The detached start returns once the child's /healthz answers, well
+	// within its wait: the old record does not hold it up.
+	if r.elapsed > detachWait+time.Second {
+		t.Errorf("serve --detach took %s", r.elapsed)
+	}
+	s, err := readServerInfo(p.serverJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Host != defaultHost || s.PID == old.PID || s.PID <= 0 || s.TokenHash == old.TokenHash {
+		t.Errorf("new record %+v, want host %s, the child's pid, and a new token_hash", s, defaultHost)
+	}
+	if !liveServer(context.Background(), s) {
+		t.Errorf("the recorded child (pid %d) does not answer /healthz", s.PID)
+	}
+	tok, err := readTokenFile(p.token)
+	if err != nil || tok == oldTok || hashToken(tok) != s.TokenHash {
+		t.Errorf("token file not replaced by the child's: %v", err)
+	}
+	logged, _ := os.ReadFile(p.serverLog)
+	if strings.Contains(r.stdout+r.stderr+string(logged), offHost) {
+		t.Errorf("output or log names %s: %q %q\n%s", offHost, r.stdout, r.stderr, logged)
+	}
+}
+
 func TestBinaryDetachReportsChildFailure(t *testing.T) {
 	_, port := holdPort(t)
 	dir := t.TempDir()
