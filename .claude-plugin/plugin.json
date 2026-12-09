@@ -1,6 +1,6 @@
 {
   "name": "specwave",
-  "version": "0.1.0",
+  "version": "0.1.0-rc.1",
   "description": "Live dashboard for OpenSpec changes and the sub-agents working on them.",
   "author": { "name": "Santekno", "url": "https://github.com/santekno" },
   "license": "MIT",
