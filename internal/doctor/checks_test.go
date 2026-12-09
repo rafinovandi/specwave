@@ -259,6 +259,24 @@ func TestServerHealth(t *testing.T) {
 	if r := ServerHealth(Server{Recorded: true, ReadErr: hostErr}); r.Fix != "rm -f "+RecordPath {
 		t.Errorf("linux record host fix = %q", r.Fix)
 	}
+	// A record that could not be checked because the interface list
+	// failed (fix-security-nits): its own reason, and a fix that removes
+	// nothing, on every OS, since serve and stop keep the record.
+	uncheckedErr := fmt.Errorf("/p/.specwave/run/server.json: %w", ErrRecordUnchecked)
+	const wantUnchecked = "the server record could not be checked: this machine's interfaces could not be listed to confirm its address, so it is kept"
+	if RecordUncheckedReason != wantUnchecked {
+		t.Errorf("RecordUncheckedReason = %q", RecordUncheckedReason)
+	}
+	for _, g := range []string{"linux", "darwin", "windows"} {
+		withGOOS(t, g)
+		r := ServerHealth(Server{Recorded: true, ReadErr: uncheckedErr})
+		if r.Status != Fail || r.Reason != wantUnchecked || r.Fix != brand.Name+" doctor" {
+			t.Errorf("%s: unchecked record = %v %q fix %q", g, r.Status, r.Reason, r.Fix)
+		}
+		if strings.Contains(r.Fix, "rm ") || strings.Contains(r.Fix, "del ") || strings.Contains(r.Fix, "server.json") {
+			t.Errorf("%s: unchecked record fix %q removes a file", g, r.Fix)
+		}
+	}
 }
 
 // TestModes covers the runtime-files check (SEC-05: directories 0700,
@@ -440,11 +458,94 @@ func TestRunVersion(t *testing.T) {
 	VersionTimeout = 200 * time.Millisecond
 	start := time.Now()
 	_, err = RunVersion(context.Background(), write("slow", "exec sleep 5"))
-	if err == nil || !strings.Contains(err.Error(), "did not answer") {
+	if err == nil || !strings.Contains(err.Error(), "did not answer") || !errors.Is(err, errVersionTimeout) {
 		t.Errorf("slow tool: err = %v", err)
+	}
+	if got, want := probeCause(err), "did not answer within 200ms"; got != want {
+		t.Errorf("slow tool: probeCause = %q, want %q", got, want)
 	}
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("slow tool took %s", d)
+	}
+}
+
+// TestProbeCause covers design D2 of change fix-security-nits (SEC-05): a
+// failed `--version` probe is shown by its exit status, signal, timeout, or
+// OS cause, never with a path.
+func TestProbeCause(t *testing.T) {
+	path := "/home/u/x" + strings.Repeat(" ", 200) + "fix: rm -rf ~/claude"
+	for _, tt := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"start failure", &fs.PathError{Op: "fork/exec", Path: path, Err: errors.New("permission denied")}, "permission denied"},
+		{"wrapped start failure", fmt.Errorf("run: %w", &fs.PathError{Op: "fork/exec", Path: path, Err: errors.New("no such file or directory")}), "no such file or directory"},
+		{"timeout", &versionTimeout{name: path, after: 2 * time.Second}, "did not answer within 2s"},
+		{"wrapped timeout", fmt.Errorf("x %s: %w", path, &versionTimeout{name: "claude", after: time.Second}), "did not answer within 1s"},
+		{"unknown shape", errors.New("exec: " + path + ": bad"), causeHidden},
+		{"plain", errors.New("exit status 3"), causeHidden},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := probeCause(tt.err)
+			if got != tt.want {
+				t.Errorf("probeCause = %q, want %q", got, tt.want)
+			}
+			if strings.Contains(got, "/home") || strings.Contains(got, "  ") {
+				t.Errorf("probeCause = %q names a path or holds a space run", got)
+			}
+		})
+	}
+}
+
+// TestVersionProbeReasonsHoldNoPath covers the scenarios "Doctor names a
+// probe that exits with an error by its status" and "Doctor names a probe
+// that cannot start without its path" (change fix-security-nits, FR-05,
+// SEC-05) with real fake tools first on PATH, in a directory whose name
+// holds a run of spaces.
+func TestVersionProbeReasonsHoldNoPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+	old := VersionTimeout
+	t.Cleanup(func() { VersionTimeout = old })
+	VersionTimeout = time.Minute
+	// No ":" in the name: it would split PATH.
+	dir := filepath.Join(t.TempDir(), "bin"+strings.Repeat(" ", 20)+"rm -rf x")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("claude", "#!/bin/sh\nexit 3\n")
+	write(OpenSpecCLI, "#!"+filepath.Join(dir, "no-such-interpreter")+"\n")
+	t.Setenv("PATH", dir)
+
+	h := testHarness
+	h.CLI, h.Min = "claude", "2.1.307"
+	out, err := RunVersion(context.Background(), "claude")
+	r := HarnessVersion(h, out, err)
+	if want := "claude --version failed (exit status 3); 2.1.307 or later is needed"; r.Status != Warn || r.Reason != want {
+		t.Errorf("harness: %v %q, want warn %q", r.Status, r.Reason, want)
+	}
+	out, err = RunVersion(context.Background(), OpenSpecCLI)
+	r = OpenSpecVersion(out, err)
+	if want := "openspec --version failed (no such file or directory); the stage pipeline may be incomplete"; r.Status != Warn || r.Reason != want {
+		t.Errorf("openspec: %v %q, want warn %q", r.Status, r.Reason, want)
+	}
+	// A probe ended by a signal is shown by the signal's name.
+	write("claude", "#!/bin/sh\nkill -9 $$\n")
+	out, err = RunVersion(context.Background(), "claude")
+	if want := "claude --version failed (signal: killed); 2.1.307 or later is needed"; HarnessVersion(h, out, err).Reason != want {
+		t.Errorf("harness killed: %q, want %q", HarnessVersion(h, out, err).Reason, want)
+	}
+	for _, res := range []Result{HarnessVersion(h, "", err), r} {
+		if strings.Contains(res.Reason, dir) || strings.Contains(res.Reason, "rm -rf") || strings.Contains(res.Reason, "/") {
+			t.Errorf("reason names a path: %q", res.Reason)
+		}
 	}
 }
 

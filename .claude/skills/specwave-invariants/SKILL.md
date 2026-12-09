@@ -71,7 +71,12 @@ needs to break one stops and asks the user for an explicit decision. Never work 
 - Bind `127.0.0.1` only; `serve --host <ip>` with a non-loopback IP needs `--unsafe-bind` and prints a
   warning (SEC-01). CLI probes (`serve`, `stop`, `status`, `doctor`) dial the `host` in `server.json` only
   when it is loopback, `localhost`, empty, the wildcard, or a non-link-local address of this machine,
-  never resolve a name, and treat any other host as an unusable record (ADR-073).
+  never resolve a name, and treat any other host as an unusable record (ADR-073). Every CLI connection
+  to a recorded host, the `status` session read (which sends the token) included, is checked again at
+  connect time (`refuseOffMachine`). A failed interface listing keeps a record naming an IP literal that
+  is not loopback, link-local, multicast, or the wildcard, with a port and a live pid of this user: `serve`
+  and `stop` neither dial nor remove it, print one stderr line, exit 1; `status` and `doctor` report it
+  as "could not be checked" with a fix that removes nothing.
 - 256-bit token per start (32 bytes `crypto/rand`, base64url), delivered only in the URL fragment of
   the `serve --open` link; never logged, never printed without `--open`. Kept in server memory and
   `.specwave/run/token` (`0600`, removed on stop only when it matches); `server.json` holds only

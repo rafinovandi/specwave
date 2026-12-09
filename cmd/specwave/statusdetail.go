@@ -34,12 +34,23 @@ const statusDetailTimeout = 2 * time.Second
 // well below it.
 const maxStatusBody = 64 << 20
 
-// statusClient sends the token: no proxy, no redirects, no keep-alive.
+// statusDial connects every statusClient request. Its dialer refuses, after
+// any resolution and before connect, a remote address that is not on this
+// machine (refuseOffMachine, the probe dialer's Control too; change
+// fix-security-nits, design D3), so the connection that carries the token
+// is checked again at connect time. Tests replace it to record each dial.
+var statusDial = (&net.Dialer{Control: refuseOffMachine}).DialContext
+
+// statusClient sends the token: no proxy, no redirects, no keep-alive, and
+// every connection through statusDial.
 var statusClient = &http.Client{
 	Timeout: statusDetailTimeout,
 	Transport: &http.Transport{
 		Proxy:             nil,
 		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return statusDial(ctx, network, addr)
+		},
 	},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
@@ -47,20 +58,45 @@ var statusClient = &http.Client{
 // errTokenNotServers: the token file is not the running server's.
 var errTokenNotServers = errors.New("the token file does not belong to the running server; restart it with \"serve --open\"")
 
+// errNotLoopback: the recorded host is an address of this machine, but not
+// a loopback one, and the token is sent only to loopback (SEC-02). Its text
+// never holds the address.
+var errNotLoopback = errors.New("the server listens on an address that is not loopback; the token is sent only to loopback")
+
+// tokenFileError is an error of statusToken about the token file (dir
+// false) or one of its directories, .specwave/ or .specwave/run (dir true).
+// Its text may name a path; status prints it only through doctor.Cause,
+// after a prefix that names the file or the runtime directory (design D1 of
+// fix-security-nits, SEC-05).
+type tokenFileError struct {
+	err error
+	dir bool
+}
+
+func (e *tokenFileError) Error() string { return e.err.Error() }
+func (e *tokenFileError) Unwrap() error { return e.err }
+
+// routeError is a failed session read: the route, a constant of this file,
+// and a fixed text. It never holds a path, the host, or the token.
+type routeError struct{ route, text string }
+
+func (e *routeError) Error() string { return e.route + ": " + e.text }
+
 // statusToken returns this start's token from the run directory, or an
 // error that never contains it.
 func statusToken(p runtimePaths, s serverInfo) (string, error) {
 	for _, d := range []string{p.root, p.run} {
 		if err := checkPrivateDir(d); err != nil {
-			return "", err
+			return "", &tokenFileError{err: err, dir: true}
 		}
 	}
 	b, err := readPrivateFile(p.token, maxTokenFile+1)
 	if err != nil {
-		return "", err
+		return "", &tokenFileError{err: err}
 	}
 	if len(b) > maxTokenFile {
-		return "", fmt.Errorf("%s is too large to be a token", p.token)
+		// A fixed tail after the path, which doctor.Cause shows.
+		return "", &tokenFileError{err: fmt.Errorf("%s: it is too large to be a token", p.token)}
 	}
 	tok := strings.TrimSpace(string(b))
 	if !tokenMatches(tok, s.TokenHash) {
@@ -76,7 +112,7 @@ func fetchStatusDetail(ctx context.Context, p runtimePaths, s serverInfo) (*stat
 		return nil, nil, fmt.Errorf("%w; the token is sent only to loopback", errHostNotLocal)
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return nil, nil, fmt.Errorf("the server listens on %s, not a loopback address; the token is sent only to loopback", host)
+		return nil, nil, errNotLoopback
 	}
 	tok, err := statusToken(p, s)
 	if err != nil {
@@ -169,17 +205,17 @@ func getAuthed(ctx context.Context, u string, port int, tok string, v any) error
 	route := req.URL.Path
 	res, err := statusClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s: the server did not answer", route)
+		return &routeError{route, "the server did not answer"}
 	}
 	defer res.Body.Close()
 	switch {
 	case res.StatusCode == http.StatusUnauthorized:
-		return fmt.Errorf("%s: the server refused the token", route)
+		return &routeError{route, "the server refused the token"}
 	case res.StatusCode != http.StatusOK:
-		return fmt.Errorf("%s: status %d", route, res.StatusCode)
+		return &routeError{route, "status " + strconv.Itoa(res.StatusCode)}
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxStatusBody)).Decode(v); err != nil {
-		return fmt.Errorf("%s: unreadable answer", route)
+		return &routeError{route, "unreadable answer"}
 	}
 	return nil
 }

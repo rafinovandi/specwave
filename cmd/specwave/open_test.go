@@ -349,7 +349,7 @@ func TestStaleRecordRemovesItsTokenFile(t *testing.T) {
 			if err := writeTokenFile(p.token, tt.fileTok); err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := runningServer(context.Background(), p); ok {
+			if _, st := runningServer(context.Background(), p); st == recordLive {
 				t.Fatal("stale record reported live")
 			}
 			_, err = os.Stat(p.token)

@@ -265,8 +265,10 @@ func TestStatusDetailText(t *testing.T) {
 	statusDetail = func(context.Context, runtimePaths, serverInfo) (*statusSession, []statusChange, error) {
 		return nil, nil, errors.New("boom")
 	}
+	// An error of unknown shape could name a path: its text is not shown
+	// (change fix-security-nits, design D1).
 	code, out, _ := runCmd(t, dir, "status")
-	if code != exitOK || !strings.Contains(out, "session:   unknown: boom") {
+	if code != exitOK || !strings.Contains(out, "session:   unknown: the cause is not shown, as it could name a path\n") || strings.Contains(out, "boom") {
 		t.Errorf("exit %d, stdout = %s", code, out)
 	}
 	code, out, _ = runCmd(t, dir, "status", "--json")

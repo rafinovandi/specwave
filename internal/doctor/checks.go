@@ -71,14 +71,33 @@ var VersionTimeout = 2 * time.Second
 // maxVersionOutput bounds what a version probe keeps of stdout.
 const maxVersionOutput = 4096
 
+// errVersionTimeout matches, with errors.Is, the error RunVersion returns
+// for a probe that did not answer within VersionTimeout.
+var errVersionTimeout = errors.New("did not answer in time")
+
+// versionTimeout is that error: "<name> --version did not answer within
+// <after>", where name is the tool RunVersion was given.
+type versionTimeout struct {
+	name  string
+	after time.Duration
+}
+
+func (e *versionTimeout) Error() string {
+	return fmt.Sprintf("%s --version did not answer within %s", e.name, e.after)
+}
+
+func (e *versionTimeout) Unwrap() error { return errVersionTimeout }
+
 // RunVersion runs `<name> --version` with VersionTimeout and returns its
-// stdout. A missing tool gives an error matching exec.ErrNotFound.
+// stdout. A missing tool gives an error matching exec.ErrNotFound, and a
+// probe that does not answer in time one matching errVersionTimeout.
 func RunVersion(ctx context.Context, name string) (string, error) {
 	path, err := exec.LookPath(name)
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, VersionTimeout)
+	timeout := VersionTimeout
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "--version")
 	cmd.Stdin = nil
@@ -88,7 +107,7 @@ func RunVersion(ctx context.Context, name string) (string, error) {
 		out = out[:maxVersionOutput]
 	}
 	if ctx.Err() != nil {
-		return string(out), fmt.Errorf("%s --version did not answer within %s", name, VersionTimeout)
+		return string(out), &versionTimeout{name: name, after: timeout}
 	}
 	return string(out), err
 }
@@ -114,13 +133,14 @@ type Harness struct {
 
 // HarnessVersion judges the output of `<harness CLI> --version`. A missing
 // CLI or an unreadable version is a warning (design.md); a version below the
-// minimum fails, with the harness's update command as the fix (FR-14).
+// minimum fails, with the harness's update command as the fix (FR-14). A
+// failed run is shown by probeCause, never with the tool's path (SEC-05).
 func HarnessVersion(h Harness, out string, err error) Result {
 	if errors.Is(err, exec.ErrNotFound) {
 		return Result{Status: Warn, Reason: fmt.Sprintf("%s (%s) is not on PATH, so its version was not checked; %s or later is needed", h.CLI, h.Name, h.Min)}
 	}
 	if err != nil {
-		return Result{Status: Warn, Reason: fmt.Sprintf("%s --version failed (%v); %s or later is needed", h.CLI, err, h.Min)}
+		return Result{Status: Warn, Reason: fmt.Sprintf("%s --version failed (%s); %s or later is needed", h.CLI, probeCause(err), h.Min)}
 	}
 	v := h.Version(out)
 	if v == "" {
@@ -146,13 +166,14 @@ var (
 
 // OpenSpecVersion judges `openspec --version`. Nothing about OpenSpec ever
 // fails doctor: missing, too old, unknown, or newer than tested are all
-// warnings (FR-26).
+// warnings (FR-26). A failed run is shown by probeCause, never with the
+// tool's path (SEC-05).
 func OpenSpecVersion(out string, err error) Result {
 	if errors.Is(err, exec.ErrNotFound) {
 		return Result{Status: Warn, Reason: "openspec is not on PATH; " + openSpecIncomplete + ", the crew and messages still work", Fix: OpenSpecInstall}
 	}
 	if err != nil {
-		return Result{Status: Warn, Reason: fmt.Sprintf("openspec --version failed (%v); %s", err, openSpecIncomplete)}
+		return Result{Status: Warn, Reason: fmt.Sprintf("openspec --version failed (%s); %s", probeCause(err), openSpecIncomplete)}
 	}
 	v, ok := FindVersion(out)
 	switch {
@@ -453,11 +474,16 @@ const StartFix = brand.Name + " serve --open"
 // ServerHealth judges the server recorded for this project. A reason
 // about an unusable runtime tree or server record shows the refused entry
 // through shownName and the error through errorCause, never a raw name or
-// path (SEC-05).
+// path (SEC-05). A record that could not be checked (ErrRecordUnchecked)
+// gets its own reason and a fix that removes nothing.
 func ServerHealth(s Server) Result {
 	switch {
 	case s.ReadErr != nil && s.DirErr:
 		return Result{Status: Fail, Reason: refusedReason(s.Refused, s.ReadErr), Fix: refusedFix(s.Refused)}
+	case errors.Is(s.ReadErr, ErrRecordUnchecked):
+		// Kept by serve and stop, so the fix removes nothing: run doctor
+		// again once the interfaces can be listed.
+		return Result{Status: Fail, Reason: RecordUncheckedReason, Fix: ReportFix}
 	case s.ReadErr != nil:
 		return Result{Status: Fail, Reason: "the server record cannot be used: " + errorCause(s.ReadErr), Fix: removeFix(RecordPath, false)}
 	case !s.Recorded:

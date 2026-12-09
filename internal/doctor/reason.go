@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -136,9 +137,24 @@ const (
 // this machine (ADR-073; NFR-10, SEC-01). Its text never holds the host.
 var ErrRecordHost = errors.New("it names a host that is not an address of this machine")
 
+// causeUnchecked is the text of ErrRecordUnchecked.
+const causeUnchecked = "this machine's interfaces could not be listed to confirm its address, so it is kept"
+
+// ErrRecordUnchecked is the cause for a server record that names an IP
+// literal this machine's interfaces could not be listed to confirm, while
+// its pid is a running process of this user (change fix-security-nits,
+// design D4; amends ADR-073): serve and stop keep it, so its reason names
+// no fix that removes a file. Its text never holds the host.
+var ErrRecordUnchecked = errors.New(causeUnchecked)
+
+// RecordUncheckedReason is the server health reason for ErrRecordUnchecked.
+// `specwave status` prints it, and serve and stop print it before their
+// pointer to doctor, so the three commands name the case alike.
+const RecordUncheckedReason = "the server record could not be checked: " + causeUnchecked
+
 // errorCause returns the cause of err, an error about a runtime entry or
-// the server record, without the path it names (SEC-05). ErrRecordHost
-// anywhere in the chain gives its own fixed text. An *fs.PathError
+// the server record, without the path it names (SEC-05). ErrRecordHost or
+// ErrRecordUnchecked anywhere in the chain gives its own fixed text. An *fs.PathError
 // anywhere in the chain gives causeText. A JSON or time decoding error
 // gives a fixed text. Any other error is shown only by its tail after the
 // last ": ", and only when that tail is one of the fixed texts the runtime
@@ -150,6 +166,9 @@ func errorCause(err error) string {
 	}
 	if errors.Is(err, ErrRecordHost) {
 		return ErrRecordHost.Error()
+	}
+	if errors.Is(err, ErrRecordUnchecked) {
+		return causeUnchecked
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
@@ -174,15 +193,43 @@ func errorCause(err error) string {
 	return causeHidden
 }
 
+// Cause returns the cause of err without the path it names, by the same
+// rule doctor's reasons use (errorCause), for the lines `specwave status`
+// prints (change fix-security-nits, SEC-05).
+func Cause(err error) string { return errorCause(err) }
+
+// probeCause returns why a `<tool> --version` probe failed without the
+// path of the tool (change fix-security-nits, design D2; SEC-05): the exit
+// status or signal of a process that ran, which the standard library
+// builds from the process state only; the timeout of RunVersion; else
+// errorCause, so a start failure (an *fs.PathError such as "fork/exec
+// <path>: permission denied") shows only the OS cause and an error of
+// unknown shape shows causeHidden.
+func probeCause(err error) string {
+	var vt *versionTimeout
+	if errors.As(err, &vt) {
+		return "did not answer within " + vt.after.String()
+	}
+	// Any other exit text (none is known) falls to errorCause, which
+	// hides it.
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && plainCause(ee.Error()) {
+		return ee.Error()
+	}
+	return errorCause(err)
+}
+
 // fixedCause reports whether tail is one of the texts after the path that
-// the runtime tree check in cmd/specwave writes for a refused entry: fixed
-// words, a uid of digits, or a four-digit octal mode.
+// the runtime tree check in cmd/specwave writes for a refused entry, or
+// that the token read of `specwave status` writes for a token file that is
+// too large: fixed words, a uid of digits, or a four-digit octal mode.
 func fixedCause(tail string) bool {
 	switch tail {
 	case "it is a symbolic link; remove it and try again",
 		"it is not a directory; remove it and try again",
 		"it is not a regular file; remove it and try again",
-		"it has more than one hard link":
+		"it has more than one hard link",
+		"it is too large to be a token":
 		return true
 	}
 	if n, ok := strings.CutPrefix(tail, "it is owned by uid "); ok {

@@ -42,9 +42,21 @@ func inspectServer(ctx context.Context, p runtimePaths) (serverInfo, doctor.Serv
 		d.ReadErr = err
 		return serverInfo{}, d
 	}
-	if !s.hostLocal() { // never dialed or printed (ADR-073)
+	// The host is never dialed or printed unless dialHost accepts it
+	// (ADR-073). A host that only a failed interface list refused is
+	// judged as runningServer judges it (change fix-security-nits, design
+	// D4): with a running pid of this user and a port, serve and stop keep
+	// the record, so it is reported as unchecked, with no remove fix; with
+	// a dead pid it is stale, reported below as not running.
+	switch hostVerdict(s.Host) {
+	case verdictOff:
 		d.ReadErr = fmt.Errorf("%s: %w", p.serverJSON, doctor.ErrRecordHost)
 		return serverInfo{}, d
+	case verdictUnknown:
+		if s.PID > 0 && s.Port > 0 && serverProcessAlive(s.PID) {
+			d.ReadErr = fmt.Errorf("%s: %w", p.serverJSON, doctor.ErrRecordUnchecked)
+			return serverInfo{}, d
+		}
 	}
 	d.PID, d.Port, d.URL = s.PID, s.Port, s.url()
 	if s.PID <= 0 || s.Port <= 0 || !serverProcessAlive(s.PID) {
@@ -52,6 +64,11 @@ func inspectServer(ctx context.Context, p runtimePaths) (serverInfo, doctor.Serv
 	}
 	d.Alive = true
 	h, err := probeHealth(ctx, s.Host, s.Port)
+	if errors.Is(err, errInterfacesUnlisted) {
+		// The list failed between the verdict and the probe: runningServer
+		// keeps such a record too.
+		return serverInfo{}, doctor.Server{Recorded: true, ReadErr: fmt.Errorf("%s: %w", p.serverJSON, doctor.ErrRecordUnchecked)}
+	}
 	if err == nil && h.PID == s.PID {
 		d.Healthy, d.Version = true, h.Version
 	}

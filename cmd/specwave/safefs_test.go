@@ -249,8 +249,8 @@ func TestRunningServerRetriesSlowProbe(t *testing.T) {
 	must(t, writeServerInfo(p.serverJSON, rec))
 	must(t, writeTokenFile(p.token, "live"))
 
-	s, ok := runningServer(context.Background(), p)
-	if !ok || s.PID != os.Getpid() {
+	s, st := runningServer(context.Background(), p)
+	if st != recordLive || s.PID != os.Getpid() {
 		t.Fatalf("busy server treated as stale (probes %d)", calls.Load())
 	}
 	if calls.Load() < 2 {
@@ -263,11 +263,11 @@ func TestRunningServerRetriesSlowProbe(t *testing.T) {
 	}
 }
 
-func TestLiveServerPatientGivesUp(t *testing.T) {
+func TestProbePatientGivesUp(t *testing.T) {
 	t.Run("dead pid: no retry", func(t *testing.T) {
 		rec := serverInfo{PID: exitedPID(t), Host: "127.0.0.1", Port: freePort(t)}
 		start := time.Now()
-		if liveServerPatient(context.Background(), rec) {
+		if live, _ := probePatient(context.Background(), rec); live {
 			t.Fatal("dead pid reported live")
 		}
 		if d := time.Since(start); d >= probeBackoff {
@@ -277,7 +277,7 @@ func TestLiveServerPatientGivesUp(t *testing.T) {
 	t.Run("live pid, nothing answers", func(t *testing.T) {
 		rec := serverInfo{PID: os.Getpid(), Host: "127.0.0.1", Port: freePort(t)}
 		start := time.Now()
-		if liveServerPatient(context.Background(), rec) {
+		if live, _ := probePatient(context.Background(), rec); live {
 			t.Fatal("reported live")
 		}
 		if d := time.Since(start); d < probeBackoff+2*probeBackoff {
@@ -287,7 +287,7 @@ func TestLiveServerPatientGivesUp(t *testing.T) {
 	t.Run("cancelled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if liveServerPatient(ctx, serverInfo{PID: os.Getpid(), Host: "127.0.0.1", Port: freePort(t)}) {
+		if live, _ := probePatient(ctx, serverInfo{PID: os.Getpid(), Host: "127.0.0.1", Port: freePort(t)}); live {
 			t.Fatal("reported live")
 		}
 	})

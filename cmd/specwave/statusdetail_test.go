@@ -148,20 +148,31 @@ func TestStatusTokenRefused(t *testing.T) {
 		setup func(t *testing.T)
 		want  string
 	}{
-		{"another token", func(t *testing.T) { must(t, writeTokenFile(p.token, other)) }, "does not belong"},
-		{"group readable", func(t *testing.T) { must(t, os.Chmod(p.token, 0o640)) }, "token"},
-		{"missing", func(t *testing.T) { must(t, os.Remove(p.token)) }, "token"},
+		// The session line holds a fixed cause, never a path (change
+		// fix-security-nits, design D1; scenario "Status names a token
+		// file it cannot use without a path").
+		{"another token", func(t *testing.T) { must(t, writeTokenFile(p.token, other)) }, errTokenNotServers.Error()},
+		{"group readable", func(t *testing.T) { must(t, os.Chmod(p.token, 0o640)) }, "the token file cannot be used: its mode 0640 lets other users read or change it"},
+		{"world readable", func(t *testing.T) { must(t, os.Chmod(p.token, 0o644)) }, "the token file cannot be used: its mode 0644 lets other users read or change it"},
+		{"missing", func(t *testing.T) { must(t, os.Remove(p.token)) }, "the token file cannot be used: no such file or directory"},
+		{"too large", func(t *testing.T) {
+			must(t, os.Remove(p.token))
+			must(t, os.WriteFile(p.token, []byte(strings.Repeat("x", maxTokenFile+1)), 0o600))
+		}, "the token file cannot be used: it is too large to be a token"},
 		{"run dir open to group", func(t *testing.T) {
 			must(t, os.Chmod(p.run, 0o750))
 			t.Cleanup(func() { _ = os.Chmod(p.run, 0o700) })
-		}, "run"},
+		}, "the runtime directory cannot be used: its mode 0750 lets other users read or change it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			defer restore()
 			tc.setup(t)
 			code, out, errOut := runCmd(t, dir, "status")
-			if code != exitOK || !strings.Contains(out, "running") || !strings.Contains(out, "session:   unknown:") || !strings.Contains(out, tc.want) {
-				t.Errorf("exit %d, stdout:\n%s", code, out)
+			if code != exitOK || !strings.Contains(out, "running") || !strings.Contains(out, "\n  session:   unknown: "+tc.want+"\n") {
+				t.Errorf("exit %d, want session line %q, stdout:\n%s", code, tc.want, out)
+			}
+			if strings.Contains(out+errOut, dir) || strings.Contains(out+errOut, filepath.Base(dir)) {
+				t.Errorf("output names the project path:\n%s%s", out, errOut)
 			}
 			rep, all := statusJSON(t, dir)
 			if !rep.Running || rep.Session != nil || len(rep.Changes) != 0 {

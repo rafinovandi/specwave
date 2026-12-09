@@ -20,6 +20,7 @@ import (
 	"github.com/santekno/specwave/internal/approval"
 	"github.com/santekno/specwave/internal/brand"
 	"github.com/santekno/specwave/internal/config"
+	"github.com/santekno/specwave/internal/doctor"
 	"github.com/santekno/specwave/internal/hub"
 )
 
@@ -58,8 +59,14 @@ func runServe(ctx context.Context, e env, args []string) int {
 		fmt.Fprintf(e.stderr, "%s serve: %v\n", brand.Name, err)
 		return exitError
 	}
-	if s, ok := runningServer(ctx, paths); ok {
+	switch s, st := runningServer(ctx, paths); st {
+	case recordLive:
 		return attach(ctx, e, paths, s, opts)
+	case recordKept:
+		fmt.Fprintf(e.stderr, "%s serve: %s\n", brand.Name, keptRecordReason())
+		return exitError
+	case recordInterrupted: // interrupted: start nothing, remove nothing
+		return exitError
 	}
 	if opts.detach {
 		return serveDetached(ctx, e, paths, opts)
@@ -182,26 +189,75 @@ func validateBind(host string, unsafeBind bool) (ip, warning string, err error) 
 	return parsed.String(), fmt.Sprintf("binding %s because --unsafe-bind was given; other machines on the network can reach this server", parsed), nil
 }
 
-// runningServer returns the live server recorded in server.json. A record
-// whose pid is dead (on Unix also a zombie or another user's process,
-// ADR-071) or whose /healthz does not answer with that pid is stale and is
-// removed, with the token file it names. A live pid gets a few probe
-// attempts first, so a busy server is not mistaken for a dead one.
-func runningServer(ctx context.Context, p runtimePaths) (serverInfo, bool) {
+// recordState is what runningServer found in server.json.
+type recordState int
+
+const (
+	// recordNone: no record, or a stale one, now removed with its token file.
+	recordNone recordState = iota
+	// recordLive: the recorded server runs and answers.
+	recordLive
+	// recordKept: the record names an IP literal that this machine's
+	// interfaces could not be listed to confirm, and a pid that is a
+	// running process of this user. It is neither dialed nor removed
+	// (change fix-security-nits, design D4; amends ADR-073).
+	recordKept
+	// recordInterrupted: the context was cancelled (SIGINT or SIGTERM)
+	// while the recorded server was being probed. The probe's failure says
+	// nothing about the server, so nothing is removed and the caller exits
+	// without a report.
+	recordInterrupted
+)
+
+// keptRecordReason is the one stderr line serve and stop print, after
+// "<name> <command>: ", for recordKept: doctor's server health reason for
+// the same record (doctor.RecordUncheckedReason, which status prints too)
+// and a pointer to doctor. It names no host and no path.
+func keptRecordReason() string {
+	return fmt.Sprintf("%s; run %q", doctor.RecordUncheckedReason, brand.Name+" doctor")
+}
+
+// runningServer judges the server recorded in server.json, in this order
+// (design D4 of fix-security-nits): an unreadable record is stale; a pid
+// that is not a running process of this user (on Unix also a zombie or
+// another user's process, ADR-071) is stale; a host the CLI never dials
+// (ADR-073) is stale, without a probe; a host that cannot be checked
+// because this machine's interfaces cannot be listed keeps the record
+// (recordKept), without a dial; else /healthz must answer with the pid,
+// with a few probe attempts so a busy server is not mistaken for a dead
+// one, and a probe refused at connect time because the interfaces could
+// not be listed also keeps it. A probe cut short by a cancelled context
+// (SIGINT or SIGTERM) judges nothing: recordInterrupted, nothing removed.
+// A stale record is removed, with the token file it names.
+func runningServer(ctx context.Context, p runtimePaths) (serverInfo, recordState) {
 	s, err := readServerInfo(p.serverJSON)
 	if errors.Is(err, fs.ErrNotExist) {
-		return s, false
-	}
-	if err == nil && s.hostLocal() && liveServerPatient(ctx, s) {
-		return s, true
+		return s, recordNone
 	}
 	if err != nil {
 		_ = os.Remove(p.serverJSON) // unreadable record: treat as stale
-	} else {
-		_ = removeServerInfoIf(p.serverJSON, s.PID)
-		_ = removeTokenFileIf(p.token, s.TokenHash)
+		return serverInfo{}, recordNone
 	}
-	return serverInfo{}, false
+	if s.PID > 0 && s.Port > 0 && serverProcessAlive(s.PID) {
+		switch hostVerdict(s.Host) {
+		case verdictUnknown:
+			return serverInfo{}, recordKept
+		case verdictLocal:
+			live, unlisted := probePatient(ctx, s)
+			if live {
+				return s, recordLive
+			}
+			if unlisted {
+				return serverInfo{}, recordKept
+			}
+			if ctx.Err() != nil {
+				return serverInfo{}, recordInterrupted
+			}
+		}
+	}
+	_ = removeServerInfoIf(p.serverJSON, s.PID)
+	_ = removeTokenFileIf(p.token, s.TokenHash)
+	return serverInfo{}, recordNone
 }
 
 // attach reports the running server and, with --open, rebuilds its dashboard
@@ -446,8 +502,9 @@ func serveDetached(ctx context.Context, e env, paths runtimePaths, opts serveOpt
 				return exitOK
 			}
 		case werr := <-exited:
-			// The child may have attached to a server that a concurrent start won.
-			if s, ok := runningServer(ctx, paths); ok {
+			// The child may have attached to a server that a concurrent
+			// start won. A kept record counts as not running here.
+			if s, st := runningServer(ctx, paths); st == recordLive {
 				return attach(ctx, e, paths, s, opts)
 			}
 			fmt.Fprintf(e.stderr, "%s serve: background server exited during start (%v). Log %s:\n%s",
