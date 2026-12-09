@@ -665,8 +665,10 @@ func TestLauncherFakeRelease(t *testing.T) {
 			})
 
 			t.Run("no pinned checksum", func(t *testing.T) {
-				// The shipped checksums.txt: no release yet, so nothing is pinned.
-				s := newSandbox(t, string(readFile(t, filepath.Join(repoRoot(t), "bin", "checksums.txt"))))
+				// The shipped checksums.txt with its pin lines dropped, as it is before a
+				// release is pinned: on a release branch the shipped file pins real
+				// binaries, which the fake release here would not match.
+				s := newSandbox(t, unpinned(readFile(t, filepath.Join(repoRoot(t), "bin", "checksums.txt"))))
 				rel := newRelease(t, s.version, f.good)
 				s.baseURL = rel.srv.URL
 				s.wantFailOpen(s.run(l, hookArgs...), "no pinned checksum for "+hostAsset(s.version))
@@ -1555,4 +1557,15 @@ func TestPowerShellLauncherTiming(t *testing.T) {
 			t.Logf("%s: start to probe guard %v, whole script to the missing pin %v", l.name, guard.Round(time.Millisecond), body.Round(time.Millisecond))
 		})
 	}
+}
+
+// unpinned keeps only the comment and blank lines of a checksums.txt.
+func unpinned(b []byte) string {
+	var out strings.Builder
+	for _, line := range strings.SplitAfter(string(b), "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			out.WriteString(line)
+		}
+	}
+	return out.String()
 }
