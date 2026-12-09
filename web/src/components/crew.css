@@ -3,21 +3,76 @@
    longhands keep the computed durations explicit for the reduced-motion test;
    the global reduced-motion rule in global.css zeroes them. */
 
-/* Canvas */
+/* Canvas: a toolbar above a zoomable viewport (FR-39, ADR-078). The viewport
+   scrolls natively; the sizer has the scaled size; the stage keeps its layout
+   at 100% and is scaled by a transform. Nothing here has a transition: zoom,
+   Fit, and pan apply in one step. The level and the sizes are written through
+   the CSSOM, never a style attribute (CSP). */
 .sw-canvas--live {
   min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.sw-zoom {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.sw-zoom__group {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.sw-zoom__btn {
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.sw-zoom__btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sw-zoom__level {
+  min-width: 56px;
+  font-variant-numeric: tabular-nums;
 }
 
 .sw-crew__scroll {
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scroll-behavior: auto;
+  max-height: 75vh;
+  touch-action: pan-x pan-y;
   padding: var(--space-6);
+}
+
+.sw-crew__scroll--armed {
+  cursor: grab;
+}
+
+.sw-crew__scroll--panning,
+.sw-crew__scroll--panning * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* The scaled size of the stage, centred while it is narrower than the viewport. */
+.sw-crew__sizer {
+  position: relative;
+  margin-inline: auto;
 }
 
 .sw-crew__stage {
   position: relative;
   min-width: 0;
+  transform-origin: 0 0;
+  transform: scale(var(--sw-zoom, 1));
 }
 
 .sw-crew__tree {
@@ -83,7 +138,8 @@
 .sw-wire {
   fill: none;
   stroke: var(--wire);
-  stroke-width: 1.6;
+  /* At least one screen pixel, whatever the zoom. */
+  stroke-width: max(1.6px, calc(1px / var(--sw-zoom, 1)));
   stroke-linecap: round;
   transition-property: stroke;
   transition-duration: 160ms;

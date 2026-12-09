@@ -15,6 +15,11 @@ const names = () => cards().map((c) => c.querySelector('.sw-agent__name')!.textC
 
 afterEach(() => vi.restoreAllMocks());
 
+/** Tab past the zoom toolbar (four stops, FR-39) to the tree's one tab stop. */
+async function tabToTree(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  for (let i = 0; i < 8 && !(document.activeElement as HTMLElement | null)?.matches('[role="treeitem"]'); i++) await user.tab();
+}
+
 /** Gives every element a box, so wire geometry has something to measure (happy-dom lays nothing out). */
 function stubBoxes() {
   return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -192,7 +197,7 @@ describe('keyboard', () => {
     const user = userEvent.setup();
     render(<CrewCanvasView state={state()} />);
     expect(cards().filter((c) => c.tabIndex === 0)).toHaveLength(1);
-    await user.tab();
+    await tabToTree(user);
     expect(focused()).toBe('main');
     const seen = ['main'];
     for (let i = 0; i < 4; i++) {
@@ -214,7 +219,7 @@ describe('keyboard', () => {
   it('Right moves to the first child, Left to the parent; the card announces its level and parent', async () => {
     const user = userEvent.setup();
     render(<CrewCanvasView state={state()} />);
-    await user.tab();
+    await tabToTree(user);
     await user.keyboard('{ArrowRight}');
     expect(focused()).toBe('lead');
     await user.keyboard('{ArrowRight}');
@@ -233,7 +238,7 @@ describe('keyboard', () => {
   it('the roving tab stop follows the last focused card', async () => {
     const user = userEvent.setup();
     render(<CrewCanvasView state={state()} />);
-    await user.tab();
+    await tabToTree(user);
     await user.keyboard('{ArrowDown}');
     expect(cards().filter((c) => c.tabIndex === 0).map((c) => c.dataset.agent)).toEqual(['lead']);
   });
@@ -241,7 +246,7 @@ describe('keyboard', () => {
   it('Open by keyboard: Enter opens the detail panel and moves focus into it; Escape closes it and returns focus to the card', async () => {
     const user = userEvent.setup();
     render(<CrewCanvasView state={state()} />);
-    await user.tab();
+    await tabToTree(user);
     await user.keyboard('{ArrowDown}');
     expect(screen.getByText('No agent selected')).toBeTruthy();
     await user.keyboard('{Enter}');
@@ -258,7 +263,7 @@ describe('keyboard', () => {
   it('Space opens too; Escape on a card closes an open panel; the Close button returns focus to the card', async () => {
     const user = userEvent.setup();
     render(<CrewCanvasView state={state()} />);
-    await user.tab();
+    await tabToTree(user);
     await user.keyboard(' ');
     expect(screen.getByTestId('agent-detail').dataset.agent).toBe('main');
     await user.click(screen.getByRole('button', { name: 'Close agent details' }));

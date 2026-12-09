@@ -6,12 +6,14 @@ import { translation } from '../state/wireGeometry';
 import type { State } from '../state/types';
 import { AgentCard, cardName } from './AgentCard';
 import { AgentDetail } from './AgentDetail';
+import { CanvasZoomBar } from './CanvasZoomBar';
 import { buildCrew, cardStatus } from './crew-model';
 import { EmptyState } from './EmptyState';
 import { fmt } from './format';
 import { AgentIcon, CrewIcon } from './icons';
 import { Region } from './Region';
 import { statusWord, type BadgeStatus } from './StatusBadge';
+import { useCanvasZoom } from './useCanvasZoom';
 import { type Box, createRouter, polylinePath, ROUTE_MAX_CARDS } from './wire-route';
 import { WorkflowCard } from './WorkflowCard';
 
@@ -66,13 +68,17 @@ function useWires(
     const st = stage.current;
     if (st === null) return;
     const base = st.getBoundingClientRect();
-    // Resting boxes: a card's entry animation moves it by a transform, which a
-    // resize observer never reports, so the transform is taken back out here.
+    // The stage is scaled by the zoom (FR-39): screen pixels are stage pixels times s, so every
+    // difference of screen boxes is divided by s to give stage coordinates. s is 1 with no layout.
+    const w = st.offsetWidth;
+    const s = w > 0 && base.width > 0 ? base.width / w : 1;
+    // Resting boxes: a card's entry animation moves it by a transform (in the card's own pixels),
+    // which a resize observer never reports, so the transform is taken back out here.
     const boxes = new Map<string, Box>();
     for (const [key, el] of cards.current) {
       const r = el.getBoundingClientRect();
       const [tx, ty] = translation(getComputedStyle(el).transform);
-      boxes.set(key, { left: r.left - tx - base.left, top: r.top - ty - base.top, right: r.right - tx - base.left, bottom: r.bottom - ty - base.top });
+      boxes.set(key, { left: (r.left - base.left) / s - tx, top: (r.top - base.top) / s - ty, right: (r.right - base.left) / s - tx, bottom: (r.bottom - base.top) / s - ty });
     }
     const router = boxes.size <= ROUTE_MAX_CARDS ? createRouter(boxes) : null;
     const next: Paths = {};
@@ -172,7 +178,9 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
   const panel = useRef<HTMLDivElement | null>(null);
   const focusPanel = useRef(false);
   const edges = model.edges;
+  const empty = model.order.length === 0;
   const paths = useWires(stage, cardEls, edges, model.signature);
+  const zoom = useCanvasZoom(!empty, stage, cardEls, model.signature);
   const announcement = useAnnouncement(model);
 
   const setEl = useCallback((key: string, el: HTMLElement | null) => {
@@ -193,6 +201,16 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
       panel.current?.focus();
     }
   }, [selected]);
+
+  // Roving focus follows the card that took focus; one that took it from the keyboard is scrolled into view.
+  const focusCard = useCallback(
+    (key: string) => {
+      setFocusKey(key);
+      const el = cardEls.current.get(key);
+      if (el !== undefined) zoom.revealCard(el);
+    },
+    [zoom],
+  );
 
   const open = useCallback((key: string, viaKeyboard: boolean) => {
     focusPanel.current = viaKeyboard;
@@ -217,13 +235,14 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
   const close = useCallback(() => {
     const key = selected;
     setSelected(null);
-    if (key !== null) cardEls.current.get(key)?.focus();
+    if (key !== null) cardEls.current.get(key)?.focus({ preventScroll: true });
   }, [selected]);
 
   const move = (key: string | undefined): void => {
     if (key === undefined) return;
     setFocusKey(key);
-    cardEls.current.get(key)?.focus();
+    // The canvas, not the browser, scrolls the card into view (FR-39): the zoom stays as it is.
+    cardEls.current.get(key)?.focus({ preventScroll: true });
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -284,7 +303,7 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
           expanded={!collapsed.has(key)}
           tabbable={tabKey === key}
           onToggle={toggle}
-          onFocusCard={setFocusKey}
+          onFocusCard={focusCard}
           setEl={setEl}
         />
       );
@@ -297,7 +316,7 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
         selected={selected === key}
         tabbable={tabKey === key}
         onOpen={(k) => open(k, false)}
-        onFocusCard={setFocusKey}
+        onFocusCard={focusCard}
         setEl={setEl}
         session={state.session.id}
       />
@@ -305,7 +324,6 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
   };
 
   const rootCard = model.root === null ? null : model.cards.get(model.root)!;
-  const empty = model.order.length === 0;
 
   return (
     <div class="sw-crew">
@@ -315,53 +333,61 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
             <EmptyState id="crew" icon={<CrewIcon />} title={t('crew.empty')} hint={t('crew.hint')} region={crewTitle} />
           </div>
         ) : (
-          <div class="sw-canvas sw-canvas--live">
-            <div class="sw-crew__scroll">
-              <div class="sw-crew__stage" ref={stage} data-testid="crew-canvas">
-                <svg class="sw-wires" aria-hidden="true" focusable="false" data-testid="crew-wires">
-                  {edges.map((e) => (
-                    <path
-                      key={e.to}
-                      class={`sw-wire sw-wire--${e.link}`}
-                      data-testid="wire"
-                      data-from={e.from}
-                      data-to={e.to}
-                      data-link={e.link}
-                      stroke-dasharray={e.link === 'explicit' ? undefined : '6 5'}
-                      d={paths[e.to] ?? ''}
-                    />
-                  ))}
-                </svg>
-                <div class="sw-crew__tree" role="tree" aria-label={t('crew.tree')} onKeyDown={onKeyDown}>
-                  {rootCard !== null && (
-                    <div class="sw-crew__root" role="group" aria-label={t('crew.orchestrator')}>
-                      {renderCard(rootCard.key)}
-                    </div>
-                  )}
-                  <div class="sw-crew__sections">
-                    {model.sections.map((s) => {
-                      const name = s.change === '' ? t('crew.unassigned') : s.name;
-                      const headId = `crew-section-${s.change === '' ? 'unassigned' : s.change}`;
-                      return (
-                        <div
-                          class={s.change === '' ? 'sw-crew__section sw-crew__section--unassigned' : 'sw-crew__section'}
-                          role="group"
-                          aria-labelledby={headId}
-                          data-testid="crew-section"
-                          data-change={s.change}
-                          key={s.change}
-                        >
-                          <div class="sw-crew__section-name" id={headId}>
-                            {s.change === '' ? name : fmt('crew.section', { name })}
-                          </div>
-                          {s.rows.map((r) => (
-                            <div class="sw-crew__row" key={r.depth} data-depth={r.depth}>
-                              {r.keys.map(renderCard)}
+          <div
+            class="sw-canvas sw-canvas--live"
+            onKeyDown={(e) => {
+              zoom.onKey(e);
+            }}
+          >
+            <CanvasZoomBar controls={zoom.controls} announced={zoom.announced} />
+            <div class="sw-crew__scroll" ref={zoom.viewport} data-testid="crew-viewport">
+              <div class="sw-crew__sizer" ref={zoom.sizer}>
+                <div class="sw-crew__stage" ref={stage} data-testid="crew-canvas">
+                  <svg class="sw-wires" aria-hidden="true" focusable="false" data-testid="crew-wires">
+                    {edges.map((e) => (
+                      <path
+                        key={e.to}
+                        class={`sw-wire sw-wire--${e.link}`}
+                        data-testid="wire"
+                        data-from={e.from}
+                        data-to={e.to}
+                        data-link={e.link}
+                        stroke-dasharray={e.link === 'explicit' ? undefined : '6 5'}
+                        d={paths[e.to] ?? ''}
+                      />
+                    ))}
+                  </svg>
+                  <div class="sw-crew__tree" role="tree" aria-label={t('crew.tree')} onKeyDown={onKeyDown}>
+                    {rootCard !== null && (
+                      <div class="sw-crew__root" role="group" aria-label={t('crew.orchestrator')}>
+                        {renderCard(rootCard.key)}
+                      </div>
+                    )}
+                    <div class="sw-crew__sections">
+                      {model.sections.map((s) => {
+                        const name = s.change === '' ? t('crew.unassigned') : s.name;
+                        const headId = `crew-section-${s.change === '' ? 'unassigned' : s.change}`;
+                        return (
+                          <div
+                            class={s.change === '' ? 'sw-crew__section sw-crew__section--unassigned' : 'sw-crew__section'}
+                            role="group"
+                            aria-labelledby={headId}
+                            data-testid="crew-section"
+                            data-change={s.change}
+                            key={s.change}
+                          >
+                            <div class="sw-crew__section-name" id={headId}>
+                              {s.change === '' ? name : fmt('crew.section', { name })}
                             </div>
-                          ))}
-                        </div>
-                      );
-                    })}
+                            {s.rows.map((r) => (
+                              <div class="sw-crew__row" key={r.depth} data-depth={r.depth}>
+                                {r.keys.map(renderCard)}
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

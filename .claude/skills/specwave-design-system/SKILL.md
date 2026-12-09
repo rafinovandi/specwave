@@ -81,14 +81,18 @@ carry a word and an icon. Crew canvas (`add-crew-canvas`): an ARIA tree, one tab
 for every status, agent text as text nodes. Workflow run card (`add-workflow-runs`): `WorkflowCard` keyed `wf:<run id>`,
 name, status badge, member count, members beneath it (dashed wire when `inferred`), Enter/Space toggles
 them, no motion under reduced motion. Strings are `status.*`, `crew.*`, `card.*`, `meter.*`,
-`detail.*`, `workflow.*` in both catalogs.
+`detail.*`, `workflow.*`, `crew.zoom.*` in both catalogs.
+Crew canvas zoom (`crew-canvas-zoom`, FR-39, ADR-078): a CSS transform on the stage inside a native scroll
+viewport, laid out at 100%; 25-200% by Ctrl/Cmd+wheel or pinch around the pointer (a plain wheel is never
+captured), pan by drag, Space+drag, scrollbars, touch; the `CanvasZoomBar` group (-, level that resets to
+100%, +, Fit) and the keys `+ - 0` inside the canvas; the level is memory only (`state/view.ts`).
 
 ## Accessibility
 
 WCAG 2.2 AA contrast, full keyboard operation, visible focus (global `:focus-visible` outline in
 `--focus`). A global `prefers-reduced-motion: reduce` rule zeroes transitions and animations, which
 also disables hand-off sparks; status changes go to an `aria-live` region instead. Axe must report
-no serious issues (FR-84); `web/e2e` runs Playwright + axe against `specwave serve`.
+no serious issues (FR-84); every drag has a non-drag alternative (WCAG 2.5.7) and zoom and pan never animate (NFR-09); `web/e2e` runs Playwright + axe against `specwave serve`.
 
 ## Safety
 

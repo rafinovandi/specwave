@@ -87,6 +87,21 @@ describe('domGeometry', () => {
     expect(domGeometry.path('main', 'a-1')![1]).toEqual({ x: 500, y: 340 });
   });
 
+  // crew-canvas › Wires and hand-offs follow the zoom: a spark meets the card where it settles at any level (FR-39, FR-43).
+  it('takes the entry translation back out in screen pixels when the canvas is zoomed', () => {
+    card(document.body, { left: 100, top: 100, width: 200, height: 80 }, { [AGENT_ATTR]: 'main' });
+    // At 50% the card is 100 px wide on screen (200 px of layout); its 4 px entry translation shows as 2 px.
+    const el = card(document.body, { left: 400, top: 302, width: 100, height: 40 }, { [AGENT_ATTR]: 'a-1' }, 'matrix(1, 0, 0, 1, 0, 4)');
+    Object.defineProperty(el, 'offsetWidth', { value: 200, configurable: true });
+    expect(domGeometry.path('main', 'a-1')![1]).toEqual({ x: 450, y: 320 });
+  });
+
+  it('reads a card with no layout width as unscaled', () => {
+    card(document.body, { left: 100, top: 100, width: 200, height: 80 }, { [AGENT_ATTR]: 'main' });
+    card(document.body, { left: 400, top: 304, width: 200, height: 80 }, { [AGENT_ATTR]: 'a-1' }, 'matrix(1, 0, 0, 1, 0, 4)');
+    expect(domGeometry.path('main', 'a-1')![1]).toEqual({ x: 500, y: 340 });
+  });
+
   it('skips a card scrolled out of the canvas that clips it', () => {
     const scroll = document.createElement('div');
     scroll.style.overflowX = 'auto';
