@@ -146,6 +146,7 @@ func applyCommon(s *State, e event.Event) *Agent {
 			ID:        e.Agent.ID,
 			Status:    AgentQueued,
 			Notes:     []Note{},
+			Files:     []string{},
 			StartedAt: Time{e.TS},
 		}
 		s.Agents[e.Agent.ID] = ag

@@ -537,8 +537,11 @@ test('message-stream › Change selected', { tag: ['@FR-42'] }, async ({ page, s
     expect(shown.map((s) => s.time)).toEqual(want.map((m) => m.ts));
     expect(shown.map((s) => `${s.from}>${s.to}`)).toEqual(['auth-2>main', 'main>auth-2', 'main>search-1', 'auth-1>main', 'main>auth-1']);
     await expect(page.getByTestId('message-list')).toHaveAccessibleName(msg('stream.list'));
-    await expect(page.getByText('Search report: index built.')).toHaveCount(0);
-    await expect(page.getByText('Auth brief one')).toHaveCount(1);
+    // Scoped to the stream: since crew-card-liveliness an agent card's footer
+    // also shows the last message sent to it (FR-30).
+    const list = page.getByTestId('message-list');
+    await expect(list.getByText('Search report: index built.')).toHaveCount(0);
+    await expect(list.getByText('Auth brief one')).toHaveCount(1);
     await scan(page, scanView, 'stream: add-auth messages');
   });
   expect(watched.errors, 'uncaught page errors').toEqual([]);

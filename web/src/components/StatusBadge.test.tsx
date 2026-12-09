@@ -109,3 +109,26 @@ describe('RequestBadge', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
   });
 });
+
+// crew-card-liveliness › Running cards animate (FR-30, FR-85): the ring is opt-in and only for `running`.
+describe('StatusBadge ring', () => {
+  it('adds a decorative ring after the unchanged running icon only with spin', () => {
+    const { container, rerender } = render(<StatusBadge status="running" spin />);
+    const badge = screen.getByTestId('status-badge');
+    const ring = badge.querySelector('.sw-status__ring')!;
+    expect(ring.getAttribute('aria-hidden')).toBe('true');
+    expect(ring.textContent).toBe('');
+    expect(badge.firstElementChild!.tagName.toLowerCase()).toBe('svg');
+    expect(ring.previousElementSibling!.tagName.toLowerCase()).toBe('svg');
+    expect(badge.textContent).toBe('Running');
+    const withRing = container.querySelector('svg')!.innerHTML;
+    rerender(<StatusBadge status="running" />);
+    expect(container.querySelector('.sw-status__ring')).toBeNull();
+    expect(container.querySelector('svg')!.innerHTML).toBe(withRing);
+  });
+
+  it.each(BADGE_STATUSES.filter((s) => s !== 'running'))('draws no ring for %s even with spin', (status) => {
+    const { container } = render(<StatusBadge status={status} spin />);
+    expect(container.querySelector('.sw-status__ring')).toBeNull();
+  });
+});

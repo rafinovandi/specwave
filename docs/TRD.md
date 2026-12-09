@@ -96,7 +96,7 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 | Distribution | Claude Code plugin, npm launcher (`npx @santekno/specwave`), GitHub Release binaries |
 | Ingest | Claude Code hooks over HTTP; `SessionStart` and `SessionEnd` through the `specwave hook` command forwarder |
 | Stage tracking | Skill name + Bash command detection, reconciled against `openspec status --all --json` |
-| Crew | Tree with parent inference, status, current activity, run count, workflow runs as groups; zoom, pan, and fit |
+| Crew | Tree with parent inference, status, current activity, files touched, change task progress, last message to the agent, running animation, crew counts, a run group as a head card with a sub-card per run, workflow runs as groups; zoom, pan, and fit |
 | Messages | Brief, report, relay, follow-up, resume, error |
 | Metering | Peak context tokens and the model per agent, from transcripts |
 | Approvals | `PermissionRequest` hold with terminal fallback |
@@ -220,9 +220,9 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-30 | Show one card for the orchestrator and one per sub-agent, with type, model when known, status, and current activity. The model comes from the agent's own transcript (its latest counted turn), or from `SessionStart` when the harness sends one; the card shows a family label (for example "Claude Opus") and the detail panel the exact id. | P0 | — |
+| FR-30 | Show one card for the orchestrator and one per sub-agent, with type, model when known, status, and current activity. The model comes from the agent's own transcript (its latest counted turn), or from `SessionStart` when the harness sends one; the card shows a family label (for example "Claude Opus") and the detail panel the exact id. A card also shows, as plain text and never as a claim about a task: the number of distinct files the agent has written (from the neutral payload key `file` of its completed file-writing calls, at most 64, "64+" beyond; ADR-077), the task progress of its change from the OpenSpec CLI ("3/10 change tasks", never a task per agent), and the newest message sent to it (cut to 140 code points). A running card animates (twinkling mark, turning ring beside the status icon, a light band behind the activity), and none of it animates under `prefers-reduced-motion`. The canvas heading shows how many agents are running, blocked, and in all. | P0 | — |
 | FR-31 | Infer each sub-agent's parent by correlating the spawning tool call with the next `SubagentStart`. Mark the link `inferred` when it was not matched by an explicit id. | P0 | A recorded six-way parallel fan-out reconstructs the correct tree (v0.1: accepted on re-addressed recorded fixtures, user decision 30 Nov 2026; live recording is a follow-up, R2). |
-| FR-32 | Group repeated runs of the same role under one card with a run count. | P1 | — |
+| FR-32 | Group repeated runs of the same role under one head card with a run count, and show each run (the newest 6) as a sub-card under it with its own status, activity, files, and peak context; older runs are summed up in a line and listed in the detail panel (ADR-077). | P1 | — |
 | FR-33 | Associate each agent with a change when one can be determined; otherwise show it under "Unassigned". | P0 | — |
 | FR-34 | Agent status transitions: `queued → running → done / failed`, plus `blocked` while an approval is pending. | P0 | `blocked` exactly while the agent has a pending request, until the agent ends (`done` or `failed`), with no timeout in the projection; checked on every golden session in `testdata/sessions` (ARCHITECTURE §6). |
 | FR-35 | Selecting a card opens a detail panel with role, parent, timing, tasks, token usage, and the last messages. | P1 | — |

@@ -341,6 +341,7 @@ func runHookLoad(t *testing.T, mode loadMode) {
 	var approvalRequests, approvalReleased uint64 // approval events (mode.approvals)
 	syncs := map[string]int{}                     // change.sync events per session (reconcile run)
 	var sessionStarts uint64                      // session.start events (none in the adopt run)
+	var fileEvents uint64                         // tool events naming the file they wrote (fileToolBodies)
 	mainReadings := map[string]int{}              // the orchestrator's readings with numbers, per session
 	readingModels := map[string]int{}             // readings with numbers by "<main|sub-agent> <agent.model>"
 	for _, m := range metas {
@@ -375,6 +376,9 @@ func runHookLoad(t *testing.T, mode loadMode) {
 			}
 			if e.Kind == event.KindSessionStart {
 				sessionStarts++
+			}
+			if (e.Kind == event.KindToolPre || e.Kind == event.KindToolPost || e.Kind == event.KindToolFail) && fileKeyed(e.Payload) {
+				fileEvents++
 			}
 			if e.Kind == event.KindUsageTokens {
 				usage++
@@ -429,6 +433,14 @@ func runHookLoad(t *testing.T, mode loadMode) {
 
 	if stageDerived == 0 {
 		t.Error("the stage detector derived no event during the load: the hooks named no OpenSpec skill or command")
+	}
+	// crew-card-liveliness task 8.2 (FR-30, ADR-077): the Edit, Write, and
+	// NotebookEdit hooks went through the adapter's file key under the load;
+	// the secret in the Write path is masked like any content (the SEC-06
+	// check above found no fakeSecret in any log).
+	t.Logf("file-writing tool events logged with file: %d", fileEvents)
+	if fileEvents == 0 {
+		t.Error("FR-30: no logged tool event names a file: the file-writing hooks never reached the adapter under the load")
 	}
 	if mode.approvals {
 		sort.Slice(permSample, func(i, j int) bool { return permSample[i] < permSample[j] })
@@ -639,6 +651,80 @@ func worktreeBodies(t *testing.T) []map[string]any {
 	return out
 }
 
+// fileToolBodies are the file-writing tool hooks of the NFR-01 mix
+// (crew-card-liveliness task 8.2; FR-30, ADR-077, SEC-06), made from the
+// recorded Bash hooks with the tool name and input replaced, since no
+// recorded fixture writes a file: an Edit before and after, a Write before
+// and after whose path holds fakeSecret (so the redactor must mask the
+// content key file under load), a failed Write, and a NotebookEdit after.
+func fileToolBodies(t *testing.T) []map[string]any {
+	t.Helper()
+	secretPath := "/workspace/project/config/" + fakeSecret + ".env"
+	edit := map[string]any{"file_path": "/workspace/project/src/app.ts", "old_string": "light", "new_string": "dark", "replace_all": false}
+	write := map[string]any{"file_path": secretPath, "content": "THEME=dark\n"}
+	var out []map[string]any
+	add := func(b []byte) {
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, m)
+	}
+	add(fileToolHook(t, "PreToolUse", "Edit", edit))
+	add(fileToolHook(t, "PostToolUse", "Edit", edit))
+	add(fileToolHook(t, "PreToolUse", "Write", write))
+	add(fileToolHook(t, "PostToolUse", "Write", write))
+	var fail map[string]any
+	if err := json.Unmarshal(fixture(t, "post-tool-use-failure.json"), &fail); err != nil {
+		t.Fatal(err)
+	}
+	fail["tool_name"], fail["tool_input"] = "Write", map[string]any{"file_path": "/workspace/project/locked.txt", "content": "x"}
+	fail["error"] = "EACCES: permission denied, open '/workspace/project/locked.txt'"
+	b, err := json.Marshal(fail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(b)
+	add(fileToolHook(t, "PostToolUse", "NotebookEdit", map[string]any{"notebook_path": "/workspace/project/analysis.ipynb", "new_source": "print(1)"}))
+	return out
+}
+
+// fileKeyed reports whether a logged tool event names the file it wrote:
+// payload file with capture on, file_hash with capture off.
+func fileKeyed(raw json.RawMessage) bool {
+	var p map[string]json.RawMessage
+	if json.Unmarshal(raw, &p) != nil {
+		return false
+	}
+	_, file := p["file"]
+	_, hash := p["file_hash"]
+	return file || hash
+}
+
+// TestLoadBodiesIncludeFileWrites_NFR01: every agent's mix holds the Edit,
+// Write, and NotebookEdit hooks early enough for a 3 s run (30 posts per
+// agent) to send them (crew-card-liveliness task 8.2).
+func TestLoadBodiesIncludeFileWrites_NFR01(t *testing.T) {
+	const agents, reach = 20, 30
+	for a, list := range loadBodiesWith(t, agents, false) {
+		seen := map[string]bool{}
+		for _, b := range list[:min(reach, len(list))] {
+			var m map[string]any
+			if err := json.Unmarshal(b, &m); err != nil {
+				t.Fatal(err)
+			}
+			ev, _ := m["hook_event_name"].(string)
+			tool, _ := m["tool_name"].(string)
+			seen[ev+" "+tool] = true
+		}
+		for _, k := range []string{"PreToolUse Edit", "PostToolUse Edit", "PreToolUse Write", "PostToolUse Write", "PostToolUseFailure Write", "PostToolUse NotebookEdit"} {
+			if !seen[k] {
+				t.Errorf("agent %d: no %s hook in the first %d bodies", a, k, reach)
+			}
+		}
+	}
+}
+
 // TestLoadBodiesIncludeWorktreeShapes: the NFR-01 mix posts the 2.1.334
 // worktree shapes (a WorktreeCreate and a WorktreeRemove payload, a tool
 // event whose cwd is a worktree) to every agent, early enough in its list
@@ -689,6 +775,10 @@ func loadBodiesWith(t *testing.T, agents int, permission bool, skip ...string) [
 	// events, and the WorktreeCreate and WorktreeRemove payloads that stay
 	// unknown_event notes (ADR-030, FR-13), are in every run's mix.
 	base = append(base, worktreeBodies(t)...)
+	// The file-writing tool hooks (crew-card-liveliness, FR-30, ADR-077) come
+	// next, for the same reason: the adapter's file key runs on the hook path
+	// in every NFR-01 run.
+	base = append(base, fileToolBodies(t)...)
 	for _, name := range fixtureNames(t) {
 		if (name == "permission-request.json" && !permission) || slices.Contains(skip, name) {
 			continue // a PermissionRequest is held, not observational

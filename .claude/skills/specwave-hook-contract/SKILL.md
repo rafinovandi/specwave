@@ -52,7 +52,7 @@ string literals elsewhere). `agent.id` = `agent_id`, else `main`; `agent.type` =
 | `UserPromptSubmit` | note `user_prompt` | `prompt` → `prompt`, `prompt_hash`, `prompt_len`; for the orchestrator the checked `transcript_path` (left out silently when it fails the shape check) |
 | `UserPromptSubmit`, prompt starts with `<task-notification>` (ids read outside `<result>` only) | note `task_notification` (never user input) | tags `task-id` → `child_id`, `tool-use-id` → `call_id`, `status`, `summary`, `result` → `text`; for the orchestrator the checked `transcript_path` |
 | `UserPromptExpansion` | note `skill` | `command_name` → `skill`, `expansion_type` → `expansion`, `command_source` → `source`, `command_args` → `args`, `prompt` |
-| `PreToolUse` / `PostToolUse` / `PostToolUseFailure` | `tool.pre` / `tool.post` / `tool.fail` | `cwd` (clean absolute only, FR-75), `tool_name` → `tool`, `tool_use_id` → `call_id`, `tool_input` → `input` + `summary`, `tool_response` → `output`, `duration_ms`, `error`, `is_interrupt` → `interrupted` |
+| `PreToolUse` / `PostToolUse` / `PostToolUseFailure` | `tool.pre` / `tool.post` / `tool.fail` | `cwd` (clean absolute only, FR-75), `tool_name` → `tool`, `tool_use_id` → `call_id`, `tool_input` → `input` + `summary`, `tool_response` → `output`, `duration_ms`, `error`, `is_interrupt` → `interrupted`; for `Edit`, `Write`, `MultiEdit` (`file_path`) and `NotebookEdit` (`notebook_path`) also `file` (ADR-077; responses unchanged) |
 | Agent/Task tool, extra | same | `tool_input.subagent_type` → `child_type`, `.run_in_background` → `background`, `.prompt` → `prompt*`; post: `tool_response.agentId` → `child_id`, `.status` → `status` (`async_launched` for background) |
 | `SubagentStart` | `agent.spawn` | `cwd`, derived `transcript_path` (`<session>/subagents/agent-<id>.jsonl`) |
 | `SubagentStop` | `agent.stop` (`exit: "done"`) | `cwd`, `agent_transcript_path` → `transcript_path`, `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
@@ -77,7 +77,7 @@ also gives `workflow.run` (`launched`, or `failed` with `error`); `runId`, `task
 Summary keys tried in `tool_input`: `command`, `file_path`, `notebook_path`, `url`, `pattern`,
 `path`, `query`, `description` (Agent: `description`, `subagent_type`); five of these are from the
 reference only, not a fixture. Capture off (`Options.CaptureContent` false, the zero value):
-`input`, `output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text` become
+`input`, `output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`, `file` become
 `K_hash` + `K_len`; `prompt_hash`/`prompt_len` always kept; `summary` = tool name. Hashes are
 HMAC-SHA-256 under `Options.HashKey` (per store; empty or < 32-byte key → no hash). Content capped at 64 KiB
 encoded. `cwd` and transcript paths kept only if absolute and clean (`transcript_rejected: true`

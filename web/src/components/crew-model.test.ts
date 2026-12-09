@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agent, change, group, sixWay, stateOf } from '../test/crew';
+import { agent, change, group, sixWay, stateOf, workflow } from '../test/crew';
 import { accentOf, buildCrew, displayStatus } from './crew-model';
 
 // crew-canvas › One card per agent, Parent links, Grouped runs, Unassigned agents (FR-30 to FR-33).
@@ -82,7 +82,7 @@ describe('buildCrew', () => {
         groups: [group('r1', ['r1', 'r2', 'r3'], { type: 'reviewer', latest: 'r3', runs: 3 })],
       }),
     );
-    expect(m.order).toEqual(['main', 'r1']);
+    expect(m.order).toEqual(['main', 'r1', 'run:r1', 'run:r2', 'run:r3']);
     const c = m.cards.get('r1')!;
     expect(c.agent.id).toBe('r3');
     expect(c.runs).toBe(3);
@@ -164,5 +164,114 @@ describe('displayStatus and accentOf', () => {
     expect(accentOf('anything', true)).toBe('slate');
     expect(accentOf('', false)).toBe('slate');
     expect(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((t) => accentOf(t, false))).size).toBeGreaterThan(2);
+  });
+});
+
+// crew-card-liveliness › Grouped runs show a run count (FR-32, ADR-077): run sub-cards in the model.
+describe('buildCrew run sub-cards', () => {
+  const runs = (n: number, over: (i: number) => Parameters<typeof agent>[1] = () => ({})) => {
+    const ids = Array.from({ length: n }, (_, i) => `r${i + 1}`);
+    return stateOf({
+      agents: [
+        agent('main'),
+        ...ids.map((id, i) =>
+          agent(id, { type: 'backend-engineer', group: 'r1', started_at: `2026-11-30T10:00:${String(i + 1).padStart(2, '0')}.000Z`, ...over(i) }),
+        ),
+      ],
+      groups: [group('r1', ids, { type: 'backend-engineer', latest: ids[n - 1]!, runs: n })],
+    });
+  };
+
+  it('One run has no sub-card and no "Run i of n" place', () => {
+    const m = buildCrew(runs(1));
+    expect(m.order).toEqual(['main', 'r1']);
+    const c = m.cards.get('r1')!;
+    expect(c.runKeys).toEqual([]);
+    expect(c.latestRun).toBe(0);
+    expect(c.earlierRuns).toBe(0);
+  });
+
+  it('Three runs: a sub-card per run in join order, one level below the head, between the head and its children', () => {
+    const state = runs(3);
+    state.agents.kid = agent('kid', { parent_id: 'r3' });
+    const m = buildCrew(state);
+    expect(m.order).toEqual(['main', 'r1', 'run:r1', 'run:r2', 'run:r3', 'kid']);
+    const head = m.cards.get('r1')!;
+    expect(head.runKeys).toEqual(['run:r1', 'run:r2', 'run:r3']);
+    expect(head.children).toEqual(['run:r1', 'run:r2', 'run:r3', 'kid']);
+    expect(head.latestRun).toBe(3);
+    expect(head.agent.id).toBe('r3');
+    const run2 = m.cards.get('run:r2')!;
+    expect(run2).toMatchObject({ runOf: 'r1', runIndex: 2, parent: 'r1', depth: head.depth + 1, posinset: 2, setsize: 4, members: [state.agents.r2], workflow: null });
+    expect(m.cards.get('kid')).toMatchObject({ parent: 'r1', depth: 2, posinset: 4, setsize: 4 });
+  });
+
+  it('a run takes no part in rows or wires', () => {
+    const m = buildCrew(runs(3));
+    expect(m.sections.flatMap((s) => s.rows.flatMap((r) => r.keys))).toEqual(['r1']);
+    expect(m.edges).toEqual([{ from: 'main', to: 'r1', link: 'explicit' }]);
+  });
+
+  it('More than six runs: only the newest six get sub-cards and the rest are one count', () => {
+    const m = buildCrew(runs(8));
+    const head = m.cards.get('r1')!;
+    expect(head.runKeys).toEqual(['run:r3', 'run:r4', 'run:r5', 'run:r6', 'run:r7', 'run:r8']);
+    expect(head.earlierRuns).toBe(2);
+    expect(head.latestRun).toBe(8);
+    expect(head.members).toHaveLength(8);
+    expect(m.cards.get('run:r3')!.runIndex).toBe(3);
+    expect(m.cards.get('run:r8')!.setsize).toBe(6);
+    expect(m.cards.has('run:r1')).toBe(false);
+  });
+
+  it('exactly six runs have no earlier line', () => {
+    expect(buildCrew(runs(6)).cards.get('r1')!.earlierRuns).toBe(0);
+  });
+
+  it('a member that belongs to a workflow run is drawn under it and has no sub-card here', () => {
+    const state = runs(3, (i) => (i === 1 ? { workflow_run: 'wf1', workflow_link: 'explicit' } : {}));
+    state.workflows.wf1 = workflow('wf1', ['r2']);
+    const m = buildCrew(state);
+    expect(m.cards.get('r1')!.runKeys).toEqual(['run:r1', 'run:r3']);
+    expect(m.cards.get('r1')!.latestRun).toBe(2);
+    expect(m.cards.has('run:r2')).toBe(false);
+    expect(m.cards.get('r2')!.parent).toBe('wf:wf1');
+    expect(m.cards.get('wf:wf1')!.members.map((a) => a.id)).toEqual(['r2']);
+  });
+
+  it('when the latest member of the group is a workflow run member, the head shows the latest of its own runs', () => {
+    const state = runs(3, (i) => (i === 2 ? { workflow_run: 'wf1', workflow_link: 'explicit' } : {}));
+    state.workflows.wf1 = workflow('wf1', ['r3']);
+    expect(state.groups.r1!.latest).toBe('r3');
+    const head = buildCrew(state).cards.get('r1')!;
+    expect(head.agent.id).toBe('r2');
+    expect(head.members.map((a) => a.id)).toEqual(['r1', 'r2']);
+    expect(head.latestRun).toBe(2);
+  });
+
+  it('a group left with one member outside workflow runs has no sub-card', () => {
+    const state = runs(2, (i) => (i === 1 ? { workflow_run: 'wf1', workflow_link: 'explicit' } : {}));
+    state.workflows.wf1 = workflow('wf1', ['r2']);
+    expect(buildCrew(state).cards.get('r1')!.runKeys).toEqual([]);
+  });
+
+  it('a collapsed workflow run hides a head under it together with its runs', () => {
+    const state = runs(3, () => ({ parent_id: 'm1' }));
+    state.agents.m1 = agent('m1', { type: 'member', workflow_run: 'wf1', workflow_link: 'explicit' });
+    state.workflows.wf1 = workflow('wf1', ['m1']);
+    expect(buildCrew(state).cards.has('run:r1')).toBe(true);
+    const m = buildCrew(state, new Set(['wf:wf1']));
+    expect([...m.cards.keys()].filter((k) => k.startsWith('run:'))).toEqual([]);
+    expect(m.order).not.toContain('r1');
+  });
+
+  it('the layout signature changes with the run count, so wires are measured again', () => {
+    expect(buildCrew(runs(3)).signature).not.toBe(buildCrew(runs(4)).signature);
+    expect(buildCrew(runs(7)).signature).not.toBe(buildCrew(runs(8)).signature);
+  });
+
+  it('the orchestrator and a workflow run card never have runs', () => {
+    const m = buildCrew(runs(3));
+    expect(m.cards.get('main')!.runKeys).toEqual([]);
   });
 });

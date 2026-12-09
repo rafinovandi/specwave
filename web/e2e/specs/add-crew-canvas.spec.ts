@@ -619,11 +619,18 @@ test('crew-canvas › Role ran three times', { tag: ['@FR-32'] }, async ({ page,
   await step('THEN its card shows "3 runs"', async () => {
     const three = fill('card.runs.other', { n: 3 });
     expect(three).toBe('3 runs');
-    await expect(card(page, FULL.reviewer.id).getByTestId('agent-runs')).toHaveText(three);
+    // The count is in the name line, "<type> · 3 runs" (crew-card-liveliness, ADR-077).
+    const named = fill('card.nameRuns', { runs: three });
+    expect(named).toBe('· 3 runs');
+    await expect(card(page, FULL.reviewer.id).getByTestId('agent-runs')).toHaveText(named);
+    await expect(card(page, FULL.reviewer.id).locator('.sw-agent__name')).toHaveText(`${FULL.reviewer.type} ${named}`);
     const group = card(page, FULL.qa1.id);
-    await expect(group.getByTestId('agent-runs')).toHaveText(three);
-    // The group's card shows every member's status, not only the latest one's.
-    await expect(group.locator('.sw-agent__members [data-testid="status-badge"]')).toHaveText([msg('status.done'), msg('status.failed'), msg('status.running')]);
+    await expect(group.getByTestId('agent-runs')).toHaveText(named);
+    // The group shows every member's status, not only the latest one's: one run sub-card per member
+    // replaced the member status badges (crew-card-liveliness, ADR-077).
+    await expect(
+      page.locator(`[data-testid="agent-stack"][data-stack="${FULL.qa1.id}"] [data-testid="run-card"] [data-testid="status-badge"]`),
+    ).toHaveText([msg('status.done'), msg('status.failed'), msg('status.running')]);
     // A card of one run shows no count.
     await expect(card(page, FULL.planner.id).getByTestId('agent-runs')).toHaveCount(0);
     await scanView('run counts');
@@ -889,7 +896,11 @@ test('crew-canvas › Axe scan', { tag: ['@FR-84', '@NFR-09'] }, async ({ page, 
 
 test('crew-canvas › Keyboard-only traversal', { tag: ['@FR-84', '@NFR-09'] }, async ({ page, step, scanView, full }, info) => {
   await openCanvas(page, full, AUTH_CARDS, CHANGE);
-  const all = await cards(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key ?? ''));
+  // Every item of the tree: the cards, and under the run group's head one sub-card per run (crew-card-liveliness, ADR-077).
+  const all = await page
+    .locator('[data-testid="agent-card"], [data-testid="run-card"]')
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key ?? ''));
+  expect(all.filter((k) => k.startsWith('run:')), 'the run group of three has three run sub-cards').toEqual([FULL.qa1, FULL.qa2, FULL.qa3].map((a) => `run:${a.id}`));
   const visited: string[] = [];
   const focusVisible: string[] = [];
 
@@ -933,6 +944,13 @@ test('crew-canvas › Keyboard-only traversal', { tag: ['@FR-84', '@NFR-09'] }, 
     for (const x of ax) {
       if (x.key === 'main') {
         expect(x, 'orchestrator').toMatchObject({ level: 1, description: msg('crew.desc.root') });
+        continue;
+      }
+      if (x.key.startsWith('run:')) {
+        // A run sub-card is announced one level below its head, as a run of the head's role (crew-card-liveliness).
+        expect(x.level, `${x.key} level`).toBe(3);
+        expect(x.description, `${x.key} description`).toBe(fill('crew.desc.run', { level: 3, parent: FULL.qa1.type! }));
+        expect(x.name, `${x.key} name starts with the run`).toMatch(/^Run \d · /);
         continue;
       }
       const level = levels[x.key] ?? 2;

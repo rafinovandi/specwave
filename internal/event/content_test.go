@@ -8,7 +8,7 @@ import (
 // TestContentKeys pins the ARCHITECTURE §5 content-key list that redaction
 // falls back on, and checks the accessors return copies.
 func TestContentKeys(t *testing.T) {
-	want := []string{"input", "output", "raw", "error", "prompt", "command", "subject", "text", "args", "raw_text"}
+	want := []string{"input", "output", "raw", "error", "prompt", "command", "subject", "text", "args", "raw_text", "file"}
 	got := ContentKeys()
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ContentKeys() = %v, want %v", got, want)

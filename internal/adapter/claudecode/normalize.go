@@ -690,6 +690,12 @@ func (b *builder) tool(f fields, post bool) obj {
 	p.put("cwd", cleanPath(f.str("cwd")))
 	p.put("summary", b.summary(name, in))
 	b.json(p, "input", f.raw("tool_input"))
+	// The target path of a file-writing tool, as the neutral content key
+	// file: text with capture on, file_hash and file_len with capture off,
+	// absent when the input names no path (FR-30, ADR-077).
+	if k, ok := fileTools[name]; ok {
+		b.text(p, "file", in.str(k))
+	}
 	if isAgentTool(name) {
 		if ct := in.str("subagent_type"); event.ValidIdent(ct) {
 			p.put("child_type", ct)
@@ -739,6 +745,19 @@ func (b *builder) summary(tool string, in fields) string {
 		}
 	}
 	return oneLine(tool)
+}
+
+// fileTools maps each file-writing tool to the tool_input key that names its
+// target file. Edit and Write file_path are in the hooks reference and the
+// Agent SDK tool input types; NotebookEdit notebook_path is in the Agent SDK
+// types (RESEARCH §5.1, checked 2026-12-10). MultiEdit is no longer in the
+// tools reference or the SDK types; it is kept for older sessions that still
+// send it, with the file_path its Edit sibling uses.
+var fileTools = map[string]string{
+	"Edit":         "file_path",
+	"Write":        "file_path",
+	"MultiEdit":    "file_path",
+	"NotebookEdit": "notebook_path",
 }
 
 // summaryKeys are tool_input keys tried in order for a summary. command

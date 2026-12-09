@@ -50,6 +50,7 @@
           "delivered_at": "2026-11-29T17:00:00.090Z"
         }
       ],
+      "files": [],
       "runs": 1,
       "group": "a1",
       "workflow_run": "",
@@ -75,6 +76,7 @@
       "worktree_removed": false,
       "paused": true,
       "notes": [],
+      "files": [],
       "runs": 1,
       "group": "b1",
       "workflow_run": "",
@@ -100,6 +102,7 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [],
       "runs": 1,
       "group": "c1",
       "workflow_run": "",
@@ -125,6 +128,7 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [],
       "runs": 0,
       "group": "",
       "workflow_run": "",

@@ -30,6 +30,7 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [],
       "runs": 0,
       "group": "",
       "workflow_run": "",

@@ -35,6 +35,7 @@ func oversizedEvents(r, size int) []event.Event {
 		ev(r*10+2, event.KindApprovalRequest, agent, p(map[string]string{"request_id": big("req"), "tool": big("tool"), "command": big("cmd")})),
 		ev(r*10+3, event.KindMsgRelay, agent, p(map[string]string{"from": big("from"), "to": big("to"), "via": big("via"), "text": big("text")})),
 		ev(r*10+4, event.KindSessionEnd, big("agent-id"), p(map[string]string{"reason": big("reason")})),
+		ev(r*10+5, event.KindToolPost, agent, p(map[string]string{"file": big("file")})),
 	}
 }
 
@@ -47,14 +48,14 @@ func heapAlloc() uint64 {
 }
 
 // TestCutFieldsDoNotRetainInput: a projected field cut from an oversized
-// input must not keep the input alive. Each round folds events with 18
+// input must not keep the input alive. Each round folds events with 19
 // fields of 128 KiB into its own State and keeps every State; if a cut
-// shared memory with its input, the rounds would retain 18 × 128 KiB each
-// (about 54 MiB over 24 rounds). With copies, the states hold at most
+// shared memory with its input, the rounds would retain 19 × 128 KiB each
+// (about 57 MiB over 24 rounds). With copies, the states hold at most
 // 2,000 or 256 code points per field.
 func TestCutFieldsDoNotRetainInput(t *testing.T) {
 	if testing.Short() {
-		t.Skip("allocates about 54 MiB transiently")
+		t.Skip("allocates about 57 MiB transiently")
 	}
 	const rounds, size = 24, 128 << 10
 	kept := make([]State, 0, rounds)
@@ -68,8 +69,11 @@ func TestCutFieldsDoNotRetainInput(t *testing.T) {
 	if len(s.Session.Cwd) != MaxMessageText || len(s.Session.HarnessVersion) != MaxIdentText || len(s.Changes) != 1 {
 		t.Fatalf("fields not cut: cwd %d, harness_version %d, changes %d", len(s.Session.Cwd), len(s.Session.HarnessVersion), len(s.Changes))
 	}
+	if f := agentOf(t, s, fmt.Sprintf("a%d", rounds-1)).Files; len(f) != 1 || len(f[0]) != MaxIdentText {
+		t.Fatalf("file not cut: %d entries", len(f))
+	}
 	grown := int64(after) - int64(before)
-	// Each State keeps roughly 18 cut fields of at most 2 KB plus map and
+	// Each State keeps roughly 19 cut fields of at most 2 KB plus map and
 	// struct overhead: well under 100 KiB. Allow 8 MiB in total for noise
 	// (race detector shadow memory is not in HeapAlloc).
 	const limit = 8 << 20

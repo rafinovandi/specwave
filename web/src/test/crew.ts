@@ -22,6 +22,7 @@ export function agent(id: string, over: Partial<Agent> = {}): Agent {
     worktree_removed: false,
     paused: false,
     notes: [],
+    files: [],
     runs: 1,
     group: '',
     workflow_run: '',

@@ -69,6 +69,7 @@ Each session is a pair with the same `<name>`:
 | `workflow-no-end-signal` | one run, one agent linked `inferred`, `session.end` with no end signal: `unknown`, `ended_at` `null` |
 | `worktree-six` | **generated** (`internal/project/generated_worktree_test.go`, add-worktree-labels, FR-75): six sub-agents in six worktrees under `.claude/worktrees/agent-<id>` (the shape recorded on Claude Code 2.1.334), each labelled from the `cwd` of its `agent.spawn` (`inferred`, no branch); three stop; `main` stays in the root with no label |
 | `worktree-rules` | **generated** (same file): `cwd` before `session.start` ignored; `.worktrees/<name>`, a subdirectory of it (same worktree), a plain subdirectory of the root and the root (clear); a sibling `/work/demo-wt/…` outside the root; explicit `worktree.create` with a branch holding markup kept over later `cwd` values and replaced by a later create, which is kept over a `cwd` outside the root and one below `.worktrees/` at the end of the log; removal by another agent by path, then the same `cwd` (stays removed); explicit without a branch removed with no path; a create with no path (nothing); a removed worktree replaced by a new `cwd` (not removed); a removal of a path no agent has; `.claude/worktrees` with no name (clears); root drift: a compaction `session.start` with a subdirectory `cwd` (`session.cwd` moves, `session.root` stays `/work/demo`), then agents in the root and in a plain subdirectory (no label) and in a subdirectory of a worktree (that worktree); `main` enters a worktree, a compaction `session.start` there, `main` keeps its label inside it and loses it after leaving |
+| `files-touched` | **generated** (`internal/project/generated_files_test.go`, crew-card-liveliness, FR-30, ADR-077; `TestFilesTouchedGolden_FR30` pins every agent's `files`): `main` writes a planning file; `w1` writes `/r/a.go`, `/r/b.go`, `/r/a.go` (two entries, first write first), a failed write (`tool.pre` then `tool.fail`) and a write still pending at the end add nothing, a `Bash` call adds nothing, `NotebookEdit` and `MultiEdit` writes count (the rule reads `file`, never a tool name), and the list is kept across `agent.stop` and a resume (`runs` 2); `w2` with capture off (`file_hash` only; the same file twice is one entry); `w3` reads `file` before `file_hash`, falls back to `file_hash` for an empty, number or `null` `file`, ignores a non-string `file_hash`, `File` and `FILE` keys, payloads that are an array or a string, and a `__proto__` payload key, and takes the last of duplicate keys; `w4` holds `__proto__`, `constructor`, `hasOwnProperty` and `toString` as paths, one entry for `\ud800\ud800` and `\udc00\udc00` (both U+FFFD U+FFFD), two for composed and decomposed `é`, one for two 300-code-point emoji paths that share their first 256 code points, and a cut that ends on a U+FFFD; `w5`, first seen by `tool.post`, writes 70 distinct files and keeps the first 64 (`dropped` stays 0) |
 | `demo` | **generated** (`TestDemoSession` in `internal/api/demo_session_test.go`), the bundled demo session that `specwave demo` serves (FR-73; `internal/demo` embeds a copy, kept byte-identical by `TestEmbeddedLogEqualsGoldenLog`): change `add-dark-mode` from `explore` to an archived change, with an Explore agent, three apply agents spawned in parallel (`backend-engineer`, `frontend-engineer`, `test-engineer`), and a `docs-writer` briefed with a relay of the backend agent's report; the `test-engineer`'s permission request held by the approval broker and allowed by the user from the dashboard; `change.sync` from an OpenSpec 2.2.0 CLI that answers in the recorded shapes (planning artifacts, then tasks 0 to 10 of 10, then archived); `usage.tokens` for every agent. Made from the recorded Claude Code 2.1.332 payloads with synthetic content and every path under `/home/demo`, through the adapter, stage detector, correlator, OpenSpec poller, approval broker, and redactor, which masks nothing in it |
 | `utf8-replacement` | **hand-written** (its log holds raw invalid UTF-8 bytes `0xFF` and `0x80`, so no Go generator writes it): payload strings read as U+FFFD for an invalid byte and for lone surrogate escapes (`summary`, request `summary`, `command`, `by`, message text, `from`, `via`); a `call_id` and a `request_id` that differ only in which lone surrogate they hold, which match after replacement (the activity is cleared, the request is resolved); a message cut at 2,000 code points right after a U+FFFD from an invalid byte; high-high-low and reversed pairs |
 
@@ -156,6 +157,7 @@ hazards below for how to count):
 | 256 (identifiers) | `openspec.state`, `reason`, `version`, `notice` (payload `openspec.*`); the event's `id` (so `cursor` and `message.id`), `session_id`, `harness`, `harness_version`, `change_id`, `agent.id`, `type`, `model`, `parent_id`, `parent_source`; payload `permission_mode`, `reason` → `end_reason`, `call_id`, `request_id`, `outcome`, `by`, `from`, `to`, `via`, `note_id` |
 | 2,000 (content, workflow) | payload `summary` → `workflows[*].summary`, `error` → `workflows[*].error` |
 | 256 (identifiers, workflow) | payload `run_id`, `task_id`, `name`, `workflow_run_id` |
+| 256 (identifiers, files) | payload `file`, else `file_hash` → each `agents[*].files` entry (two values equal after the cut are one entry) |
 
 Envelope identifiers are cut before any rule runs, so the cut value is the map
 key, and two ids equal after the cut are one entry. Payload identifiers are cut
@@ -170,6 +172,7 @@ when read, before they are compared or used as a key.
 | messages | 1,000 | drop the oldest (below); not counted in `dropped` |
 | notes per agent | 20 | a new note first removes the agent's oldest note that is not `queued` (delivered, expired, or withdrawn); when all 20 are `queued`, the new note adds nothing: `dropped.notes` + 1 |
 | workflow runs | 256 | a `workflow.run` naming a new `run_id` creates no run: `dropped.workflows` + 1; an existing run still updates |
+| files per agent | 64 | a `tool.post` naming a new file adds nothing once the agent holds 64; not counted in `dropped` (the card reads a full list as "64+ files") |
 
 **Every event.** The identifier limits above apply, and `ts` becomes its
 stored form. `cursor` becomes the event's `id`. If the kind is not one of
@@ -183,7 +186,7 @@ the 31 v0 kinds, or is `note`, nothing else changes.
   number of changes before it (0-based), `stages: {}`, unless the change cap
   is reached.
 - An `agent.id` creates `agents[id]` if absent with `status: "queued"`,
-  `notes: []`, `started_at` = event `ts`, unless the agent cap is reached.
+  `notes: []`, `files: []`, `started_at` = event `ts`, unless the agent cap is reached.
   A note's events (`steer.*`) name the note's target agent, so a note is
   looked up only among that agent's `notes`, by exact `id`.
   Then `type`, `model`, `parent_id`, `parent_source` and `change_id` are each
@@ -219,7 +222,7 @@ out:
 | `agent.stop` | *workflow link* (below); agent → `failed` if payload `exit` is exactly `"error"` or `"failed"`, else `done`; activity cleared; `ended_at` = ts; `paused: false`; then *worktree from cwd* (below) |
 | `workflow.run` | `id` = payload `run_id` (identifier), `st` = payload `status`; when `id` is `""` or `st` is not one of `launched running done failed unknown`, nothing. If `workflows[id]` is absent: when 256 runs are held, nothing but `dropped.workflows` + 1; else create `{run_id: id, task_id: "", name: "", summary: "", status: "", error: "", agent_id: agent id or "", members: [], started_at: ts, ended_at: null}`. Then `task_id`, `name` (identifiers), `summary`, `error` (content) are each overwritten when the payload's value is non-empty. `status` = `running` for `launched` or `running` (and `ended_at` → `null`), `done` or `failed` (and `ended_at` = ts), or `unknown` (`ended_at` kept) |
 | `tool.pre` | `activity` = payload `summary`, or `tool` when `summary` is `""`; `activity_call_id` = payload `call_id`; `queued` → *live*; then *worktree from cwd* (below) |
-| `tool.post`, `tool.fail` | clear `activity` and `activity_call_id` when the agent's `activity_call_id` is `""`, the payload `call_id` is `""`, or they are equal; `queued` → *live*; then *worktree from cwd* (below) |
+| `tool.post`, `tool.fail` | `tool.post` only: *files touched* (below); then, for both, clear `activity` and `activity_call_id` when the agent's `activity_call_id` is `""`, the payload `call_id` is `""`, or they are equal; `queued` → *live*; then *worktree from cwd* (below) |
 | `approval.request` | `id` = payload `request_id`, or the event id when that is `""`. If `requests[id]` is **pending**, nothing (first wins: its tool, command, and summary never change, and the repeating agent is not blocked). If it is **resolved**, it is removed and the new request takes its place (whichever agent sends it). Then, if 256 requests are pending, nothing but `dropped.requests` + 1. Else `requests[id]` = `{status: "pending", agent_id: agent id or "", change_id: event change_id if in changes else "", tool, command, summary, requested_at: ts}` (`summary` is payload `summary` cut like `command`, `""` when absent; it carries the arguments of a tool with no `command`, such as Write or WebFetch, FR-63; with content capture off the adapter sets it to the tool name); agent → `blocked` |
 | `approval.decision` | `requests[payload request_id]`; if absent or already resolved, nothing (first decision wins). Else `status: "resolved"`, `outcome` and `by` as text (an outcome is never interpreted: `"Allow please"` is not `allow`), `decided_at` = ts; apply the resolved-request cap; then, if `agents[request.agent_id]` is `blocked`, it → *live* (so it stays `blocked` while another request is pending) |
 | `change.sync` | Each member is read from the payload only when valid; an absent or invalid member changes nothing. `openspec`: when a JSON object, replaces `openspec` with `{state, reason, version, notice}`, each a string cut to 256 code points (absent or non-string reads `""`); any other value is ignored. `completedTasks`, `totalTasks`: a JSON number (never `null`) that is an integer from 0 to 1,000,000 sets the change's `completed_tasks` / `total_tasks` (`typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1000000`; `3.0` is 3). `stages`: when an object, for each of the eight stage ids (`explore propose specs design tasks apply verify archive`, looked up by name, never by iterating the payload) whose value is one of the five statuses, set `stages[id]`, except that `queued` never replaces `running`. `archived`: a JSON boolean (never `null`) sets `archived`; `true` also sets `stages.archive` to `done`, `false` leaves the stage. `status`: a JSON string (never `null`, a number, an array, an object, or a boolean) sets the change's `status`, cut to 256 code points (`""` is a string and clears it); anything else leaves it. It is the CLI's word from `openspec list --json` (`in-progress`, `no-tasks`, `complete`, ...), shown as text and used by the change board only as a tie-break; the projector never interprets it. The change members apply to the event's change; an event with no `change_id` takes only `openspec` |
@@ -255,6 +258,17 @@ worktree (`worktree`, `branch`, `worktree_source` → `""`, `worktree_removed`
 → `false`); `wt` equal to the agent's `worktree` changes nothing (a removed
 worktree stays removed); any other `wt` sets `worktree` = `wt`, `branch` = `""`,
 `worktree_source` = `inferred`, `worktree_removed` = `false`.
+
+**Files touched (FR-30, ADR-077)**, inside the `tool.post` rule only, with
+the agent (skipped when there is none): `f` = payload `file` (identifier, so
+well formed and cut to 256 code points), or payload `file_hash` cut the same
+way when `file` reads `""` (absent, empty, or not a string). When `f` is `""`,
+when `files` already holds `f` (exact string, no case folding or Unicode
+normalization), or when `files` holds 64 entries, nothing. Else append `f`.
+`tool.pre` and `tool.fail` never add a file (a pending or failed write touched
+none), no tool name is read (the adapter writes `file` only for file-writing
+tools), and `agent.spawn`, `agent.stop` and `session.end` keep the list. A log
+written before `file` existed folds to `files: []` for every agent (NFR-07).
 
 **Workflow link (FR-37)**, inside the `agent.spawn` and `agent.stop` rules,
 with the agent (skipped when there is none): `id` = payload
@@ -307,7 +321,7 @@ sequential ones; the card must show each member's status, not only
 ## TypeScript parity hazards
 
 Where JavaScript differs from Go by default. Each has a golden
-(`parity-hazards`, `field-limits`, `message-truncation`, `context-meter`, `utf8-replacement`).
+(`parity-hazards`, `field-limits`, `message-truncation`, `context-meter`, `utf8-replacement`, `files-touched`).
 
 - **Lone surrogates.** `encoding/json` reads an unpaired `\ud800`…`\udfff`
   escape (or a reversed pair) as U+FFFD; `JSON.parse` keeps the lone UTF-16
@@ -340,6 +354,14 @@ Where JavaScript differs from Go by default. Each has a golden
   with `Object.hasOwn(p, key) && typeof p[key] === "string"`, and never
   spread or `Object.assign` a payload: a `__proto__` key would become the
   prototype.
+- **Files.** Hold an agent's `files` as an array and test membership with
+  `includes` on the value after it is made well formed and cut, never as keys
+  of a plain object (`__proto__` and `constructor` are paths). Well-form
+  before comparing: `\ud800\ud800` and `\udc00\udc00` are one entry
+  (U+FFFD U+FFFD in both languages). Cut by code points: two 300-code-point
+  paths of emoji (two UTF-16 units each) that share their first 256 code
+  points are one entry of 256 code points (509 UTF-16 units). Never normalize:
+  composed and decomposed `é` are two entries. Agent `w4` in `files-touched`.
 - **Counts.** Read a count with `typeof v === "number" &&
   Number.isSafeInteger(v) && v >= 1`, else 0; never `Number(v)` or
   `parseInt` (a string `"7"` is not a count, and `Number` would also read

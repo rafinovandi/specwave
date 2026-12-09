@@ -8,9 +8,12 @@ package event
 // Producers may add K_hash (keyed hash), K_len (byte length) and
 // K_truncated beside it. With store.capture_content off only K_hash and
 // K_len are written.
+//
+// file is the path a file-writing tool call names (crew-card-liveliness,
+// ADR-077): the model writes it, so it is content like a command.
 var contentKeys = [...]string{
 	"input", "output", "raw", // JSON values
-	"error", "prompt", "command", "subject", "text", "args", "raw_text", // strings
+	"error", "prompt", "command", "subject", "text", "args", "raw_text", "file", // strings
 }
 
 // derivedKeys hold text derived from content (summary is the first line of

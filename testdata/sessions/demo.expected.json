@@ -50,6 +50,11 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [
+        "/home/demo/notes-app/server/settings.go",
+        "/home/demo/notes-app/server/settings_test.go",
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/tasks.md"
+      ],
       "runs": 1,
       "group": "ad3e0000000000b01",
       "workflow_run": "",
@@ -75,6 +80,10 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [
+        "/home/demo/notes-app/tests/theme.spec.ts",
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/tasks.md"
+      ],
       "runs": 1,
       "group": "ad3e0000000000c01",
       "workflow_run": "",
@@ -100,6 +109,10 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [
+        "/home/demo/notes-app/docs/settings.md",
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/tasks.md"
+      ],
       "runs": 1,
       "group": "ad3e0000000000d01",
       "workflow_run": "",
@@ -125,6 +138,7 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [],
       "runs": 1,
       "group": "ad3e0000000000e01",
       "workflow_run": "",
@@ -150,6 +164,12 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [
+        "/home/demo/notes-app/src/styles/theme.css",
+        "/home/demo/notes-app/src/components/ThemeToggle.tsx",
+        "/home/demo/notes-app/src/components/Header.tsx",
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/tasks.md"
+      ],
       "runs": 1,
       "group": "ad3e0000000000f01",
       "workflow_run": "",
@@ -175,6 +195,12 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/proposal.md",
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/specs/theme/spec.md",
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/design.md",
+        "/home/demo/notes-app/openspec/changes/add-dark-mode/tasks.md"
+      ],
       "runs": 0,
       "group": "",
       "workflow_run": "",

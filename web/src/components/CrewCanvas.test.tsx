@@ -74,7 +74,7 @@ describe('CrewCanvasView cards', () => {
     });
     render(<CrewCanvasView state={state} />);
     expect(cards()).toHaveLength(2);
-    expect(screen.getByTestId('agent-runs').textContent).toBe('3 runs');
+    expect(screen.getByTestId('agent-runs').textContent).toBe('· 3 runs');
   });
 
   it('Markup in activity: the characters are displayed literally and no element is created', () => {

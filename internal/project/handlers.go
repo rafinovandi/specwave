@@ -130,10 +130,14 @@ func applyToolPre(s *State, _ event.Event, p payload, ag *Agent) {
 
 // applyToolEnd handles tool.post and tool.fail: it clears the activity when
 // the call matches the one that set it. Calls match when their call_id is
-// equal or when either side has none.
-func applyToolEnd(s *State, _ event.Event, p payload, ag *Agent) {
+// equal or when either side has none. A tool.post also records the file it
+// wrote (addFile); a tool.fail wrote none.
+func applyToolEnd(s *State, e event.Event, p payload, ag *Agent) {
 	if ag == nil {
 		return
+	}
+	if e.Kind == event.KindToolPost {
+		addFile(ag, p)
 	}
 	call := p.ident("call_id")
 	if ag.ActivityCallID == "" || call == "" || call == ag.ActivityCallID {
@@ -143,6 +147,27 @@ func applyToolEnd(s *State, _ event.Event, p payload, ag *Agent) {
 		setLive(s, ag)
 	}
 	attributeCwd(s, p, ag)
+}
+
+// addFile adds the payload's file, else its file_hash (capture off), cut to
+// MaxIdentText code points, to ag.Files unless it is empty, already listed
+// (exact string), or the list holds MaxFilesPerAgent (FR-30, ADR-077).
+// The adapter names the file only for file-writing tools, so the projector
+// needs no tool names.
+func addFile(ag *Agent, p payload) {
+	f := p.ident("file")
+	if f == "" {
+		f = p.ident("file_hash")
+	}
+	if f == "" || len(ag.Files) >= MaxFilesPerAgent {
+		return
+	}
+	for _, have := range ag.Files {
+		if have == f {
+			return
+		}
+	}
+	ag.Files = append(ag.Files, f)
 }
 
 // setLive marks an agent that is (again) alive: blocked while it has a

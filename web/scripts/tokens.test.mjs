@@ -53,3 +53,25 @@ describe('tokens', () => {
     }
   }
 });
+
+// crew-card-liveliness (FR-30, FR-84): the running band sweeps behind a card's activity text. At its centre it
+// is `color-mix(in srgb, var(--ac) 14%, transparent)` over the card surface, so the text must still reach
+// 4.5:1 on that mix for every accent in both themes.
+describe('running band contrast', () => {
+  const mix = (accent, base, share) => {
+    const n = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const a = n(accent);
+    const b = n(base);
+    return `#${a.map((c, i) => Math.round(c * share + b[i] * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
+  };
+  for (const theme of ['light', 'dark']) {
+    for (const accent of ['blue', 'sky', 'teal', 'green', 'amber', 'pink', 'violet', 'slate']) {
+      it(`${theme}: --text-strong on --surface mixed with 14% of --agent-${accent} is at least 4.5:1`, () => {
+        const band = mix(resolve(doc, `agent-${accent}`, theme), resolve(doc, 'surface', theme), 0.14);
+        expect(contrast(resolve(doc, 'text-strong', theme), band)).toBeGreaterThanOrEqual(4.5);
+        // The status line text of a card also draws over it.
+        expect(contrast(resolve(doc, 'text', theme), band)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+});
