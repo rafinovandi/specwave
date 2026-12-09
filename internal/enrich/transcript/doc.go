@@ -18,16 +18,24 @@
 //
 // # Events
 //
-// The Tailer emits usage.tokens for an agent when its peak changes, at most
-// once per MinInterval (1 s) per agent: context_tokens (the latest turn),
-// peak_context_tokens, and window, the model's context window from a table
-// shipped in the binary (Window), omitted for a model not in the table and
-// when the peak exceeds the table's value (a larger window, such as a 1M
-// beta, under the same model id). When the meter cannot work for an agent
-// it emits usage.tokens with unavailable: true and a reason (Reason…
-// constants) instead of any number, and stops tailing that agent; the
-// projector then hides the meter rather than showing zero (FR-52). Errors
-// never leave the package: no hook response or agent sees them.
+// The Tailer emits usage.tokens for an agent when its peak or its latest
+// model id changes, at most once per MinInterval (1 s) per agent:
+// context_tokens (the latest turn), peak_context_tokens, and window, the
+// model's context window from a table shipped in the binary (Window),
+// omitted for a model not in the table and when the peak exceeds the
+// table's value (a larger window, such as a 1M beta, under the same model
+// id). Every such reading also sets the envelope agent.model to the model
+// id of the agent's latest counted turn, as the harness wrote it (cut to
+// event.MaxIdentLen code points), and omits it when no counted turn named a
+// model; a turn of size 0 never sets it, and the orchestrator's model comes
+// only from its own records. The projection keeps the latest non-empty
+// agent.model, so a switch (such as /model) shows on the next reading, even
+// when the new model's turns stay below the peak. When the meter cannot
+// work for an agent it emits usage.tokens with unavailable: true and a
+// reason (Reason… constants) instead of any number, with no agent.model,
+// and stops tailing that agent; the projector then hides the meter rather
+// than showing zero (FR-52). Errors never leave the package: no hook
+// response or agent sees them.
 //
 // # Lifecycle
 //
@@ -39,8 +47,13 @@
 // tail for an agent that has none (its spawn was not seen, named no path,
 // or found MaxTails tails open; never one refused for its path or
 // version), and switches an open tail to a different path it names when
-// that path passes confinement (read from its start, peak kept). After
-// agent.stop (or session.end) it keeps
+// that path passes confinement (read from its start, peak kept). Any other
+// event whose payload names a transcript_path (the Claude Code adapter puts
+// the orchestrator's on its prompt and turn-end notes) adopts it the same
+// way: it starts a tail for an agent that has none, open or parked, under
+// the same confinement, never for an agent refused for its path or
+// version, and never switches an open tail; otherwise it only counts as
+// activity. After agent.stop (or session.end) it keeps
 // reading for Linger, reads the file to its end, emits a final peak if it
 // changed, and releases the file and the agent's de-duplication state.
 //
@@ -48,10 +61,12 @@
 // parked: its file and line buffer are freed, its offset, peak and
 // de-duplication are kept, and nothing is emitted (the peak shown is still
 // true). The agent's next event of any kind re-arms it where it stopped.
-// The tailer learns a transcript path only from session.start, agent.spawn
-// and agent.stop, so a server started in the middle of a session meters
-// the orchestrator only from its next session.start (an accepted
-// limitation).
+// The tailer learns a transcript path from session.start, agent.spawn,
+// agent.stop, and any other event that names one, so a server started in
+// the middle of a session meters the orchestrator from its next prompt or
+// turn end, reading its transcript from the start. A sub-agent whose spawn
+// was missed is still metered only from its agent.stop (an accepted
+// limitation: its other events name no transcript).
 //
 // # Confinement and limits
 //

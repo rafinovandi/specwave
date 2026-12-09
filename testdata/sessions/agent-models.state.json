@@ -1,0 +1,169 @@
+{
+  "session": {
+    "id": "d4f6b8c0-6e7a-4d9f-8b1c-0a0000000d55",
+    "harness": "claude-code",
+    "harness_version": "2.1.332",
+    "cwd": "/workspace/project",
+    "root": "/workspace/project",
+    "permission_mode": "default",
+    "started_at": "2026-12-10T09:00:00.000Z",
+    "ended_at": null,
+    "end_reason": ""
+  },
+  "changes": {
+    "add-auth": {
+      "id": "add-auth",
+      "title": "",
+      "order": 0,
+      "stages": {},
+      "completed_tasks": 1,
+      "total_tasks": 4,
+      "archived": false,
+      "status": "in-progress"
+    }
+  },
+  "agents": {
+    "a1": {
+      "id": "a1",
+      "type": "backend-engineer",
+      "model": "claude-sonnet-4-5-20250929",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 0,
+      "context_window": 0,
+      "worktree": "",
+      "branch": "",
+      "worktree_source": "",
+      "worktree_removed": false,
+      "paused": false,
+      "notes": [],
+      "runs": 2,
+      "group": "a1",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-10T09:00:02.500Z",
+      "ended_at": null
+    },
+    "a2": {
+      "id": "a2",
+      "type": "test-engineer",
+      "model": "",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 5200,
+      "context_window": 200000,
+      "worktree": "",
+      "branch": "",
+      "worktree_source": "",
+      "worktree_removed": false,
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "a2",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-10T09:00:01.000Z",
+      "ended_at": null
+    },
+    "a3": {
+      "id": "a3",
+      "type": "backend-engineer",
+      "model": "claude-haiku-4-5-20251001",
+      "parent_id": "main",
+      "parent_source": "inferred",
+      "change_id": "add-auth",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 2100,
+      "context_window": 200000,
+      "worktree": "",
+      "branch": "",
+      "worktree_source": "",
+      "worktree_removed": false,
+      "paused": false,
+      "notes": [],
+      "runs": 1,
+      "group": "a1",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-10T09:00:02.750Z",
+      "ended_at": null
+    },
+    "main": {
+      "id": "main",
+      "type": "",
+      "model": "claude-sonnet-4-5-20250929",
+      "parent_id": "",
+      "parent_source": "",
+      "change_id": "",
+      "status": "running",
+      "activity": "",
+      "activity_call_id": "",
+      "peak_context": 48211,
+      "context_window": 200000,
+      "worktree": "",
+      "branch": "",
+      "worktree_source": "",
+      "worktree_removed": false,
+      "paused": false,
+      "notes": [],
+      "runs": 0,
+      "group": "",
+      "workflow_run": "",
+      "workflow_link": "",
+      "started_at": "2026-12-10T09:00:00.000Z",
+      "ended_at": null
+    }
+  },
+  "groups": {
+    "a1": {
+      "id": "a1",
+      "parent_id": "main",
+      "type": "backend-engineer",
+      "change_id": "add-auth",
+      "agents": [
+        "a1",
+        "a3"
+      ],
+      "runs": 3,
+      "latest": "a3"
+    },
+    "a2": {
+      "id": "a2",
+      "parent_id": "main",
+      "type": "test-engineer",
+      "change_id": "add-auth",
+      "agents": [
+        "a2"
+      ],
+      "runs": 1,
+      "latest": "a2"
+    }
+  },
+  "workflows": {},
+  "messages": [],
+  "requests": {},
+  "cursor": "01M9FJWQ960000000000000000",
+  "dropped": {
+    "agents": 0,
+    "changes": 0,
+    "requests": 0,
+    "notes": 0,
+    "workflows": 0
+  },
+  "openspec": {
+    "state": "",
+    "reason": "",
+    "version": "",
+    "notice": ""
+  }
+}

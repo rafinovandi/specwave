@@ -28,7 +28,7 @@ describe('crew canvas strings', () => {
   });
 
   it('every crew key is used by a component, and the catalogs agree', () => {
-    const used = FILES.concat(['components/crew-model.ts', 'components/format.ts', 'components/meter.ts']).map(code).join('\n');
+    const used = FILES.concat(['components/crew-model.ts', 'components/format.ts', 'components/meter.ts', 'components/model-label.ts']).map(code).join('\n');
     const keys = Object.keys(en).filter((k) => OWNED.test(k));
     expect(keys.length).toBeGreaterThan(40);
     const unused = keys.filter((k) => !used.includes(`'${k}'`) && !used.includes(`'${k.replace(/\.(one|other)$/, '')}'`) && !used.includes(`\`${k}`));

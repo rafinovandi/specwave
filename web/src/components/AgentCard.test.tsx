@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/preact';
-import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/preact';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLang } from '../i18n';
 import { agent, group, stateOf } from '../test/crew';
 import { AgentCard } from './AgentCard';
 import { buildCrew } from './crew-model';
@@ -12,12 +13,52 @@ function card(state: ReturnType<typeof stateOf>, key: string, parentName = 'Orch
   return render(<AgentCard card={c} parentName={parentName} selected={false} tabbable={true} onOpen={() => {}} onFocusCard={() => {}} setEl={() => {}} />);
 }
 
+afterEach(() => setLang('en'));
+
 describe('AgentCard', () => {
+  // crew-canvas › Family labels
+  it.each([
+    ['main', 'claude-opus-4-5-20251101', 'Claude Opus'],
+    ['a1', 'us.anthropic.claude-sonnet-4-5-20250929-v1:0', 'Claude Sonnet'],
+    ['a2', 'claude-3-5-haiku-20241022', 'Claude Haiku'],
+    ['a3', 'claude-sonnet-4-5[1m]', 'Claude Sonnet'],
+    ['a4', 'claude-fable-1', 'Claude Fable'],
+  ])('agent %s with model %s reads %s', (id, model, label) => {
+    const agents = id === 'main' ? [agent('main', { model })] : [agent('main'), agent(id, { type: 'worker', model })];
+    card(stateOf({ agents }), id);
+    expect(document.querySelector('.sw-agent__meta')!.textContent).toBe(label);
+  });
+
+  // crew-canvas › Unknown model id shown as text: an id with no family reads as it is.
+  it('an id with no family is shown as it is', () => {
+    card(stateOf({ agents: [agent('main'), agent('r', { type: 'reviewer', model: 'gpt-x' })] }), 'r');
+    expect(document.querySelector('.sw-agent__meta')!.textContent).toBe('gpt-x');
+  });
+
+  // crew-canvas › No model: no line, and the status word and icon stay.
+  it('an empty model has no model line and keeps the status word and icon', () => {
+    const { container } = card(stateOf({ agents: [agent('main'), agent('r', { type: 'reviewer', status: 'running' })] }), 'r');
+    expect(container.querySelector('.sw-agent__meta')).toBeNull();
+    expect(screen.getByTestId('status-badge').textContent).toBe('Running');
+    expect(screen.getByTestId('status-badge').querySelector('svg')).not.toBeNull();
+  });
+
+  // crew-canvas › Label in both languages
+  it('the family label is the same after switching to Bahasa Indonesia', () => {
+    const view = card(stateOf({ agents: [agent('main', { model: 'claude-opus-4-5-20251101' })] }), 'main');
+    expect(view.container.querySelector('.sw-agent__meta')!.textContent).toBe('Claude Opus');
+    cleanup();
+    setLang('id');
+    const again = card(stateOf({ agents: [agent('main', { model: 'claude-opus-4-5-20251101' })] }), 'main');
+    expect(again.container.querySelector('.sw-agent__meta')!.textContent).toBe('Claude Opus');
+  });
+
   it('shows type, model when known, status word, and activity', () => {
     card(stateOf({ agents: [agent('main'), agent('r', { type: 'reviewer', model: 'claude-opus-4-5', activity: 'Reading auth.go', status: 'blocked' })] }), 'r');
     const el = screen.getByTestId('agent-card');
     expect(el.textContent).toContain('reviewer');
-    expect(el.textContent).toContain('claude-opus-4-5');
+    expect(el.textContent).toContain('Claude Opus');
+    expect(el.textContent).not.toContain('claude-opus-4-5');
     expect(screen.getByTestId('status-badge').textContent).toBe('Blocked');
     expect(screen.getByTestId('agent-activity').textContent).toBe('Reading auth.go');
     expect(el.getAttribute('data-status')).toBe('blocked');

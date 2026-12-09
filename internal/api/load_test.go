@@ -72,9 +72,10 @@ func TestHookLoad_NFR01(t *testing.T) { runHookLoad(t, loadMode{}) }
 // sub-agent transcript the fixtures name exists under the transcript root
 // and grows every 100 ms, so the tailer reads, emits usage.tokens, and
 // submits them into the same queue while the hooks are under load. The
-// same bounds hold, every usage.tokens is in the logs, and none reports a
-// zero reading (NFR-01, NFR-05, FR-11, FR-50, FR-52). Run the spec length
-// with -run 'TestHookLoadMeter_NFR01$' -args -hook-load=60s.
+// same bounds hold, every usage.tokens is in the logs, none reports a zero
+// reading, and every reading names its agent's model, none an unavailable
+// one (NFR-01, NFR-05, FR-11, FR-30, FR-50, FR-52; checkLoadReadingModels).
+// Run the spec length with -run 'TestHookLoadMeter_NFR01$' -args -hook-load=60s.
 func TestHookLoadMeter_NFR01(t *testing.T) { runHookLoad(t, loadMode{meter: true}) }
 
 // TestHookLoadDuringReconcile_NFR01 is add-openspec-reconciler task 4.2 and
@@ -110,6 +111,7 @@ type loadMode struct {
 	meter     bool // the context meter, with growing transcripts
 	reconcile bool // OpenSpec pollers against a slow fake CLI
 	approvals bool // the approval broker on, PermissionRequest in the mix (TestHookLoadApproval_NFR01)
+	adopt     bool // meter on, no SessionStart: orchestrator tails adopted from notes (TestHookLoadAdopt_NFR01)
 }
 
 // loadStage is the stage detector of the load runs: the production detector
@@ -129,7 +131,7 @@ func loadStage(t *testing.T, project string) *stage.Detector {
 }
 
 func runHookLoad(t *testing.T, mode loadMode) {
-	meter := mode.meter
+	meter := mode.meter || mode.adopt
 	if testing.Short() {
 		t.Skip("load test skipped in -short mode")
 	}
@@ -150,12 +152,20 @@ func runHookLoad(t *testing.T, mode loadMode) {
 		skip = append(skip, "session-end.json")
 	}
 	bodies := loadBodiesWith(t, agents, mode.approvals, skip...)
+	if mode.adopt {
+		bodies = adoptMix(t, bodies) // no SessionStart; prompt and turn-end hooks between the others
+	}
 	var transcripts map[string]transcript.Format
 	stopAppend := func() {}
 	if meter {
 		home := t.TempDir()
 		transcripts = TranscriptFormats(home, func(string) string { return "" })
-		stopAppend = growTranscripts(t, meterTranscripts(t, claudecode.TranscriptRoot(home, ""), bodies))
+		files := meterTranscripts(t, claudecode.TranscriptRoot(home, ""), bodies)
+		if mode.adopt {
+			stopAppend = growAdoptTranscripts(t, files)
+		} else {
+			stopAppend = growTranscripts(t, files)
+		}
 		defer stopAppend()
 	}
 	cfg := config.Default()
@@ -330,6 +340,9 @@ func runHookLoad(t *testing.T, mode loadMode) {
 	var logged, derived, stageDerived, usage, unavailable, zero uint64
 	var approvalRequests, approvalReleased uint64 // approval events (mode.approvals)
 	syncs := map[string]int{}                     // change.sync events per session (reconcile run)
+	var sessionStarts uint64                      // session.start events (none in the adopt run)
+	mainReadings := map[string]int{}              // the orchestrator's readings with numbers, per session
+	readingModels := map[string]int{}             // readings with numbers by "<main|sub-agent> <agent.model>"
 	for _, m := range metas {
 		last := ""
 		err := st2.ReadAfterFunc(m.SessionID, "", func(e event.Event) error {
@@ -360,16 +373,31 @@ func runHookLoad(t *testing.T, mode loadMode) {
 				}
 				approvalReleased++
 			}
+			if e.Kind == event.KindSessionStart {
+				sessionStarts++
+			}
 			if e.Kind == event.KindUsageTokens {
 				usage++
 				var p map[string]json.RawMessage
 				if err := json.Unmarshal(e.Payload, &p); err != nil {
 					return fmt.Errorf("usage.tokens %s: %w", e.ID, err)
 				}
-				if string(p["unavailable"]) == "true" {
+				switch n := string(p["peak_context_tokens"]); {
+				case string(p["unavailable"]) == "true":
 					unavailable++
-				} else if n := string(p["peak_context_tokens"]); n == "" || n == "0" {
+					// show-agent-models D1: an unavailable reading names no model.
+					if e.Agent.Model != "" {
+						return fmt.Errorf("FR-30: unavailable usage.tokens %s names model %q", e.ID, e.Agent.Model)
+					}
+				case n == "" || n == "0":
 					zero++
+				default:
+					who := "sub-agent"
+					if e.Agent.ID == event.MainAgentID {
+						who = event.MainAgentID
+						mainReadings[m.SessionID]++
+					}
+					readingModels[who+" "+e.Agent.Model]++
 				}
 			}
 			return nil
@@ -423,6 +451,9 @@ func runHookLoad(t *testing.T, mode loadMode) {
 		t.Errorf("FR-50: meter on: usage.tokens logged %d, of which unavailable %d; want readings", usage, unavailable)
 	case meter && zero != 0:
 		t.Errorf("FR-52: %d usage.tokens report a zero reading", zero)
+	}
+	if meter {
+		checkLoadReadingModels(t, mode, readingModels, mainReadings, sessionStarts)
 	}
 	// Asserted without -race only, as internal/store does for its NFR-02 RSS
 	// bound; logged always.

@@ -15,6 +15,7 @@
         "background_count": 1,
         "resumed": false,
         "text": "The workflow `wf-two-phase` has started (run ID `wf_db8d1c8f-5be`), but it is still running, so I don't have a result yet. It runs in the background and I'll be notified when it finishes; I'll reply with its result then.",
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
         "type": "turn_end",
         "workflow_task_ids": [
           "w3291yoy5"
@@ -40,6 +41,7 @@
         "resumed": false,
         "text_hash": "07948d5b9e354e1a622b72d73a8e34f058e7c41a9e8ab9ababa95bd8b35a117a",
         "text_len": 220,
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
         "type": "turn_end",
         "workflow_task_ids": [
           "w3291yoy5"

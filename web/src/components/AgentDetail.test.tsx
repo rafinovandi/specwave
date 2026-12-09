@@ -66,6 +66,13 @@ describe('AgentDetail', () => {
     expect(screen.getByText('No messages for this agent yet')).toBeTruthy();
   });
 
+  // crew-canvas › Exact model id: the card reads a family label, the detail row keeps the exact id.
+  it('the Model row shows the exact id, not the family label', () => {
+    detail(stateOf({ agents: [agent('main'), agent('x', { type: 'worker', model: 'claude-sonnet-4-5-20250929' })] }), 'x');
+    expect(text()).toContain('Modelclaude-sonnet-4-5-20250929');
+    expect(text()).not.toContain('Claude Sonnet');
+  });
+
   it('the orchestrator has no parent', () => {
     detail(fixture(), 'main');
     expect(text()).toContain('ParentNone');

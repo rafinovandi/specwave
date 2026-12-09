@@ -67,8 +67,12 @@ const (
 	demoTmp       = "/tmp/claude/-home-demo-notes-app"
 	demoChange    = "add-dark-mode"
 	demoModel     = "claude-opus-5-5"
-	demoWindow    = 200_000
-	demoTasks     = 10
+	// The sub-agents' models (show-agent-models, design D5): the card shows
+	// a family label for each, so the demo shows three families.
+	demoSonnet = "claude-sonnet-4-5-20250929"
+	demoHaiku  = "claude-haiku-4-5-20251001"
+	demoWindow = 200_000
+	demoTasks  = 10
 	// demoHashKey keys the adapter's HMACs (prompt_hash, raw_ref) and the
 	// redactor's fail-closed hashes, as a store's hash key would.
 	demoHashKey = "demo-session-fixture-hash-key-32b"
@@ -82,6 +86,18 @@ const (
 	demoTester   = "ad3e0000000000c01"
 	demoDocs     = "ad3e0000000000d01"
 )
+
+// demoAgentModel is each agent's model: what its transcript names, so what
+// the context meter reports on usage.tokens and what Claude Code reports as
+// the Agent call's resolvedModel.
+var demoAgentModel = map[string]string{
+	event.MainAgentID: demoModel,
+	demoExplorer:      demoSonnet,
+	demoBackend:       demoSonnet,
+	demoFrontend:      demoSonnet,
+	demoTester:        demoSonnet,
+	demoDocs:          demoHaiku,
+}
 
 // demoFiles are the generated files, relative to internal/api.
 var demoFiles = struct{ log, expected, raw, embedded string }{
@@ -429,22 +445,24 @@ func (d *demoSim) result(call, text string, tools []string, ms, tokens int) {
 				map[string]any{"type": "text", "text": "<tools-used-before-summary>" + strings.Join(tools, ", ") + "</tools-used-before-summary>\n"},
 				map[string]any{"type": "text", "text": text},
 			},
-			"resolvedModel": demoModel, "totalDurationMs": ms, "totalTokens": tokens, "totalToolUseCount": len(tools) + 2,
+			"resolvedModel": demoAgentModel[c.child], "totalDurationMs": ms, "totalTokens": tokens, "totalToolUseCount": len(tools) + 2,
 		}
 		m["duration_ms"] = ms
 	})
 }
 
 // usage is a context reading for agent, as the context meter reports it from
-// the agent's transcript (internal/enrich/transcript, usage.tokens).
-func (d *demoSim) usage(agent string, tokens int) {
+// the agent's transcript (internal/enrich/transcript, usage.tokens): the
+// numbers in the payload, and the model of the agent's latest turn in the
+// envelope agent.model.
+func (d *demoSim) usage(agent, model string, tokens int) {
 	p, err := json.Marshal(map[string]int{"context_tokens": tokens, "peak_context_tokens": tokens, "window": demoWindow})
 	if err != nil {
 		d.t.Fatal(err)
 	}
 	d.process(event.Event{
 		V: event.SchemaVersion, ID: d.gen.New(), TS: d.clock().UTC().Truncate(time.Millisecond),
-		Harness: claudecode.Harness, SessionID: demoSessionID, Agent: event.Agent{ID: agent},
+		Harness: claudecode.Harness, SessionID: demoSessionID, Agent: event.Agent{ID: agent, Model: model},
 		Kind: event.KindUsageTokens, Payload: p,
 	})
 }
@@ -529,7 +547,7 @@ func playDemo(d *demoSim) {
 	d.viewers.set(1) // the presenter's dashboard is open
 	d.sessionStart()
 	d.reconcile() // the poller's first cycle: OpenSpec 2.2.0, no change yet
-	d.usage(main, 9_400)
+	d.usage(main, demoModel, 9_400)
 	d.wait(1800)
 	d.userPrompt("We want a dark mode for the notes app. Explore what it takes first, then take it through OpenSpec as add-dark-mode.")
 	d.wait(1400)
@@ -542,19 +560,19 @@ func playDemo(d *demoSim) {
 	d.tool(demoExplorer, "Explore", "Grep", map[string]any{"pattern": "#[0-9a-f]{6}", "path": demoCwd + "/src", "output_mode": "files_with_matches"},
 		map[string]any{"mode": "files_with_matches", "numFiles": 2,
 			"filenames": []any{demoCwd + "/src/styles/theme.css", demoCwd + "/src/components/Header.tsx"}}, 300)
-	d.usage(demoExplorer, 8_200)
+	d.usage(demoExplorer, demoSonnet, 8_200)
 	d.wait(900)
 	d.read(demoExplorer, "Explore", "src/styles/theme.css", 61)
 	d.wait(800)
 	d.read(demoExplorer, "Explore", "server/settings.go", 88)
 	d.wait(700)
 	d.read(demoExplorer, "Explore", "src/components/Header.tsx", 42)
-	d.usage(demoExplorer, 21_600)
+	d.usage(demoExplorer, demoSonnet, 21_600)
 	d.wait(2400)
 	d.stopped(explore, reportExplore)
 	d.wait(300)
 	d.result(explore, reportExplore, []string{"Grep", "Read"}, 9_800, 21_600)
-	d.usage(main, 24_100)
+	d.usage(main, demoModel, 24_100)
 	d.wait(2200)
 	d.turnEnd("The colours live in one stylesheet and the settings are a JSON document per user, so dark mode needs no migration. Next: /openspec-propose add-dark-mode.")
 
@@ -574,7 +592,7 @@ func playDemo(d *demoSim) {
 		"# Add dark mode\n\n## Why\n\nUsers read notes at night and ask for a darker theme.\n\n## What Changes\n\n- A theme setting: light, dark, or system.\n- A toggle in the header.\n")
 	d.cli.phase(2)
 	d.reconcile()
-	d.usage(main, 31_800)
+	d.usage(main, demoModel, 31_800)
 	d.wait(1500)
 	d.bash(main, "", "openspec instructions specs --change "+demoChange+" --json", "Read the specs instructions",
 		`{"changeName":"add-dark-mode","artifactId":"specs","outputPath":"specs/**/*.md"}`, 500)
@@ -591,7 +609,7 @@ func playDemo(d *demoSim) {
 		"# Design\n\nColours become CSS variables with a dark set. The theme is stored with the user settings; system follows prefers-color-scheme.\n")
 	d.cli.phase(4)
 	d.reconcile()
-	d.usage(main, 39_500)
+	d.usage(main, demoModel, 39_500)
 	d.wait(1400)
 	d.bash(main, "", "openspec instructions tasks --change "+demoChange+" --json", "Read the tasks instructions",
 		`{"changeName":"add-dark-mode","artifactId":"tasks","outputPath":"tasks.md"}`, 500)
@@ -615,7 +633,7 @@ func playDemo(d *demoSim) {
 	d.wait(1400)
 	d.bash(main, "", "openspec instructions apply --change "+demoChange+" --json", "Read the apply instructions",
 		`{"changeName":"add-dark-mode","progress":{"total":10,"complete":0,"remaining":10}}`, 500)
-	d.usage(main, 44_300)
+	d.usage(main, demoModel, 44_300)
 	d.wait(1800)
 	backend := d.spawn(main, "", demoBackend, "backend-engineer", "Theme setting in the API", briefBackend)
 	d.wait(150)
@@ -634,9 +652,9 @@ func playDemo(d *demoSim) {
 	d.read(demoFrontend, "frontend-engineer", "src/styles/theme.css", 61)
 	d.wait(300)
 	d.read(demoTester, "test-engineer", "src/components/Header.tsx", 42)
-	d.usage(demoBackend, 9_800)
-	d.usage(demoFrontend, 11_200)
-	d.usage(demoTester, 8_900)
+	d.usage(demoBackend, demoSonnet, 9_800)
+	d.usage(demoFrontend, demoSonnet, 11_200)
+	d.usage(demoTester, demoSonnet, 8_900)
 	d.wait(1500)
 	d.edit(demoBackend, "backend-engineer", "server/settings.go",
 		"\tFontSize int `json:\"font_size\"`\n", "\tFontSize int `json:\"font_size\"`\n\tTheme    string `json:\"theme\"`\n")
@@ -652,8 +670,8 @@ func playDemo(d *demoSim) {
 	d.wait(600)
 	d.write(demoFrontend, "frontend-engineer", "src/components/ThemeToggle.tsx",
 		"export function ThemeToggle() {\n  return <button type=\"button\" aria-label=\"Theme\" onClick={toggleTheme}>Theme</button>;\n}\n")
-	d.usage(demoBackend, 21_400)
-	d.usage(demoFrontend, 24_700)
+	d.usage(demoBackend, demoSonnet, 21_400)
+	d.usage(demoFrontend, demoSonnet, 24_700)
 
 	// The test engineer asks to run its checks; the user approves from the
 	// dashboard 7.5 s later and the command runs.
@@ -672,7 +690,7 @@ func playDemo(d *demoSim) {
 	d.wait(4100)
 	d.toolPost(demoTester, "test-engineer", run, "Bash", checks,
 		map[string]any{"stdout": "Running 3 tests using 3 workers\n  3 passed (4.1s)", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}, 4100)
-	d.usage(demoTester, 17_600)
+	d.usage(demoTester, demoSonnet, 17_600)
 
 	// Each agent ticks its tasks; the poller sees the progress.
 	d.wait(800)
@@ -680,7 +698,7 @@ func playDemo(d *demoSim) {
 		"- [ ] 2.1 CSS variables\n- [ ] 2.2 ThemeToggle\n- [ ] 2.3 System default", "- [x] 2.1 CSS variables\n- [x] 2.2 ThemeToggle\n- [x] 2.3 System default")
 	d.cli.progress(3)
 	d.reconcile()
-	d.usage(demoFrontend, 29_300)
+	d.usage(demoFrontend, demoSonnet, 29_300)
 	d.wait(1200)
 	d.stopped(frontend, reportFrontend)
 	d.wait(300)
@@ -690,7 +708,7 @@ func playDemo(d *demoSim) {
 		"- [ ] 3.1 Toggle\n- [ ] 3.2 Reload\n- [ ] 3.3 New user", "- [x] 3.1 Toggle\n- [x] 3.2 Reload\n- [x] 3.3 New user")
 	d.cli.progress(6)
 	d.reconcile()
-	d.usage(demoTester, 19_800)
+	d.usage(demoTester, demoSonnet, 19_800)
 	d.wait(1100)
 	d.stopped(tester, reportTester)
 	d.wait(300)
@@ -700,12 +718,12 @@ func playDemo(d *demoSim) {
 		"- [ ] 1.1 Theme field\n- [ ] 1.2 GET and PUT\n- [ ] 1.3 Server tests", "- [x] 1.1 Theme field\n- [x] 1.2 GET and PUT\n- [x] 1.3 Server tests")
 	d.cli.progress(9)
 	d.reconcile()
-	d.usage(demoBackend, 27_900)
+	d.usage(demoBackend, demoSonnet, 27_900)
 	d.wait(1200)
 	d.stopped(backend, reportBackend)
 	d.wait(300)
 	d.result(backend, reportBackend, []string{"Read", "Edit", "Bash"}, 29_100, 27_900)
-	d.usage(main, 52_600)
+	d.usage(main, demoModel, 52_600)
 
 	// The orchestrator relays the backend's report to a docs agent.
 	d.wait(3200)
@@ -714,7 +732,7 @@ func playDemo(d *demoSim) {
 	d.started(docs)
 	d.wait(1000)
 	d.read(demoDocs, "docs-writer", "docs/settings.md", 35)
-	d.usage(demoDocs, 7_300)
+	d.usage(demoDocs, demoHaiku, 7_300)
 	d.wait(1800)
 	d.edit(demoDocs, "docs-writer", "docs/settings.md",
 		"## Font size\n", "## Theme\n\nlight, dark, or system (the default). Set it with PUT /api/settings.\n\n## Font size\n")
@@ -722,12 +740,12 @@ func playDemo(d *demoSim) {
 	d.edit(demoDocs, "docs-writer", tasksMD, "- [ ] 4.1 Theme section", "- [x] 4.1 Theme section")
 	d.cli.progress(10)
 	d.reconcile()
-	d.usage(demoDocs, 12_100)
+	d.usage(demoDocs, demoHaiku, 12_100)
 	d.wait(1500)
 	d.stopped(docs, reportDocs)
 	d.wait(300)
 	d.result(docs, reportDocs, []string{"Read", "Edit"}, 6_600, 12_100)
-	d.usage(main, 57_400)
+	d.usage(main, demoModel, 57_400)
 	d.wait(2000)
 	d.turnEnd("All 10 tasks of add-dark-mode are done: the theme setting, the toggle, three browser checks, and the docs. Next: /openspec-verify-change add-dark-mode.")
 
@@ -740,7 +758,7 @@ func playDemo(d *demoSim) {
 	d.reconcile()
 	d.wait(1200)
 	d.bash(main, "", "pnpm test", "Run the unit tests", "Test Files  9 passed (9)\n     Tests  41 passed (41)", 3800)
-	d.usage(main, 61_900)
+	d.usage(main, demoModel, 61_900)
 	d.wait(1800)
 	d.turnEnd("add-dark-mode verifies: the change is valid, its 10 tasks are done, and all 41 tests pass. Next: /openspec-archive-change add-dark-mode.")
 
@@ -752,7 +770,7 @@ func playDemo(d *demoSim) {
 		"Change '"+demoChange+"' archived as '2026-12-01-"+demoChange+"'.", 900)
 	d.cli.archive()
 	d.reconcile()
-	d.usage(main, 64_200)
+	d.usage(main, demoModel, 64_200)
 	d.wait(1600)
 	d.turnEnd("add-dark-mode is archived; its spec now lives in openspec/specs/theme/spec.md.")
 	d.wait(3000)

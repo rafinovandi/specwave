@@ -1,0 +1,372 @@
+# Tasks
+
+## 1. Risk and gates
+
+- **Risk level: high.**
+  - The change touches the hook ingest path: the adapter adds a payload key to `user_prompt`, `task_notification`, and `turn_end` notes, and that key triggers a confined file read.
+  - It changes what a redacted export carries: `agent.model` now appears on `usage.tokens`.
+  - It touches event-log compatibility (NFR-07): new envelope data on `usage.tokens`, and regenerated golden logs.
+  - The row is marked **SEC**. The projection rule itself does not change (design D1, D6).
+- **Owner per stage:**
+  - Stage 1:
+    - `specwave-harness-adapter`: `internal/adapter/claudecode/normalize.go` and its tests, `testdata/hooks/claude-code/*/golden/`.
+    - `specwave-go-backend`: `internal/enrich/transcript/`, `internal/api/demo_session_test.go`, `internal/api` tailer integration test, `internal/export` test.
+    - `specwave-frontend`: `web/src/components/`, `web/src/i18n/`.
+    - The groups below run in order 2 → 3 → 4 → 5. Groups 2 and 5 have disjoint files and may run in parallel.
+  - Stage 2: `specwave-harness-adapter`, read-only.
+  - Stage 3: `specwave-qa-engineer`, for the golden session `agent-models`, reducer parity, the regenerated fan-out logs, and the NFR-01 load test.
+  - Stage 4: `specwave-qa-engineer`, for the Playwright spec against `specwave demo` and the hook seam check.
+  - Documentation group: `specwave-docs-keeper`.
+  - Stage 5: `specwave-qa-engineer` and `specwave-security-reviewer`.
+- **Stages skipped:**
+  - Stage 4 reduced-motion run: the change adds no animation (the card's model line is static text). Recorded as "reduced motion: no animation added".
+  - 400 px viewport: there is no layout change (one text line that already exists changes its words). Recorded as "400 skipped: no layout change".
+  - No other stage or gate is skipped.
+- **Skills:**
+  - `specwave-invariants` for every role.
+  - `specwave-hook-contract` for groups 2 and 6.
+  - `specwave-event-model` for groups 3, 4, and 5 (reducer parity).
+  - `specwave-design-system` and `frontend-design` for group 5.
+  - `golang-patterns`, `golang-pro`, and `golang-testing` for Go work, if loaded in the session. The brief says so if they are not.
+  - `specwave-openspec-contract` does not apply: no OpenSpec output is read.
+- **Sibling order (user decision 2026-12-10):**
+  - `show-agent-models` (55) lands before `crew-card-liveliness` (56), `crew-canvas-zoom` (57), and `crew-command-wires` (58).
+  - Group 5 edits only the model line of `AgentCard.tsx`.
+- **Preflight (2026-12-10, propose):**
+  - Worktree `.claude/worktrees/show-agent-models` on branch `change/show-agent-models`, from `origin/main` 1152685 (v0.1.0 pins). `git status --short --branch` shows only `?? openspec/changes/show-agent-models/`.
+  - Depends on rows 07, 09, 14, 15, 16, 29, 31, and 35, all archived.
+  - Toolchain:
+    - `GOTOOLCHAIN=go1.27.4 go version` gives `go1.27.4 darwin/arm64`; the plain `go` is 1.24.1, so every Go command uses `GOTOOLCHAIN=go1.27.4`, matching `.go-version`.
+    - `node --version` v20.19.0; `pnpm --version` 10.33.4; `openspec --version` 2.3.0.
+  - **Port 4777 is busy:** `lsof -nP -i :4777` shows `specwave` PID 74872 LISTEN, which is the user's own server. Never stop it, never bind 4777, and run every server with `--port 0` and a scratch `store.dir` under the session scratchpad (`show-agent-models-run/`).
+  - No run touches the real `.specwave/`, `~/.cache/specwave/`, or `~/.claude/`. Transcript tests use a temporary `CLAUDE_CONFIG_DIR`.
+
+- [x] 1.1 Write proposal, design, the five delta specs (`context-metering`, `claude-code-adapter`, `state-projection`, `crew-canvas`, `demo-session`), and this file; verify `openspec validate show-agent-models --strict` passes, every requirement description is at most 500 characters, and the eight design diagrams render with `@mermaid-js/mermaid-cli`
+  - Evidence (2026-12-10):
+    - `openspec validate show-agent-models --strict` printed "Change 'show-agent-models' is valid".
+    - Requirement descriptions measure 170 to 457 characters.
+    - `mmdc` 11.17.1 rendered all eight diagrams with exit 0 and no "Syntax error" in any SVG.
+    - The ROADMAP row 55 text is handed to the orchestrator; this change does not edit `openspec/ROADMAP.md`.
+- [ ] 1.2 Rerun preflight at apply start and record the result under this group: `git status --short --branch`, `git log --oneline origin/main -3`, `lsof -nP -i :4777` (expect the user's PID only), `GOTOOLCHAIN=go1.27.4 go version`, `openspec validate show-agent-models --strict`; verify the result line is present
+
+## 2. Adapter: orchestrator transcript on prompt and turn-end notes (`specwave-harness-adapter`)
+
+- [x] 2.1 In `internal/adapter/claudecode/normalize.go`, add `transcript_path` to the notes built for `main` from `UserPromptSubmit` (`user_prompt` and `task_notification`) and from `Stop` (`turn_end`).
+  - Add it only when `transcriptOK` passes; otherwise leave it out, with no `transcript_rejected` (design D3).
+  - No other key and no response changes.
+  - Verify with `GOTOOLCHAIN=go1.27.4 go test -race ./internal/adapter/claudecode/`.
+  - Add a table test (`TestPromptAndStopNotesNameTranscript`, FR-50) for:
+    - the 2.1.332 `user-prompt-submit.json` and `stop.json` fixtures: each carries the fixture path;
+    - a relative path, a `.txt` path, and an unclean path: none is carried, and no `transcript_rejected`;
+    - a payload with `agent_id`: no path.
+  - Evidence (2026-12-10, stage 1):
+    - `normalize.go` gains `builder.mainTranscript`, called on the `user_prompt`, `task_notification`, and `turn_end` notes. It writes `transcript_path` only when the agent is `main` (no `agent_id`) and `transcriptOK` passes, and never writes `transcript_rejected`. The `Normalize` doc comment's mapping table and path paragraph say so. Nothing else changes: no other key, and no change to `Note`, `Pause`, `Decision`, or `ResponseAllowed`.
+    - New `internal/adapter/claudecode/main_transcript_test.go`, `TestPromptAndStopNotesNameTranscript`: 16 cases, each with capture on and off. The `user-prompt-submit.json`, `user-prompt-submit-task-notification.json`, `workflow-user-prompt-submit-task-notification.json`, and `stop.json` fixtures carry their path on `main`. Paths `projects/x.jsonl`, `/tmp/x.txt`, `/tmp/a/../x.jsonl`, `/tmp//x.jsonl`, a non-string value, and a missing one on `Stop`, plus a relative and a `.txt` path on `UserPromptSubmit`, carry none and set no `transcript_rejected`. A `Stop` or `UserPromptSubmit` payload with `agent_id` carries none. The `notification` and `skill` notes carry none.
+    - `GOTOOLCHAIN=go1.27.4 go test -race -run TestPromptAndStopNotesNameTranscript -v ./internal/adapter/claudecode/`: 17 PASS (parent and 16 cases). `GOTOOLCHAIN=go1.27.4 go test -race -count=1 ./internal/adapter/claudecode/`: ok.
+- [x] 2.2 Regenerate the adapter goldens with `-update` for every version directory, then check the regenerated files.
+  - Verify with `git diff --stat testdata/hooks/claude-code/` that only the `user-prompt-submit*`, `stop*`, and `workflow-user-prompt-submit-*` golden files changed, each by one `transcript_path` member.
+  - Verify that `go test ./internal/adapter/...` passes without `-update`.
+  - Evidence (2026-12-10, stage 1):
+    - `GOTOOLCHAIN=go1.27.4 go test ./internal/adapter/claudecode -run Golden -update` was run over all three version directories (50 fixtures). `git diff --stat testdata/hooks/claude-code/` shows 7 files and 14 insertions, all under `2.1.332/golden/`. Each file gains one `transcript_path` line for capture on and one for capture off, and every added line is a `transcript_path` member. The files are `stop`, `user-prompt-submit`, `user-prompt-submit-task-notification`, `workflow-user-prompt-submit-task-notification`, and `workflow-user-prompt-submit-task-notification-failed`.
+    - Finding: `workflow-stop-background-tasks.golden.json` and `workflow-stop-background-tasks-mixed.golden.json` also changed. Both are recorded `Stop` payloads for `main`, so the change is expected even though the task's list does not name them.
+    - The 2.1.333 and 2.1.334 directories hold no `UserPromptSubmit` or `Stop` fixture, so none of their goldens changed.
+    - `GOTOOLCHAIN=go1.27.4 go test -count=1 ./internal/adapter/...` without `-update`: `internal/adapter`, `claudecode`, and `claudecode/plugin` all ok. The same run with `-race` is also ok.
+- [x] 2.3 Confirm harness isolation and the response contract are unchanged: `GOTOOLCHAIN=go1.27.4 go test ./internal/archtest/` passes, and the existing forbidden-shape response tests in `internal/adapter/claudecode` pass unchanged. Record the commands and counts
+  - Evidence (2026-12-10, stage 1):
+    - `GOTOOLCHAIN=go1.27.4 go test -count=1 -v ./internal/archtest/`: 7 top-level tests PASS. The race run is also ok.
+    - `GOTOOLCHAIN=go1.27.4 go test -race -count=1 -v -run '<list>' ./internal/adapter/claudecode/` ran the response-contract tests, and all 9 PASS: `TestDecisionGolden`, `TestDecisionRefusesNonHuman`, `TestRenderedResponsesStayInContract`, `TestResponseAllowedContractShapes`, `TestResponseAllowedRejects`, `TestNoteRendersContractShapes`, `TestPauseRendersOnlyTheDeny`, `TestPauseExemptsSubagentHandback`, and `TestPauseOnRecordedFixtures`. Their files (`decision_test.go`, `forward_test.go`, `note_test.go`, `pause_test.go`) are unchanged, as is everything under `golden/responses/`.
+    - The whole package, `go test -count=1 -v ./internal/adapter/claudecode/`, gives 86 top-level PASS and 0 FAIL.
+    - `GOTOOLCHAIN=go1.27.4 go vet ./internal/adapter/...` and `gofmt -l internal/adapter/` print nothing.
+
+## 3. Context meter: model on readings, model-change readings, adopted tails (`specwave-go-backend`)
+
+- [x] 3.1 In `internal/enrich/transcript/tailer.go`, set `Agent.Model` on every `usage.tokens` with numbers.
+  - The value is the meter's latest model, cut to `event.MaxIdentLen`. An unavailable reading carries no model (design D1).
+  - Add tests in `tailer_test.go` against the 2.1.332 fixtures:
+    - `main.jsonl` → `claude-opus-4-5-20251101`;
+    - `subagent.jsonl` → `claude-sonnet-4-5-20250929`;
+    - the `<synthetic>` zero-usage record does not change the model;
+    - `main` ignores sidechain records;
+    - an unavailable reading has an empty `agent.model`.
+  - Verify with `GOTOOLCHAIN=go1.27.4 go test -race ./internal/enrich/transcript/`.
+  - Evidence (2026-12-10, stage 1):
+    - `tailer.go`: `sendUsage` stamps `event.Agent{ID, Model: modelOf(tl)}`; `modelOf` cuts the meter's latest model to `event.MaxIdentLen` code points on a rune boundary; `unavailable` queues with an empty model.
+    - Spec gap found: `subagent.jsonl` holds `claude-opus-4-5-20251101` (9 records) plus one `<synthetic>`, not Sonnet. The only Sonnet fixture is `streaming-partials.jsonl` (4 records). The tests use the files as recorded and the task text is left as written.
+    - The `internal/enrich/transcript` tests may not import the adapter's parser (ARCHITECTURE §4, `helpers_test.go`), so the package tests use the neutral test line format, and the fixtures go through the real parser in `internal/api`:
+      - new `internal/enrich/transcript/model_test.go`, `TestReadingCarriesModel`: 8 table cases (Sonnet sub-agent, Opus orchestrator, `<synthetic>` zero-usage record ignored, sidechain ignored by `main`, a model-less record keeps the last model, no model named, long id cut, cut counted in code points) plus "unavailable reading carries no model" (`unsafe_path` and `no_path`);
+      - new `internal/api/agent_model_test.go`, `TestMeterModelFromFixtures`: `main.jsonl` → `claude-opus-4-5-20251101`, `subagent.jsonl` → `claude-opus-4-5-20251101` (its `<synthetic>` record never shows), `streaming-partials.jsonl` → `claude-sonnet-4-5-20250929`, through the hook handler and pipeline; every logged reading with numbers carries the agent's model.
+    - `GOTOOLCHAIN=go1.27.4 go test -race -count=1 ./internal/enrich/transcript/`: ok, 40 top-level PASS, coverage 93.4% (`go test -cover`). `TestObserveFilters` changed: `tool.pre`, `note`, and an unknown kind no longer count as ignored when they name a path (they adopt, 3.3); they are still ignored with no path, an empty path, or only `transcript_rejected`, and `usage.tokens` naming a path is still ignored.
+- [x] 3.2 Track `sentModel` per tail so a reading is pending when the model changes and the peak does not (design D2).
+  - Add `TestModelSwitchEmitsOnce`, using the fake clock: one reading after `MinInterval` with the unchanged peak and the new model, and none for a same-model turn below the peak.
+  - Verify the test passes under `-race`.
+  - Evidence (2026-12-10, stage 1): `tail.sentModel` is set in `sendUsage`; `pending` is `peak > 0 && (peak != sentPeak || modelOf(tl) != sentModel)`, under the same `MinInterval`. `TestModelSwitchEmitsOnce` (fake clock): same-model turn below the peak gives nothing; a Sonnet turn below the peak inside the interval gives nothing, then one reading after `DefaultMinInterval` with the unchanged peak 6000, `context_tokens` 900, and `agent.model` Sonnet; further Sonnet turns below the peak give nothing; a Haiku switch just before `agent.stop` is reported before release. PASS under `-race`.
+- [x] 3.3 Add `opAdopt` to `Observe` and `poll` for any event other than `session.start`, `agent.spawn`, `agent.stop`, `session.end`, and `usage.tokens` whose payload names `transcript_path` (design D3).
+  - Start a tail only for an agent with none, open or parked.
+  - Never retry an agent refused for `unsafe_path`, `missing`, `read_error`, or `version`; allow a retry after `no_path` or `limit`.
+  - Never switch an open tail. Count the event as activity.
+  - Add tests:
+    - `main` adopted from a `user_prompt` note with no `session.start` (reading with peak and model);
+    - an open tail kept when a `turn_end` names another path;
+    - a path outside the root gives one `unavailable` `unsafe_path`;
+    - a parked tail is re-armed, not replaced;
+    - a full op queue drops and counts.
+  - Verify with `go test -race ./internal/enrich/transcript/`.
+  - Evidence (2026-12-10, stage 1):
+    - `Observe` queues `opAdopt` for every kind but the four lifecycle kinds and `usage.tokens` when `transcript_path` is non-empty; otherwise it only touches the agent, as before. `apply` starts a tail only when `t.tails` has none for the agent (open or parked) and `retryAtStop` allows it (`no_path`, `limit`, or never refused), through the same `start` and its confinement; an existing tail only gets activity (`active`, non-forced `unpark`), never a new path, and a stopping tail is not restarted.
+    - `TestAdoptTail`, 10 PASS sub-tests: orchestrator start missed (peak 60002 and Opus, from offset 0, sidechain ignored); any non-lifecycle kind adopts (`tool.pre`, `msg.report`, an unknown kind); open tail kept when a `turn_end` names another path; path outside the root gives one `unavailable` `unsafe_path` with no model, and no retry or second report when a later note names a good path; retry rule (allowed after `no_path`, refused after `missing` and after a version refusal); parked tail re-armed, not replaced; stopping tail not restarted; full op queue drops 2 of `maxPendingOps + 2` and counts them.
+    - `GOTOOLCHAIN=go1.27.4 go test -race -count=1 ./internal/enrich/transcript/`: ok.
+- [x] 3.4 Update the package comment in `internal/enrich/transcript/doc.go`: the Events, Lifecycle, and "server started mid-session" paragraphs, plus the model on readings. Verify `go vet ./internal/enrich/transcript/` and `gofmt -l internal/` print nothing.
+  - Evidence (2026-12-10, stage 1): `doc.go` Events (model on every reading with numbers, never from a zero-size turn or on an unavailable reading, the model-change reading), Lifecycle (adopting events), and the mid-session paragraph (orchestrator from its next prompt or turn end; a sub-agent with a missed spawn still only from `agent.stop`) are rewritten. `GOTOOLCHAIN=go1.27.4 go vet ./internal/enrich/transcript/` and `gofmt -l internal/` print nothing.
+- [x] 3.5 Add an ingest-level test in `internal/api` (`TestOrchestratorModelWithoutSessionStart`, FR-30 and FR-50).
+  - Set up a temporary `CLAUDE_CONFIG_DIR` holding a copy of the 2.1.332 `main.jsonl` at the fixture's relative path.
+  - POST the `user-prompt-submit.json` fixture, path-adjusted, with no `SessionStart`.
+  - Verify that `GET /v1/state` soon shows `main` with model `claude-opus-4-5-20251101` and a peak, and that the hook answered `200` with the same body as before.
+  - Verify the test passes with `GOTOOLCHAIN=go1.27.4 go test -race -run TestOrchestratorModelWithoutSessionStart ./internal/api/`.
+  - Evidence (2026-12-10, stage 1): `internal/api/agent_model_test.go`. The transcript lies under a `t.TempDir()` passed as `CLAUDE_CONFIG_DIR` through `TranscriptFormats`' `getenv` (the process environment is untouched). The server is the real composition (`newApprovalEnv`: hub, pipeline, handler on a loopback socket, port 0). Only `user-prompt-submit.json` is posted. `GET /v1/state` then shows `main` with `claude-opus-4-5-20251101`, peak 63000, window 200000. The hook answered `200` `{}`, equal to the body the same payload gets from an ingest with no meter, with no `continue`, `updatedInput`, or decision. The log holds the `user_prompt` note naming the transcript and a `usage.tokens` with the model, and no `session.start`. `GOTOOLCHAIN=go1.27.4 go test -race -count=1 -run 'TestOrchestratorModelWithoutSessionStart|TestMeterModelFromFixtures' ./internal/api/`: ok.
+
+## 4. Golden data, demo, and export (`specwave-go-backend`, with `specwave-qa-engineer` for the golden session)
+
+- [x] 4.1 Add the hand-written golden session `testdata/sessions/agent-models.events.jsonl` with its `agent-models.state.json` (design D7), and add its row to `testdata/sessions/README.md`. Verify that `GOTOOLCHAIN=go1.27.4 go test -run TestGoldenSessions ./internal/project/` passes and the state shows `main` Sonnet after the switch, `a1` Sonnet, `a2` `""`, and `a3` Haiku.
+  - Evidence (2026-12-10, stage 3, `specwave-qa-engineer`):
+    - `agent-models.events.jsonl`: 16 events, fixed ULIDs (time part = `ts`) and `ts` from `2026-12-10T09:00:00.000Z` in 250 ms steps, no wall clock. It holds every D7 case: `session.start` `main` Opus; a `user_prompt` note naming `transcript_path`; `usage.tokens` `main` Opus, then Sonnet with the same peak 48,211 (the D2 model-change reading); `a1` and `a2` spawned with no model; `a1` Sonnet; `a2`'s reading with numbers and no `agent.model` (the old shape); an `unavailable` reading for `a1` with no model; `a1`'s `agent.stop` and respawn with no model; `a3` of `a1`'s type (same run group) named Haiku. Two extra pins: a model on an unknown kind (`model.switch`) and on `change.sync` is not applied (NFR-07, FR-33), and a `turn_end` note naming `transcript_path` moves only the cursor.
+    - `agent-models.state.json` written with `go test ./internal/project -run 'TestGoldenSessions/^agent-models$' -update` and checked event by event: `main` `claude-sonnet-4-5-20250929` (peak 48,211, window 200,000), `a1` Sonnet (`runs` 2, running, meter hidden 0/0), `a2` `""` (peak 5,200), `a3` `claude-haiku-4-5-20251001`; group `a1` = [`a1`, `a3`], `runs` 3, `latest` `a3`; `main` Unassigned; change `add-auth` 1 of 4, `in-progress`.
+    - `GOTOOLCHAIN=go1.27.4 go test -count=1 -v -run 'TestGolden|TestNFR07GoldenUnknownKindsOnlyMoveCursor' ./internal/project/`: exit 0, 270 PASS, 0 FAIL; `agent-models` passes `TestGoldenSessions`, `TestGoldenEventsAreWellFormed`, `TestGoldenDeterminism`, `TestGoldenStateInvariants`, `TestNFR07GoldenUnknownKindsOnlyMoveCursor`, and `TestGoldenLogsAreCanonical`.
+    - New `internal/project/agent_models_test.go`: `TestAgentModelsGolden_FR30` pins the cases above in the log and the four models, the hidden meter, and the shared group in the committed state; `TestGoldenAgentModelIsLatestNamed_FR30` checks the state-projection rule against every committed state without the projector (each agent's model = the latest non-empty `agent.model` of a v0 kind other than `note` and `change.sync`, cut to 256 code points): 44 sessions, 46 PASS under `-race`. Mutation check: `main` set to Opus in the state file fails both tests and `TestGoldenSessions/agent-models`; the file was restored and all pass.
+    - `testdata/sessions/README.md` gains the `agent-models` row. The golden count moves from 43 to 44, so `docs/ARCHITECTURE.md` §12 ("Golden sessions") and `.claude/skills/specwave-event-model/SKILL.md` now say 44; nothing else in either changed. Docs-keeper: confirm in the pre-archive sweep.
+    - Finding for the spec text (non-blocking, no code change): the `state-projection` delta says the model follows the latest event naming one "whatever its kind (`session.start`, `usage.tokens`, or any other)". A `note`, an unknown kind, and `change.sync` never set it (NFR-07, FR-33). The golden pins that behaviour, and the design's Context already states the `change.sync` exception. Suggest "whatever its kind, other than `note`, `change.sync`, and kinds the reader does not know" before archive.
+- [x] 4.2 Regenerate the correlation fan-out and `correlate-*` logs with `-update-correlation`.
+  - Verify that `git diff --exit-code -- 'testdata/sessions/*.state.json'` reports no change (only `*.events.jsonl` moved, notes gaining `transcript_path`).
+  - Verify that `go test ./internal/api/ -run TestCorrelationFanOut` passes without the flag.
+  - Evidence (2026-12-10, stage 3):
+    - Before the regeneration, without flags: `TestCorrelationFanOut` failed for `fanout-20`, `fanout-nested`, `fanout-interleaved`, `correlate-messages`, and `TestWorkflowGoldens` failed for all five `workflow-*` logs ("differs from the generated output").
+    - Finding: the workflow logs are also made from recorded payloads through the adapter, so they move too; design D7 listed only the correlation logs. Both were regenerated: `go test ./internal/api -run TestCorrelationFanOut -update-correlation` and `go test ./internal/api -run TestWorkflowGoldens -update-workflow`. Design D7 and the proposal's affected paths now name the `workflow-*` logs (one line each).
+    - `git diff --stat` shows 9 logs, 22 lines changed, all in `*.events.jsonl`: `correlate-messages` 3, `fanout-20` 5, `fanout-nested` 2, `fanout-interleaved` 1 (`task_notification` notes); `workflow-one-run` 3, `workflow-two-runs` 4, `workflow-failed-run` 2, `workflow-beside-agent` 1, `workflow-no-end-signal` 1 (`turn_end` and `task_notification` notes). `fanout-2`, `fanout-6`, `correlate-unmatched`, and `testdata/correlate/` did not change.
+    - Line check (`python3 -I` over `git show origin/main:<file>` against the new file): every changed line is a `note` of agent `main` whose only difference is an added clean, absolute `.jsonl` `transcript_path`; ids, `ts`, and every other member are equal, and there are 0 unexpected differences.
+    - `git diff --exit-code --stat -- 'testdata/sessions/*.state.json'`: no output, exit 0.
+    - Without flags, `go test -count=1 -run 'TestCorrelationFanOut|TestWorkflowGoldens|TestDemoSession|TestApprovalGolden' ./internal/api/` passes, as do `go test -count=1 ./internal/project/ ./internal/enrich/correlate/ ./internal/demo/` (`TestFanOutReplay` replays the new logs).
+- [x] 4.3 In `internal/api/demo_session_test.go`, give `demoSim.usage` a model argument (design D5).
+  - `main` uses `demoModel`. The explorer, backend, frontend, and tester use `claude-sonnet-4-5-20250929`. `docs-writer` uses `claude-haiku-4-5-20251001`.
+  - Set each sub-agent's `resolvedModel` to its model.
+  - Regenerate with `-update-demo`.
+  - Verify that `TestDemoSession` passes without the flag and that `demo.expected.json` gives every agent a non-empty model.
+  - Verify that `scripts/demo-check.sh` passes against `make build` output on a free port.
+  - Verify that `demo.events.jsonl` still meets the "Demo content is complete" counts.
+  - Evidence (2026-12-10, stage 1):
+    - `demoSim.usage(agent, model, tokens)` stamps `agent.model`; all 22 calls name their model (`demoModel` for `main`, `demoSonnet` for explorer, backend, frontend, tester, `demoHaiku` for `docs-writer`); `demoAgentModel` gives each Agent call's `resolvedModel` its child's model.
+    - `go test ./internal/api -run TestDemoSession -update-demo`, then without the flag: ok. `git diff --stat`: `testdata/sessions/demo.events.jsonl` and `internal/demo/demo.events.jsonl` 33 lines each (22 readings gain `agent.model`; the rest are the adapter's notes gaining `transcript_path` and the `tool.post` outputs with the new `resolvedModel`), `raw/demo.hooks.jsonl` 5 lines (`resolvedModel`), `demo.expected.json` 5 lines (each sub-agent's `model` from `""` to its id; `main` keeps `claude-opus-5-5`). Ids and timestamps are unchanged.
+    - New `TestDemoAgentsHaveModels` in `internal/project/demo_test.go` (spec scenario "Demo agents have models"): fails before the regeneration, passes after. `TestDemoSessionContent` ("Demo content is complete") passes. `internal/demo` and `internal/redact` (`TestDemoSessionHoldsNoSecret`) tests pass.
+    - `scripts/demo-check.sh` passed all five checks (state byte for byte, 157 events streamed, decision `409`, port closed, no file written) on a free port with `TMPDIR` in the session scratchpad. The binary was a plain `CGO_ENABLED=0 go build -trimpath` into the scratchpad, not `make build`: the check reads only the embedded demo log, which `go:embed` includes either way, and the web bundle was being edited by the parallel frontend stage. 7.1 reruns it on the `make build` binary.
+- [x] 4.4 Add `TestRedactedExportKeepsModelDropsNotePath` in `internal/export` (FR-71, SEC-06).
+  - Input: a `usage.tokens` with `agent.model`, and a `turn_end` note with `transcript_path`, through the redacted export.
+  - Verify `agent.model` is kept, the note keeps only `type`, and no `transcript_path` appears in the output.
+  - Verify the test passes with `go test -race ./internal/export/`.
+  - Evidence (2026-12-10, stage 1): new `internal/export/model_test.go`. Input: a `user_prompt` and a `turn_end` note with `transcript_path`, a `usage.tokens` with `agent.model`, and an unavailable reading. `export.Event(e, false)` keeps every envelope `agent` as is, and each note keeps only `type`; the content export leaves the notes unchanged. The built redacted HTML and `events.jsonl` hold `"model":"claude-sonnet-4-5-20250929"` and no `transcript_path` or path text. No allowlist change. `GOTOOLCHAIN=go1.27.4 go test -race -count=1 ./internal/export/`: ok.
+
+## 5. Card family label (`specwave-frontend`)
+
+- [x] 5.1 Add `web/src/components/model-label.ts` with a pure `modelLabel(id)` (design D4).
+  - It lower-cases the id and splits it on non-alphanumerics. The first token of `opus`, `sonnet`, `haiku`, or `fable` maps to a catalog key, written out literally in a lookup table (`'card.modelFamily.opus'` and so on). Any other id is returned unchanged.
+  - Add `model-label.test.ts` covering:
+    - `claude-opus-4-5-20251101`, `us.anthropic.claude-sonnet-4-5-20250929-v1:0`, `claude-3-5-haiku-20241022`, `claude-sonnet-4-5[1m]`, `claude-fable-1`: family labels;
+    - `claude-opusplan`, `gpt-x`, `<b>custom-model</b>`: unchanged;
+    - `''`: empty.
+  - Verify with `pnpm --dir web exec vitest run src/components/model-label.test.ts`.
+  - Evidence (2026-12-10, stage 1): `pnpm --dir web exec vitest run src/components/model-label.test.ts` passed (16 cases: five family ids, mixed case, six unchanged ids including `__proto__`, empty, Bahasa Indonesia).
+- [x] 5.2 Add the catalog keys to `web/src/i18n/en.json` and `id.json`: `card.modelFamily.opus`, `.sonnet`, `.haiku`, `.fable`, with the values "Claude Opus", "Claude Sonnet", "Claude Haiku", "Claude Fable" in both languages. Then add `components/model-label.ts` to the used-files list in `crew-strings.test.ts`. Verify that `crew-strings.test.ts` and the i18n catalog tests pass.
+  - Evidence (2026-12-10, stage 1): the four `card.modelFamily.*` keys are in `en.json` and `id.json` with the same text; `model-label.ts` is on the used-files list; `crew-strings.test.ts` and the i18n tests pass.
+- [x] 5.3 Render `modelLabel(a.model)` in the model line of `AgentCard.tsx`, as a text node, with no line for an empty model. `AgentDetail.tsx` keeps the exact id.
+  - Extend `AgentCard.test.tsx` with:
+    - the four family scenarios;
+    - the markup id rendered literally with no element created (SEC-09);
+    - no model line for an empty model, with the status word and icon unchanged;
+    - the label unchanged after switching to `id`.
+  - Extend `AgentDetail.test.tsx` with the exact-id Model row.
+  - Verify with `pnpm --dir web exec vitest run src/components/AgentCard.test.tsx src/components/AgentDetail.test.tsx`.
+  - Evidence (2026-12-10, stage 1): `AgentCard.tsx` renders `modelLabel(a.model)` in `.sw-agent__meta`; `AgentCard.test.tsx` and `AgentDetail.test.tsx` pass (family labels, unchanged `gpt-x`, markup id literal, no line and status word and icon kept for an empty model, label after `setLang('id')`, exact id in the Model row). `pnpm --dir web test` passed 1349 tests (one timing-bound scrub test in `replay.test.ts` failed once under load from parallel agents and passed on rerun); `pnpm --dir web lint` ok (incl. `tsc --noEmit`).
+- [x] 5.4 Run reducer parity on the new golden: `pnpm --dir web exec vitest run src/state/parity.test.ts` passes with `agent-models` included (the TypeScript reducer needs no change, design D6). Verify by recording the count of sessions folded
+  - Evidence (2026-12-10, stage 3): `pnpm --dir web exec vitest run src/state/parity.test.ts --reporter=verbose`: exit 0, 1 file, 179 tests passed. That is 44 sessions × 4 checks (fold, one event at a time, restart from a snapshot, `hydrate` round trip) plus 3 set-level tests. All four `agent-models` checks pass, the demo and the nine regenerated logs included. `web/src/state/store.ts` is unchanged.
+
+## 6. Contract check (stage 2, `specwave-harness-adapter`, read-only)
+
+- [x] 6.1 Confirm against recorded fixtures, and record per field the file that holds it:
+  - every hook field this change reads: `transcript_path` on `UserPromptSubmit` and `Stop` in `testdata/hooks/claude-code/2.1.332/`, and in the 2.1.333 and 2.1.334 directories when present;
+  - every transcript field: `message.model`, and `<synthetic>` with zero usage, in `testdata/transcripts/claude-code/2.1.332/`;
+  - that no hook response shape changed against the `specwave-hook-contract` table.
+  - Verify the recorded list is complete.
+  - Evidence (2026-12-10, stage 2, `specwave-harness-adapter`, read-only; every fixture parsed with `python3 -I`, `hook_event_name`, `agent_id`, `transcript_path` printed per file):
+    - Hook field `transcript_path` (absolute, `.jsonl`, clean, no `agent_id` in any of them), 2.1.332 only:
+      - `UserPromptSubmit`: `user-prompt-submit.json` (`…/00000000-0000-4000-8000-000000000001.jsonl`), `user-prompt-submit-task-notification.json` (`…0002.jsonl`), `workflow-user-prompt-submit-task-notification.json` (`…0008.jsonl`), `workflow-user-prompt-submit-task-notification-failed.json` (`…0009.jsonl`).
+      - `Stop`: `stop.json` (`…0002.jsonl`), `workflow-stop-background-tasks.json` (`…0008.jsonl`), `workflow-stop-background-tasks-mixed.json` (`…0010.jsonl`).
+      - 2.1.333 and 2.1.334 hold no `UserPromptSubmit` or `Stop` fixture (`subagent-stop-worktree.json` is `SubagentStop`), so there is nothing to check there.
+      - That is all seven `UserPromptSubmit`/`Stop` fixtures in the tree; each of the seven changed goldens gains exactly its own fixture's path, twice (capture on and off), and no other line: `git diff origin/main -U0 -- testdata/hooks/` shows 14 `+` lines, all `transcript_path`, none removed.
+    - Transcript fields, `testdata/transcripts/claude-code/2.1.332/`:
+      - `message.model` on assistant records: `main.jsonl` lines 3, 4, 7, 9 (`isSidechain: false`, `claude-opus-4-5-20251101`) and line 6 (`isSidechain: true`, same model, ignored for `main`); `subagent.jsonl` lines 2, 3, 6, 7, 9, 10, 13, 17, 19 (`claude-opus-4-5-20251101`); `streaming-partials.jsonl` lines 2, 3, 4, 6 (`claude-sonnet-4-5-20250929`; this file is a constructed shape, RESEARCH §5.3 **[inference]**, and the only Sonnet source).
+      - `<synthetic>` with all-zero usage (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` all 0): `subagent.jsonl` line 15. Line 12 is the torn record (no parseable model). Both match `testdata/transcripts/README.md`.
+    - Response shapes unchanged: `git diff origin/main --stat -- internal/adapter/ internal/forward/ internal/api/ testdata/hooks/` touches only `normalize.go` (note payloads: `mainTranscript` on `user_prompt`, `task_notification`, `turn_end`), the seven event goldens, and `internal/api/demo_session_test.go`; nothing under `testdata/hooks/claude-code/2.1.332/golden/responses/`, no `internal/forward/` file, no `note.go`/`pause`/`decision`/`ResponseAllowed` code. No `updatedInput`, `continue`, or new body shape. `GOTOOLCHAIN=go1.27.4 go test -count=1 ./internal/adapter/...`: `adapter`, `claudecode`, `claudecode/plugin` ok; `go test -count=1 ./internal/archtest/`: ok.
+    - Live hooks reference (https://code.claude.com/docs/en/hooks, read 2026-12-10): `transcript_path` is a common input field of every event, matching the fixtures; only `SessionStart` may carry `model`. No mismatch with the recorded fixtures.
+    - Findings for the docs-keeper (non-blocking, RESEARCH.md not edited in this read-only stage):
+      - The new RESEARCH §5.3 bullet tags "so the transcript tells which model an agent really ran, also after a `/model` switch" as **[verified]**, but no recorded transcript holds two models; the switch clause is **[inference]** and should be tagged so (the nine-of-ten count is correct: nine Opus records plus one `<synthetic>`, the torn line 12 not counted).
+      - The live reference now lists `PreModelSwitch` and `PostModelSwitch` events with `from_model`/`to_model`. They are not in FR-10, not registered, and not recorded; this change does not rely on them. Candidate for a **[verified]** RESEARCH line and a later change, not this one.
+      - The live reference says the transcript is written asynchronously and may lag the current turn; the adopted tail polls, so a first empty read on `UserPromptSubmit` only delays the reading.
+      - Task 3.1's text names `subagent.jsonl` as Sonnet; the recording is Opus (already recorded by stage 1).
+
+## 7. Tests, load, and browser check (`specwave-qa-engineer`)
+
+- [x] 7.1 Run the high TEST SCOPE on the branch, each with `GOTOOLCHAIN=go1.27.4`, and record each with counts and exit status:
+  - `go vet ./...`
+  - `go test -race ./...`, which includes `internal/archtest`, `internal/project` golden, `internal/api` demo and fan-out, `internal/enrich/transcript`, `internal/export`, and `internal/adapter/...`
+  - `pnpm --dir web test`, which includes `parity.test.ts`, `crew-strings.test.ts`, `AgentCard.test.tsx`, `AgentDetail.test.tsx`, and `model-label.test.ts`
+  - `make lint`
+  - `make build`, then `make test-built` and `make smoke`
+  - Evidence (2026-12-10, stage 3, branch only, after 4.1, 4.2, and the 7.2 tests were added; no comparison run against main):
+    - `go vet ./...`: exit 0, no output. `gofmt -l` over the module prints nothing.
+    - `go test -race -count=1 ./...`: exit 0; 27 packages `ok`, 1 with no test files (`internal/adapter/codex`), 0 `FAIL`. The module lists 1,224 top-level tests (`go test -list`).
+    - `pnpm --dir web test`: exit 0; 59 files passed and 1 skipped (`seam.test.ts`, which needs `SPECWAVE_SEAM_URL`); 1,356 tests passed and 1 skipped. Rerun on the final state with the same counts.
+    - Parity in both languages: Go `TestGoldenSessions` and its invariant tests, 270 PASS (4.1); TypeScript `parity.test.ts`, 179 passed over 44 sessions (5.4).
+    - `make lint`: exit 0 (`go vet`, gofmt check, `licensecheck: 1 module passes the licence policy`, `npm/checksums.json` matches `bin/checksums.txt`, web `lint ok: 14 stylesheets, 72 source files`, `tsc --noEmit`, tokens up to date). No new dependency.
+    - `make build`: exit 0, `dist/specwave` 9,778,418 bytes. `make test-built`: `ok internal/web`. `make smoke SMOKE_PORT=52570` (a free port; 4777 is the user's server): exit 0, "smoke: GET / serves the built UI with a CSP", and no listener was left on the port.
+    - `scripts/demo-check.sh dist/specwave` (the `make build` binary, `TMPDIR` in the session scratchpad, deferred here from 4.3): all five checks ok. `/v1/state` equals `demo.expected.json` byte for byte, 157 events are streamed, a decision gets `409`, the port is closed after the run, and no file is written.
+- [x] 7.2 Run the NFR-01 hook load test (200 events/s, p99 < 20 ms) and the fail-open checks (server down, malformed JSON, full queue), because the hook path moved. Mix `UserPromptSubmit` and `Stop` payloads into the load so adopted tails run during it. Verify p99 < 20 ms is recorded, and that every fail-open response is `200` with `{}` or an empty body.
+  - Evidence (2026-12-10, stage 3, `specwave-qa-engineer`):
+    - New load mode `TestHookLoadAdopt_NFR01` (`internal/api/adopt_load_test.go`; `loadMode.adopt` in `load_test.go`) covers a server started mid-session. No SessionStart is in the mix. After every three other hooks, each agent posts the recorded `UserPromptSubmit`, `Stop`, or task-notification `UserPromptSubmit`, so every orchestrator tail is adopted from a note, and adopted again after each `SessionEnd`. The orchestrator transcripts are the recorded `main.jsonl`, growing every 100 ms with their own turns, which switch between Opus and Sonnet each second, plus a sidechain Haiku turn the meter must ignore.
+    - The run asserts these, besides the `TestHookLoad_NFR01` bounds: no `session.start` logged; at least one orchestrator reading in each of `load-0` to `load-3`; every reading with numbers names Opus or Sonnet for `main` (never Haiku) and Opus for sub-agents; no unavailable reading names a model. `TestAdoptMixShape` keeps the mix honest: no SessionStart, and every adopting hook within the first 30 posts of every agent.
+    - `TestHookLoadMeter_NFR01` gains the same model check (`checkLoadReadingModels`): every sub-agent reading names Opus, and `main`, whose transcripts there hold only sidechain records, has none.
+    - Spec-length runs, strict mode (no `-race`, `CI` unset), host load average 23 from parallel agents: `env -u CI go test -count=1 -v -run 'TestHookLoad_NFR01$|TestHookLoadMeter_NFR01$|TestHookLoadAdopt_NFR01$' ./internal/api -args -hook-load=60s`, exit 0, 3 PASS:
+      - Adopt: 12,000 requests at 200/s; round-trip p50 0.47 ms, p99 5.97 ms, max 29.8 ms; handler p99 1.58 ms; 1 MiB p99 11.3 ms. Accepted 13,624, dropped 0, every response `200 {}`. 1,424 `usage.tokens` logged (0 unavailable, 0 zero): `main` 128 Opus and 116 Sonnet, 61 in each session; sub-agents 1,180 Opus; `session.start` 0. Go resident peak 39.1 MB (NFR-02 bound 150 MB).
+      - Plain: round-trip p99 4.40 ms, handler p99 1.29 ms, dropped 0, peak 36.5 MB.
+      - Meter: round-trip p99 4.10 ms, handler p99 1.53 ms, 1,300 readings all sub-agent Opus, `main` 0, peak 36.4 MB.
+    - The 3 s default runs also pass in `go test -race ./...` (adopt: `main` 8 Opus and 4 Sonnet, round-trip p99 2.9 ms).
+    - Fail-open, new tests:
+      - `TestAdoptFailOpen_NFR05` (`internal/api/adopt_stage3_test.go`, meter on, no SessionStart), "malformed and hostile transcript paths": a truncated body, `transcript_path` as a number, an object, `null`, relative, `.txt`, unclean, with a NUL byte, with a newline, or 5,000 bytes long, a file outside the root, a directory named `.jsonl`, and a symlink to the outside file. Each is answered `200 {}` within 500 ms. The adapter keeps the path only for the three shape-valid ones, and never sets `transcript_rejected`. Those three each get exactly one `unavailable` `unsafe_path` reading with no model and no numbers, and no retry when a later note names a good path. The outside file's model and peak appear in no log (SEC-05), and a good session is still adopted and metered Opus afterwards.
+      - `TestAdoptFailOpen_NFR05`, "full queue": with the session goroutine held, prompt and turn-end hooks are answered `200 {}` within 500 ms until five in a row are dropped. The meter neither starts a tail nor emits while held. After release, the orchestrator is adopted and metered, and a `queue_full` note is logged.
+      - `TestBinaryAdoptingHooksFailOpen_NFR05` (`cmd/specwave/adopt_stage3_test.go`, built binary, `CLAUDE_CONFIG_DIR` an empty scratch dir): the recorded `UserPromptSubmit` and `Stop`, a `Stop` with `transcript_path` 42, and one outside the root. With the server down (no runtime file, then after `stop`), the forwarder exits 0 with empty stdout and stderr. With `serve` running, the forwarder prints `{}` and a direct POST gets `200 {}`. The log holds 6 notes with `transcript_path` and 2 without, and none with `transcript_rejected`.
+    - Fail-open, existing checks rerun by name under `-race`, exit 0: `internal/api`, 9 top-level PASS (18 with subtests): `TestHookFailOpenCases`, `TestIngestMeterFailOpen`, `TestHookQueueFull`, `TestHookQueueFullHeldEventStaysEmpty_NFR05_SEC07`, `TestWorkflowHookFailOpen_NFR05`, `TestApprovalFullQueue_NFR05_SEC07`, `TestApprovalMalformedNeverHeld_NFR05_SEC07`, plus the two new ones. `cmd/specwave`, 5 top-level PASS (32 with subtests): `TestHookFailsOpen` (refused connection, no runtime file, and others), `TestBinaryHookNoServer`, `TestIngestFailOpenFakeHarness`, `TestBinaryPauseServerDownFailsOpen_NFR05`, plus the new one. Every response was `200` with `{}`, or an empty body for a `PermissionRequest`.
+- [x] 7.3 Write the e2e files: `web/e2e/playwright.show-agent-models.config.ts`, `web/e2e/show-agent-models.setup.ts`, and `web/e2e/specs/show-agent-models.spec.ts`. The spec runs against `specwave demo --port 0` with a scratch store dir, on 127.0.0.1.
+  - One `test()` per browser-reachable scenario, titled exactly "<capability> › <scenario>":
+    - crew-canvas › Family labels, using the demo agents' labels;
+    - crew-canvas › No model, using a replayed `agent-models`-based recording if the demo has none;
+    - crew-canvas › Label in both languages;
+    - crew-canvas › Exact model id;
+    - crew-canvas › Unknown model id shown as text, served with `specwave replay` of a scratch log;
+    - demo-session › Demo agents have models.
+  - Each WHEN/THEN is a `test.step()` with a full-page screenshot.
+  - Run an axe scan per view with no serious issues, in light and dark themes, at 1280 px.
+  - Block and log every non-loopback request.
+  - Add the config to `web/e2e/durations.json`, so the shard plan (`pnpm --dir web e2e:plan`) covers it.
+  - Write the report to the scratchpad `show-agent-models-e2e/report/`.
+  - Verify the run passes, then give the user the scenario table and the report path.
+  - Not in e2e:
+    - context-metering scenarios: covered by group 3 Go tests;
+    - claude-code-adapter scenarios: covered by group 2;
+    - state-projection scenarios: covered by 4.1 and 5.4.
+  - Evidence (2026-12-10, stage 4, `specwave-qa-engineer`):
+    - Files: the three named above plus `web/e2e/support/model-recordings.ts`, which writes the two generated recordings with fixed canonical ULIDs (time part = `ts`) and `ts` from `2026-12-10T09:00:00.000Z` in 250 ms steps, no wall clock. The config runs `1280-light` and `1280-dark` (`workers: 1`, `retries: 0`, `recording()`, `timezoneId: 'UTC'`, HTML report under `SW_E2E_OUT/report` with `open: 'never'`).
+    - Global setup: `make build` unless `SW_E2E_SKIP_BUILD=1`, then a clean machine (`support/demo.ts`: only a fake `openspec` and `claude` on `PATH`, an empty `HOME`, and the macOS no-egress sandbox). From one scratch project directory it starts `specwave demo --open=false` and three `specwave replay … --port 0 --open=false` servers: the generated `family-labels` and `markup-model` recordings and the golden `agent-models`. Teardown fails the run unless every server exits 0 after an interrupt, the project directory stays empty, no fake tool ran, and no request was blocked.
+    - Six tests, titled as in the delta specs. Each WHEN/THEN is a step with a full-page screenshot, and each expected label is a literal from the spec:
+      - "crew-canvas › Family labels": the spec's four ids, confirmed by `GET /v1/state` of the generated recording, read "Claude Opus", "Claude Sonnet", "Claude Haiku", "Claude Sonnet". Each label is one text node, and no card shows the exact id. AND the demo's six cards read Opus (`main`, `claude-opus-5-5`), Sonnet (four sub-agents), and Haiku (`docs-writer`).
+      - "crew-canvas › Unknown model id shown as text": the card line's text is `<b>custom-model</b>`, its markup is `&lt;b&gt;custom-model&lt;/b&gt;`, and it has no child element. There is no `<b>` in the card or anywhere on the page. The detail panel's Model row is the same.
+      - "crew-canvas › No model": `a2` of the golden `agent-models`, whose only reading names no model. Its card has no model line, the name `test-engineer`, and the Running badge with its word and `svg.sw-icon`. Its neighbours keep their lines: `main` reads "Claude Sonnet" after the switch, and the `a1`/`a3` run group reads "Claude Haiku". Its detail Model row reads "Unknown".
+      - "crew-canvas › Label in both languages": on the family recording the header switcher changes to `id` (`html` `lang="id"`, "Orkestrator", "Berjalan"). `main` (`claude-opus-4-5-20251101`) still reads "Claude Opus", and the other three labels are unchanged.
+      - "crew-canvas › Exact model id": the demo's backend engineer card reads "Claude Sonnet", and its model is `claude-sonnet-4-5-20250929`. It is reached with Tab and ArrowDown and opened with Enter. The panel takes focus, and its Model row is `claude-sonnet-4-5-20250929`. Escape closes the panel and returns focus to the card.
+      - "demo-session › Demo agents have models": the demo plays to its end at 8x (157 of 157). `GET /v1/state` and the stream folded by the page's own driver and reducer give all six agents a non-empty model. `main` (`claude-opus-5-5`) reads "Claude Opus", and 5 sub-agent cards read "Claude Sonnet" or "Claude Haiku".
+    - Run, from `web/` after `GOTOOLCHAIN=go1.27.4 make build` (exit 0, `dist/specwave` 9,778,418 bytes): `env -u CI SW_E2E_OUT=<session scratchpad>/show-agent-models-e2e SW_E2E_SKIP_BUILD=1 pnpm exec playwright test -c e2e/playwright.show-agent-models.config.ts`.
+      - Result: `12 passed (1.3m)`, exit 0.
+      - Axe: 18 scans (9 views × 2 themes, `prefersDark` true in the dark project) with 0 violations of any impact.
+      - Teardown: `blocked non-loopback requests: 0`. The demo and the three replays stopped with code 0, the project directory stayed empty, and neither fake tool ran. The sandbox probe showed curl to `192.0.2.1` refused (exit 7).
+    - Red before green: the same spec ran against an `origin/main` (1152685) binary, built from `git archive` in the session scratchpad and passed as `SW_E2E_BIN`. All 6 tests failed on 1280-light, each on this change: `Expected: "Claude Opus"` against `Received: "claude-opus-4-5-20251101"` on the cards, and `Received: ""` for the demo's sub-agent models. The markup line already rendered as text on main, so that test fails there only on the orchestrator's label.
+    - Skipped, as group 1 records: 400 skipped: no layout change; reduced motion: no animation added.
+    - Shard plan: `web/e2e/durations.json` gains `show-agent-models/1280-dark` 37,325 ms and `show-agent-models/1280-light` 37,690 ms (this run's wall time, shared by test duration).
+      - `node scripts/e2e-shard.mjs plan --shards 20` printed `plan: 20 shards, 17 configs, 76 projects, 633 tests, 84 items`, `unmeasured 0, removed 0`, and `predicted: max 2.39 min, mean 2.36 min`.
+      - `coverage --plan` printed `633 tests, 76 projects, each exactly once`, exit 0, and a second plan is byte-identical.
+    - Hook seam, real `make build` binary: `serve --port 0 --detach` from a scratch project with a scratch store, `HOME`, and `CLAUDE_CONFIG_DIR` holding the recorded `main.jsonl`, and no `SessionStart`.
+      - With the server down, the forwarder exits 0 with empty stdout and stderr.
+      - `UserPromptSubmit` gets `200 {}`. A `Stop` naming another transcript path gets `200 {}`, and the forwarder prints `{}` and exits 0.
+      - `GET /v1/state` shows `main` `claude-opus-4-5-20251101`, peak 63000, window 200000.
+      - The log holds no `session.start` and no `transcript_rejected`. The prompt notes name the transcript, the `turn_end` names its own path, and the only `main` reading names Opus and is not unavailable, so the open tail was kept.
+      - The live dashboard's orchestrator card reads "Claude Opus" with no blocked request.
+      - The server was stopped with `specwave stop` from its scratch project, after its pid was checked to be this binary; the pid is gone and the port is closed.
+      - Observation, non-blocking and not this change: with no `session.start` and no tool event, that `main` card shows "Queued" (FR-34 status rules, unchanged) while it already shows its model and meter.
+    - Other checks:
+      - `web/e2e/support/recording.ts`: the comment "all 16 web/e2e/playwright.*.config.ts files" now reads "every …", since there are 17 configs.
+      - The new files and the edited `add-crew-canvas.spec.ts` type-check under a throwaway tsconfig extending `web/tsconfig.json`. Only the two existing `fixtures.ts` errors under `exactOptionalPropertyTypes` remain, unchanged.
+      - `pnpm lint`: `lint ok`. `vitest run scripts/e2e-recording.test.ts scripts/e2e-shard.test.mjs`: 47 passed.
+    - Hand-off: the report is `show-agent-models-e2e/report/index.html` in the session scratchpad. The table for the user (scenario, viewport, theme, result, absolute screenshot paths; 185 PNGs, all present; no video, since every test passed) is `show-agent-models-e2e/table.md` there. Stage 4 is complete once the user has both.
+- [x] 7.4 Run the e2e regression for views this change touches. Grep `web/e2e/specs/` for `agent-card`, `AgentCard`, `sw-agent__meta`, and `detail.model`, run only the matching titles with `--grep`, and update any assertion that read the raw model id. Verify they pass, or record "e2e regression: none open the view"
+  - Evidence (2026-12-10, stage 4, `specwave-qa-engineer`):
+    - Grep matches:
+      - `sw-agent__meta`: `add-crew-canvas` "Six-way fan-out" asserted the raw id (`a.model`), which the card now shows as a family label. Updated to assert the projection's `claude-sonnet-4-5` and the card's "Claude Sonnet".
+      - `sw-agent__meta`: `add-workflow-runs` "Run launched" reads the workflow run card's own label (`WorkflowCard.tsx`, unchanged).
+      - `detail.model`: `add-crew-canvas` "Open by keyboard" reads the exact id, unchanged.
+      - `agent-card`: every `add-demo-session` test, whose demo log this change regenerated, and `add-crew-canvas` "Axe scan", which checks the contrast of all card text, the model line included.
+      - The other `agent-card` users read status, worktree, or name (`toContain` or the status badge), not the model line, and were not run.
+    - Runs, each with `SW_E2E_SKIP_BUILD=1`, its own scratch `SW_E2E_OUT`, and `CLAUDE_CONFIG_DIR` an empty scratch directory, so the live `serve` reads no real transcript:
+      - `-c e2e/playwright.add-crew-canvas.config.ts --grep "crew-canvas › Six-way fan-out|crew-canvas › Open by keyboard|crew-canvas › Axe scan"`: `13 passed (51.9s)` (1280 and 400, light and dark, plus the reduced-motion project for the `@motion` fan-out).
+      - `-c e2e/playwright.add-workflow-runs.config.ts --grep "workflow-runs › Run launched"`: `2 passed (6.7s)`.
+      - `-c e2e/playwright.add-demo-session.config.ts --grep "demo-session ›"`: `10 passed (6.2m)` ("Demo content is complete", "Demo on a clean machine", "No egress", "Scrub in the demo", "Approval card in demo", light and dark).
+    - Every teardown printed `blocked non-loopback requests: 0` and stopped its servers with code 0. The 46 axe scans found 0 serious or critical issues. Afterwards `lsof` showed only the user's PID 74872 on 4777.
+
+## 8. Documentation (`specwave-docs-keeper`)
+
+- [x] 8.1 `docs/TRD.md`. Verify by grep for "transcript" in the FR-30 row.
+  - FR-30: the model comes from the agent's transcript, or from `SessionStart` when sent, shown as a family label with the exact id in the detail.
+  - FR-50: add "and the agent's latest model".
+  - §3.1 "Metering" row: peak context and model per agent.
+  - FR-71: a note that model ids can name a cloud deployment.
+  - Evidence: `grep -n transcript docs/TRD.md` shows FR-30 (source, family label, exact id in detail), FR-50 ("and the latest model per agent"), §3.1 "Metering", FR-71 (custom id can name a cloud deployment; note transcript path not on the allowlist).
+- [x] 8.2 `docs/ARCHITECTURE.md`:
+  - §5: the `usage.tokens` row carries `agent.model`; the `agent.model` bullet adds the transcript source and latest wins; the note types table adds `transcript_path` to `user_prompt`, `task_notification`, and `turn_end`.
+  - §6: the common-step sentence names the model sources.
+  - §7.3: Polling (adopt), Emission (model and model change), and "Server started mid-session" (orchestrator from its next prompt; sub-agents still from `agent.stop`).
+  - §12: the `AgentCard.tsx` line, with the family label and `model-label.ts`.
+  - §13: the `UserPromptSubmit` and `Stop` rows.
+  - §16: the ADR-076 row (design D9), dated and naming `show-agent-models`.
+  - Verify with `grep -n "ADR-076" docs/ARCHITECTURE.md`.
+  - Evidence: `grep -n "ADR-076" docs/ARCHITECTURE.md` finds the §16 row; §5 `usage.tokens`, `agent.model` bullet, note table (`transcript_path` on `user_prompt`, `task_notification`, `turn_end`), §6 common step and Usage, §7.3 Polling, Emission, "Server started mid-session", §12 `AgentCard.tsx`, §13 `UserPromptSubmit` and `Stop` rows all updated in place.
+- [x] 8.3 `docs/RESEARCH.md` hook fields and transcript sections. Add **[verified]** claims with the fixture version and date:
+  - assistant records carry `message.model`;
+  - a `<synthetic>` zero-usage record exists;
+  - `UserPromptSubmit` and `Stop` carry `transcript_path`.
+  - Verify the existing claim tags are untouched (`git diff docs/RESEARCH.md` shows only additions).
+  - Evidence: two **[verified]** bullets added in §5.3 (10 Dec 2026, 2.1.332 transcript and hook fixtures: `message.model` on nine of ten records, one `<synthetic>`; `transcript_path` on `user-prompt-submit.json` and `stop.json`); `git diff origin/main -- docs/RESEARCH.md` has no removed lines.
+- [x] 8.4 `README.md`: the "Metering" feature bullet mirrors TRD §3.1. Verify by grep.
+  - Evidence: `grep -n Metering README.md docs/TRD.md` shows the same wording ("peak context tokens and the model per agent").
+- [x] 8.5 `.claude/skills/specwave-hook-contract/SKILL.md`, the event table rows for `UserPromptSubmit` and `Stop` with `transcript_path`. `.claude/skills/specwave-event-model/SKILL.md`, `usage.tokens` with `agent.model` and the latest-wins rule. Verify by grep in both files.
+  - Evidence: `grep -n transcript_path .claude/skills/specwave-hook-contract/SKILL.md` shows the `UserPromptSubmit` (both rows) and `Stop` rows; `grep -n ADR-076 .claude/skills/specwave-event-model/SKILL.md` shows the `agent.model` line under Usage.
+- [x] 8.6 Verify `CLAUDE.md` needs no change, or update the sentence about the context meter if the sweep finds one that the new behaviour contradicts; record the result
+  - Evidence: `CLAUDE.md` unchanged. It does not state the mid-session limitation or the model source (`grep -n "mid-session" CLAUDE.md` finds nothing).
+- [x] 8.7 Run the docs-keeper sweep over `docs/`, `README.md`, `CLAUDE.md`, and `.claude/skills/specwave-*` against the final code, and record what moved
+  - Evidence: sweep covered `docs/TRD.md`, `docs/ARCHITECTURE.md`, `docs/RESEARCH.md`, `README.md`, `CLAUDE.md`, and the five `specwave-*` skills; touched TRD, ARCHITECTURE, RESEARCH, README, hook-contract and event-model skills; no drift in `docs/CONFIG.md`, `CLAUDE.md`, the other skills. TRD §13 risks and RESEARCH §9 unaffected (no risk resolved). ROADMAP row 55 already matches the final capability, owner, and dependencies. The golden session `agent-models` (task 4.1) is not named in the docs, so they stay true while it is open.
+- [x] 8.8 Verify that `git diff --stat origin/main -- assets/logo/ docs/LOGO.md` prints nothing
+
+  - Evidence: `git diff --stat origin/main -- assets/logo/ docs/LOGO.md` prints nothing.
+## 9. Review
+
+- [x] 9.1 Stage 5 gate (high), on one stable snapshot. `specwave-qa-engineer` checks the acceptance and test evidence against every delta scenario. `specwave-security-reviewer` checks:
+  - SEC-01 to SEC-12;
+  - the confinement of adopted paths;
+  - that `transcript_path` stays out of redacted exports;
+  - fail-open, and the hook-response rules (no new response shape);
+  - licences (no new dependency), cgo, and egress.
+  - Verify that both return ship, or loop.
+  - QA gate, round 0 (`specwave-qa-engineer`, 2026-12-10, read-only, snapshot `f29ef69` with a clean tree; `CLAUDE_CONFIG_DIR` an empty scratch dir, servers on `--port 0`, 4777 untouched): **VERDICT: ship.** The security reviewer's verdict is recorded separately; 9.1 stays open until both are in.
+    - Acceptance: all 28 delta scenarios have passing evidence on this snapshot. claude-code-adapter (4): `TestPromptAndStopNotesNameTranscript`, `TestOrchestratorModelWithoutSessionStart` (body `{}` equal to the no-meter baseline), `TestAdoptFailOpen_NFR05`, `TestBinaryAdoptingHooksFailOpen_NFR05`. context-metering (11): `TestTailerBurst`, `TestModelSwitchEmitsOnce`, `TestTailerLifecycle`, `TestAdoptTail`, `TestReadingCarriesModel`, `TestMeterModelFromFixtures`. state-projection (4): golden `agent-models`, `TestAgentModelsGolden_FR30`, `TestGoldenAgentModelIsLatestNamed_FR30`, `parity.test.ts`; against origin/main only `demo.expected.json` (sub-agent models) and the new `agent-models.state.json` differ among the expected states. crew-canvas (7): `AgentCard.test.tsx`, `AgentDetail.test.tsx`, `model-label.test.ts`, and the e2e below. demo-session (2): `TestDemoSessionContent`, `TestDemoAgentsHaveModels`, `scripts/demo-check.sh`, and the e2e below.
+    - `GOTOOLCHAIN=go1.27.4 go vet ./...`: exit 0, no output; `gofmt -l`: nothing. `go test -race -count=1 ./...`: exit 0, 27 packages ok, 1 with no test files, 0 FAIL. Focused reruns with `-race -v`: `claudecode` 150, `transcript` 31, `project` 228, `export` 3, `internal/api` 35, `cmd/specwave` 32 PASS, 0 FAIL.
+    - Parity: Go `TestGoldenSessions` 44 of 44 sessions PASS; TypeScript `parity.test.ts` 179 passed, `agent-models` 4 of 4.
+    - `pnpm --dir web test`: exit 1 in each of three default (parallel) runs on this host, with the one failure `replay.test.ts` "scrubs a 100k-event log back from the end in under 200 ms" (FR-72 timing bound, 245 to 577 ms) and 1,355 passed. Pre-existing and environmental: `web/src/state` (with that test) is identical to origin/main, and that one test run on the origin/main sources under the same contention (a concurrent full suite) failed the same way (main 442/682 ms and 345/548 ms, branch 354/1,499 ms and 486/817 ms). Alone it passes 3 of 3, and the whole suite with `vitest run --no-file-parallelism` (no assertion changed) passes: 59 files, 1,356 passed, 1 skipped, scrub 96.3/154.7 ms. Host load 12 to 25, with a qemu VM at about 250% CPU.
+    - NFR-01 and NFR-02, strict (no `-race`, `CI` unset), `-args -hook-load=60s`, exit 0: adopt round-trip p99 4.59 ms, handler p99 1.65 ms, dropped 0, 62 orchestrator readings per session (Opus 128, Sonnet 120), `session.start` 0, peak RSS 38.8 MB; plain p99 5.34 ms, handler 2.41 ms, 34.8 MB; meter p99 5.27 ms, handler 1.66 ms, 35.6 MB.
+    - Fail-open by name under `-race`: `internal/api` 14 top-level tests and `cmd/specwave` 5 PASS; every response `200` with `{}`, or empty for `PermissionRequest`.
+    - `make lint`: exit 0. `scripts/demo-check.sh dist/specwave`: 5 of 5 ok (state byte for byte, 157 events, decision `409`, port closed, no file). `openspec validate show-agent-models --strict`: valid. Coverage (NFR-11): `claudecode` 97.8%, `transcript` 93.6%, `project` 97.9%.
+    - Browser, rerun with `dist/specwave` (built at 09:49 from the final sources; only `web/e2e/` and this file changed after it): `playwright.show-agent-models.config.ts` 12 passed (1.3m); `add-crew-canvas` with `--grep "crew-canvas › Six-way fan-out|crew-canvas › Open by keyboard|crew-canvas › Axe scan"` 13 passed (54.3s); both `blocked non-loopback requests: 0`, and every server stopped with code 0. The `add-demo-session` and `add-workflow-runs` regressions are reused from 7.4 (specs and binary unchanged).
+    - No secret-shaped literal in the 3,927 added lines (the 64-hex values are `*_hash` HMACs on regenerated demo lines). No dependency, plugin, hooks, CI, or release file changed. Evidence files: `qa-stage5/` in the session scratchpad.
+    - Findings, none blocking: (1) `specs/state-projection/spec.md:4` says the model follows the latest event "whatever its kind (`session.start`, `usage.tokens`, or any other)", but a `note`, `change.sync`, and an unknown kind never set it; the `agent-models` golden pins that, and the main spec's "Tolerance of unknown kinds" requires it. Reword before archive to "whatever its kind (`session.start`, `usage.tokens`, or any other kind applied to agents; a `note`, `change.sync`, or an unknown kind leaves it unchanged)". (2) `internal/enrich/transcript/tailer.go:228`: `Observe` now unmarshals every non-lifecycle payload on the session goroutine; optional `bytes.Contains(e.Payload, []byte("\"transcript_path\""))` pre-check. (3) The `replay.test.ts` timing failure above is pre-existing and needs no change here.
+  - Security gate, round 0 (`specwave-security-reviewer`, 2026-12-10, read-only): **VERDICT: pass.** Both gates ship. Docs-keeper amended the QA finding (1) wording in `specs/state-projection/spec.md` (the requirement text is 441 characters, under the 500 limit); no other document quotes it. Finding (2) (`tailer.go` `bytes.Contains` pre-check on `transcript_path`) is left as an optional note for later; no behaviour depends on it.
+- [x] 9.2 Loop rounds: one line per round naming the findings, the owning role, and what was rerun (reused evidence labelled as reused); verify the last round ends with both gates at ship
+  - Round 0, QA half: ship, no fix requested. Finding (1) is spec wording for the orchestrator or docs-keeper before archive; (2) is optional for `specwave-go-backend`. Everything listed under 9.1 was rerun on `f29ef69` except the reused 7.4 `add-demo-session` and `add-workflow-runs` regressions.
+  - Round 0, final: QA ship, security VERDICT: pass; finding (1) applied by docs-keeper (spec wording only, no code, nothing to rerun beyond `openspec validate show-agent-models --strict`); finding (2) left as a note. The last round ends with both gates at ship.
+- [x] 9.3 Write `show-agent-models-commit.txt` and `PR-<nn>-show-agent-models.md` in the session scratchpad, in the format of `openspec/config.yaml` (PR BODY, COMMIT MESSAGE). Show both raw. Nothing is committed or pushed until the user says so. Verify both files exist and match the format.
+
+## Workflow follow-up
+
+- Before archive, the docs-keeper sweeps again. `openspec validate show-agent-models --strict` must pass, and the change is archived only after `specwave-security-reviewer` returns VERDICT: pass on the final state (SEC row).
+- After archive, check that the updated main specs keep their Purpose, and mark ROADMAP row 55 as archived with the date.
+- Cleanup: remove this change's worktree only when it is clean and merged, stop only servers this change started (by PID, after proving they are its own), and never touch PID 74872 on port 4777.

@@ -30,7 +30,7 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 - **Stage tracking**: Explore → Propose → Specs → Design → Tasks → Apply → Verify → Archive for each change, detected from skill names and Bash commands and reconciled against `openspec status --all --json`.
 - **Crew**: the orchestrator and every sub-agent as a tree, with who spawned whom, status, current activity, run count, and Claude Code workflow runs as groups.
 - **Messages**: every brief, report, relay, follow-up, resume, and error.
-- **Metering**: peak context tokens per agent, read from transcripts.
+- **Metering**: peak context tokens and the model per agent, read from transcripts.
 - **Approvals**: approve or deny a permission request from the browser, with fallback to the terminal.
 - **Steering** (experimental flag): queue a note for one running sub-agent, delivered at its next hook, or soft-pause it, without touching the terminal.
 - **Change board**: every change grouped by phase, with task progress from the OpenSpec CLI.

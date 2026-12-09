@@ -4,6 +4,7 @@ import { ContextMeter } from './ContextMeter';
 import { fmt } from './format';
 import { SteerCardBadges } from './SteerCardBadges';
 import { StatusBadge, type BadgeStatus } from './StatusBadge';
+import { modelLabel } from './model-label';
 import { CardWorktrees } from './WorktreeLabel';
 
 /**
@@ -104,7 +105,7 @@ export function AgentCard({ card, parentName, selected, tabbable, onOpen, onFocu
           </span>
           <div class="sw-agent__id">
             <div class="sw-agent__name">{name}</div>
-            {a.model !== '' && <div class="sw-agent__meta">{a.model}</div>}
+            {a.model !== '' && <div class="sw-agent__meta">{modelLabel(a.model)}</div>}
           </div>
         </div>
         <div class="sw-agent__state">

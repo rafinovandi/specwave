@@ -15,6 +15,7 @@
         "prompt": "This is a hook experiment. Use only the Agent tool; run no other tools yourself. In one message, launch two sub-agents in parallel (two Agent tool calls in the same message): one of type spike-a with the task \"Run `echo alpha-1`, then `echo alpha-2`, with Bash, one call at a time, then report.\" and one of type spike-b with the task \"Run `echo beta-1`, then `echo beta-2`, with Bash, one call at a time, then report.\" When both finish, print both reports verbatim and stop.",
         "prompt_hash": "7a2cfe246ab6c3a8c6eb3f7206f31f9c7351201d569c11df2084725f75265d2a",
         "prompt_len": 474,
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001.jsonl",
         "type": "user_prompt"
       },
       "raw_ref": "hook:UserPromptSubmit#8e5fdcc0615f8f17"
@@ -35,6 +36,7 @@
       "payload": {
         "prompt_hash": "7a2cfe246ab6c3a8c6eb3f7206f31f9c7351201d569c11df2084725f75265d2a",
         "prompt_len": 474,
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000001.jsonl",
         "type": "user_prompt"
       },
       "raw_ref": "hook:UserPromptSubmit#8e5fdcc0615f8f17"

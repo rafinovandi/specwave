@@ -514,7 +514,9 @@ test('crew-canvas › Six-way fan-out', { tag: ['@FR-30', '@FR-34', '@FR-85', '@
       const c = card(page, a.id);
       await expect(c, role).toBeVisible();
       await expect(c.locator('.sw-agent__name')).toHaveText(role);
-      await expect(c.locator('.sw-agent__meta')).toHaveText(a.model);
+      // The card names the model's family; the detail panel keeps the exact id (show-agent-models, FR-30, design D4).
+      expect(a.model, `model of ${role}`).toBe('claude-sonnet-4-5');
+      await expect(c.locator('.sw-agent__meta')).toHaveText('Claude Sonnet');
       await expect(c.getByTestId('agent-activity')).toHaveText(a.activity);
       expect(await badgeOf(c)).toMatchObject({ word: msg('status.running'), status: 'running' });
       await expect(c).toHaveAttribute('aria-level', '2');

@@ -123,6 +123,7 @@ const (
 	opStart opKind = iota // session.start, agent.spawn
 	opStop                // agent.stop
 	opEnd                 // session.end
+	opAdopt               // any other event that names a transcript_path
 )
 
 type op struct {
@@ -139,21 +140,22 @@ type key struct{ session, agent string }
 
 // tail is one agent's transcript being read.
 type tail struct {
-	key      key
-	harness  string
-	path     string
-	parse    func([]byte) (Record, bool)
-	f        *os.File
-	offset   int64
-	partial  []byte
-	skipping bool // inside a line longer than MaxLine
-	m        meter
-	stopping bool
-	stopAt   time.Time
-	sentPeak int64
-	sentAt   time.Time
-	active   time.Time // last new bytes or event for the agent
-	parked   bool      // idle: file closed, state kept, re-armed by the next event
+	key       key
+	harness   string
+	path      string
+	parse     func([]byte) (Record, bool)
+	f         *os.File
+	offset    int64
+	partial   []byte
+	skipping  bool // inside a line longer than MaxLine
+	m         meter
+	stopping  bool
+	stopAt    time.Time
+	sentPeak  int64
+	sentModel string // the agent.model of the last reading sent
+	sentAt    time.Time
+	active    time.Time // last new bytes or event for the agent
+	parked    bool      // idle: file closed, state kept, re-armed by the next event
 }
 
 // New returns a Tailer. It starts nothing; call Run.
@@ -200,8 +202,12 @@ func New(opts Options) *Tailer {
 // Observe hands the tailer one event from the pipeline. It only queues
 // what the tailer needs from session.start, agent.spawn, agent.stop and
 // session.end, and notes that any other event's agent is active (which
-// re-arms a parked tail); it never does I/O and never blocks: when the
-// queue is full the observation is dropped and counted.
+// re-arms a parked tail). Any other event whose payload names a
+// transcript_path is queued too (opAdopt): it starts a tail for an agent
+// that has none, so a server started mid-session meters the orchestrator
+// from the next event the harness adapter puts its transcript on. It never
+// does I/O and never blocks: when the queue is full the observation is
+// dropped and counted.
 func (t *Tailer) Observe(e event.Event) {
 	if _, ok := t.opts.Formats[e.Harness]; !ok || e.SessionID == "" || e.Agent.ID == "" {
 		return
@@ -217,10 +223,13 @@ func (t *Tailer) Observe(e event.Event) {
 	case event.KindUsageTokens: // the tailer's own output is no activity
 		return
 	default:
+		k = opAdopt
+	}
+	path, rejected := transcriptOf(e.Payload)
+	if k == opAdopt && path == "" {
 		t.touch(key{e.SessionID, e.Agent.ID})
 		return
 	}
-	path, rejected := transcriptOf(e.Payload)
 	o := op{kind: k, harness: e.Harness, version: e.HarnessVersion, session: e.SessionID,
 		agent: e.Agent.ID, path: path, rejected: rejected}
 	t.mu.Lock()
@@ -370,6 +379,19 @@ func (t *Tailer) apply(o op, now time.Time) {
 			t.unpark(tl, now, true)
 			tl.stop(now)
 		}
+	case opAdopt:
+		tl := t.tails[o.key()]
+		if tl == nil && t.retryAtStop(o.key()) {
+			// No tail, open or parked: the path the event names starts one,
+			// with the same checks as a spawn. An agent refused for its
+			// path or version is not tried again; start reports nothing
+			// for an agent already refused.
+			tl = t.start(o, now)
+		}
+		if tl != nil { // activity, as for any other event: never a new path
+			tl.active = now
+			t.unpark(tl, now, false)
+		}
 	case opEnd:
 		for _, tl := range t.tails {
 			if tl.key.session == o.session {
@@ -388,7 +410,8 @@ func (t *Tailer) apply(o op, now time.Time) {
 
 func (o op) key() key { return key{o.session, o.agent} }
 
-// retryAtStop reports whether agent.stop may start a tail for k: an agent
+// retryAtStop reports whether agent.stop (or an adopting event) may start a
+// tail for k: an agent
 // never refused, or one refused only because its spawn named no path or
 // MaxTails tails were open. A path refused as unsafe, missing or
 // unreadable, or a refused version, is not tried again.
@@ -637,10 +660,26 @@ func (t *Tailer) line(tl *tail, b []byte) {
 	tl.m.add(r)
 }
 
-// pending reports a peak not yet emitted.
+// pending reports a peak or a model not yet emitted. A model switch (such
+// as /model) whose turns stay below the peak is still a reading.
 func (t *Tailer) pending(tl *tail) bool {
 	p := tl.m.peak()
-	return p > 0 && p != tl.sentPeak
+	return p > 0 && (p != tl.sentPeak || modelOf(tl) != tl.sentModel)
+}
+
+// modelOf is the agent.model a reading of tl carries: the model id of the
+// latest counted turn, cut to event.MaxIdentLen code points (the parser has
+// already cleaned it); "" when no counted turn named one.
+func modelOf(tl *tail) string {
+	m := tl.m.model
+	n := 0
+	for i := range m {
+		if n == event.MaxIdentLen {
+			return m[:i]
+		}
+		n++
+	}
+	return m
 }
 
 // due reports whether a pending peak may be emitted now (MinInterval).
@@ -658,10 +697,10 @@ type usagePayload struct {
 }
 
 func (t *Tailer) sendUsage(tl *tail, now time.Time) {
-	p := tl.m.peak()
-	tl.sentPeak, tl.sentAt = p, now
+	p, model := tl.m.peak(), modelOf(tl)
+	tl.sentPeak, tl.sentModel, tl.sentAt = p, model, now
 	delete(t.refused, tl.key) // a reading: the meter is available again
-	t.queue(tl.key, tl.harness, usagePayload{Context: tl.m.last, Peak: p, Window: windowFor(tl.m.model, p)}, now)
+	t.queue(tl.key, tl.harness, model, usagePayload{Context: tl.m.last, Peak: p, Window: windowFor(tl.m.model, p)}, now)
 }
 
 // unavailable reports k's meter unavailable, once: an agent already
@@ -674,10 +713,12 @@ func (t *Tailer) unavailable(k key, harness, reason string, now time.Time) {
 		clear(t.refused)
 	}
 	t.refused[k] = reason
-	t.queue(k, harness, usagePayload{Unavailable: true, Reason: reason}, now)
+	t.queue(k, harness, "", usagePayload{Unavailable: true, Reason: reason}, now)
 }
 
-func (t *Tailer) queue(k key, harness string, p usagePayload, now time.Time) {
+// queue adds one usage.tokens event for k. model is the envelope
+// agent.model: set on a reading with numbers, "" on an unavailable one.
+func (t *Tailer) queue(k key, harness, model string, p usagePayload, now time.Time) {
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return
@@ -688,7 +729,7 @@ func (t *Tailer) queue(k key, harness string, p usagePayload, now time.Time) {
 		TS:        now.UTC().Truncate(time.Millisecond),
 		Harness:   harness,
 		SessionID: k.session,
-		Agent:     event.Agent{ID: k.agent},
+		Agent:     event.Agent{ID: k.agent, Model: model},
 		Kind:      event.KindUsageTokens,
 		Payload:   raw,
 	})

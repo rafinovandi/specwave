@@ -76,7 +76,9 @@
     "add-worktree-labels/400-light": 36000,
     "axe-gate/1280-light": 3000,
     "harden-dashboard-client/1280-dark": 5000,
-    "harden-dashboard-client/1280-light": 5000
+    "harden-dashboard-client/1280-light": 5000,
+    "show-agent-models/1280-dark": 37325,
+    "show-agent-models/1280-light": 37690
   },
   "tests": {
     "add-demo-session/1280-dark/demo-session › Approval card in demo": 18750,
