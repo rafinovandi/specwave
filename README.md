@@ -29,7 +29,7 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 - **Ingest**: Claude Code hooks over HTTP; `SessionStart` and `SessionEnd` through the `specwave hook` command forwarder.
 - **Stage tracking**: Explore → Propose → Specs → Design → Tasks → Apply → Verify → Archive for each change, detected from skill names and Bash commands and reconciled against `openspec status --all --json`.
 - **Crew**: the orchestrator and every sub-agent as a tree, with who spawned whom, status, current activity, files touched, change task progress, the last message to the agent, a light animation on running cards, running and blocked counts, a run group as a head card with a sub-card per run, and Claude Code workflow runs as groups; zoom, pan, and fit.
-- **Messages**: every brief, report, relay, follow-up, resume, and error.
+- **Messages**: every brief, report, relay, follow-up, resume, and error; hand-offs animated along the drawn wires, card by card, for messages and for agent starts and finishes; the latest prompt with the agents it started.
 - **Metering**: peak context tokens and the model per agent, read from transcripts.
 - **Approvals**: approve or deny a permission request from the browser, with fallback to the terminal.
 - **Steering** (experimental flag): queue a note for one running sub-agent, delivered at its next hook, or soft-pause it, without touching the terminal.

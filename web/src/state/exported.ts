@@ -5,7 +5,8 @@
 // driver, which feeds the same store.ts reducer as the live view; the page
 // opens at the final state, paused, and the replay controls play it again.
 // Nothing here makes a network request (NFR-10).
-import { connection, liveStore } from './live';
+import { exportContent } from './command';
+import { connection, liveStore, onReplaySeek } from './live';
 import { createReplay, replayActive, replayDriver, type Replay } from './replay';
 import type { Store } from './store';
 import type { CrewEvent } from './types';
@@ -56,7 +57,9 @@ export function readExportData(doc: Document): ExportData {
  */
 export function startExport(data: ExportData, store: Store = liveStore): Replay {
   replayActive.set(true);
-  const driver = createReplay({ store, events: data.events });
+  // A default export has no prompt text, which the command panel says apart from a prompt that was never stored.
+  exportContent.set(data.content);
+  const driver = createReplay({ store, events: data.events, onSeek: onReplaySeek });
   driver.seek(data.events.length);
   replayDriver.set(driver);
   return driver;

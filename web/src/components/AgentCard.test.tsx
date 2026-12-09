@@ -4,7 +4,7 @@ import { setLang } from '../i18n';
 import { agent, group, stateOf } from '../test/crew';
 import { AgentCard } from './AgentCard';
 import { buildCrew } from './crew-model';
-import { AGENT_ATTR, MEMBERS_ATTR } from '../state/wireGeometry';
+import { AGENT_ATTR, MEMBERS_ATTR } from '../state/wireWalk';
 
 // crew-canvas › One card per agent, Grouped runs, Agent text rendered as text (FR-30, FR-32, SEC-09), task 3.1.
 function card(state: ReturnType<typeof stateOf>, key: string, parentName = 'Orchestrator') {

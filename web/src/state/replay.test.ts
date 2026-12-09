@@ -5,7 +5,7 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSIONS_DIR, expectedStatePath } from '../test/goldens';
-import { createReplay, isSpeed, loadRecording, MAX_GAP_MS, offsets, replayRequest, RecordingError, startReplay, replayActive, replayDriver } from './replay';
+import { createReplay, isSeeking, isSpeed, replaySpeed, loadRecording, MAX_GAP_MS, offsets, replayRequest, RecordingError, startReplay, replayActive, replayDriver } from './replay';
 import { applyAll, createStore, emptyState, fold } from './store';
 import type { Connection, CrewEvent, State } from './types';
 
@@ -169,6 +169,74 @@ describe('onSeek (pause notices follow a scrub)', () => {
     replay.seek(1);
     expect(seen).toEqual([0, 1]);
     replay.dispose();
+  });
+});
+
+describe('isSeeking (design D6): a seek is history, a tick and a step are not', () => {
+  const events = [ev(1, 0), ev(2, 1000), ev(3, 2000), ev(4, 3000)];
+
+  /** Records isSeeking() inside each applied event, as an observer of the store reads it. */
+  function watch(speed: 1 | 2 | 4 | 8 = 1) {
+    const { store, replay } = setup(events, speed);
+    const seen: boolean[] = [];
+    store.observe(() => seen.push(isSeeking()));
+    return { store, replay, seen };
+  }
+
+  it('is false by default and after every call', () => {
+    const { replay } = watch();
+    expect(isSeeking()).toBe(false);
+    replay.seek(3);
+    expect(isSeeking()).toBe(false);
+    replay.seek(1);
+    expect(isSeeking()).toBe(false);
+  });
+
+  it('is true inside a forward seek, a scrub by time, and the first seek of an export', () => {
+    const { replay, seen } = watch();
+    replay.seek(2);
+    expect(seen).toEqual([true, true]);
+    seen.length = 0;
+    replay.seekToTime(3000);
+    expect(seen).toEqual([true, true]);
+  });
+
+  it('is false inside a play tick and a step', () => {
+    const { replay, seen } = watch();
+    replay.step();
+    expect(seen).toEqual([false]);
+    replay.play();
+    vi.advanceTimersByTime(1000);
+    expect(seen.every((x) => !x)).toBe(true);
+    expect(seen.length).toBeGreaterThan(1);
+  });
+
+  it('is false when the playback restarts from the end by play', () => {
+    const { replay, seen } = watch();
+    replay.seek(4);
+    seen.length = 0;
+    replay.play();
+    vi.advanceTimersByTime(0);
+    expect(seen).toEqual([false]);
+  });
+
+  it('stays false after an observer throws during a seek', () => {
+    const store = createStore({ schedule: (cb) => queueMicrotask(cb), onError: () => {} });
+    const replay = createReplay({ store, events });
+    store.observe(() => {
+      throw new Error('boom');
+    });
+    replay.seek(2);
+    expect(isSeeking()).toBe(false);
+  });
+
+  it('replaySpeed reads the speed of the running driver, 1 when there is none', () => {
+    expect(replaySpeed()).toBe(1);
+    const { replay } = watch(4);
+    replayDriver.set(replay);
+    expect(replaySpeed()).toBe(4);
+    replay.setSpeed(8);
+    expect(replaySpeed()).toBe(8);
   });
 });
 

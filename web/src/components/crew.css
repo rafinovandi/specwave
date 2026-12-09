@@ -841,3 +841,113 @@
     width: 100%;
   }
 }
+
+/* Hand-off light and card glow (FR-43, design D3 to D5). The light is one element in the crew stage, so the scroll
+   box clips it like the wires and the zoom transform scales it. It is moved by the Web Animations API and the
+   glow is a data attribute set and cleared by HandoffSpark: no inline style (CSP). */
+.sw-spark-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.sw-spark {
+  --kind: var(--primary);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: var(--radius-full);
+  background: var(--kind);
+  box-shadow: 0 0 0 3px var(--surface), var(--shadow-pop);
+}
+
+.sw-spark[data-kind='brief'] {
+  --kind: var(--kind-brief);
+}
+
+.sw-spark[data-kind='report'] {
+  --kind: var(--kind-report);
+}
+
+.sw-spark[data-kind='relay'] {
+  --kind: var(--kind-relay);
+}
+
+.sw-spark[data-kind='followup'] {
+  --kind: var(--kind-followup);
+}
+
+.sw-spark[data-kind='resume'] {
+  --kind: var(--kind-resume);
+}
+
+.sw-spark[data-kind='error'] {
+  --kind: var(--kind-error);
+}
+
+/* A reached card lights for 1.4 s with a floor glow in the hand-off's kind colour (start, finish, and the prompt use
+   the primary). The glow sits under the card's content, so text keeps its contrast; it is decoration, status stays a word and an icon. */
+[data-key][data-lit] {
+  --lit: var(--primary);
+  position: relative;
+  z-index: 1;
+}
+
+[data-key][data-lit='brief'] {
+  --lit: var(--kind-brief);
+}
+
+[data-key][data-lit='report'] {
+  --lit: var(--kind-report);
+}
+
+[data-key][data-lit='relay'] {
+  --lit: var(--kind-relay);
+}
+
+[data-key][data-lit='followup'] {
+  --lit: var(--kind-followup);
+}
+
+[data-key][data-lit='resume'] {
+  --lit: var(--kind-resume);
+}
+
+[data-key][data-lit='error'] {
+  --lit: var(--kind-error);
+}
+
+[data-key][data-lit]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(to top, color-mix(in srgb, var(--lit) 34%, transparent), transparent 62%);
+  animation-name: sw-lit;
+  animation-duration: 1400ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+@keyframes sw-lit {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-spark-layer,
+  [data-key][data-lit]::after {
+    display: none;
+  }
+}

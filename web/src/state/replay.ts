@@ -18,6 +18,20 @@ export const MAX_GAP_MS = 5000;
 
 export type Playback = 'playing' | 'paused' | 'ended';
 
+// True while a driver folds events for a seek, a scrub, or an export's first seek (design D6). Observers of the
+// store read it synchronously, inside `applyAll`, to tell history from an event that plays (hand-offs, the prompt).
+let seeking = 0;
+
+/** Whether the replay driver is folding events for a seek now: those events are history, a tick or a step is not. */
+export function isSeeking(): boolean {
+  return seeking > 0;
+}
+
+/** The speed of the running replay driver, 1 when there is none. For hand-offs, which are shortened by it (FR-43, FR-72). */
+export function replaySpeed(): number {
+  return replayDriver.get()?.view.get().speed ?? 1;
+}
+
 /** What the controls show. */
 export interface ReplayView {
   playback: Playback;
@@ -174,15 +188,23 @@ export function createReplay(opts: ReplayOptions): Replay {
     schedule();
   }
 
-  /** Makes the store show the state after the first `target` events. */
-  function show(target: number): void {
+  /**
+   * Makes the store show the state after the first `target` events. A seek (`isSeek`) is history for
+   * observers; a step is not, so it plays like a tick.
+   */
+  function show(target: number, isSeek = true): void {
     const to = Math.max(0, Math.min(total, Math.trunc(target)));
     if (to === index) return;
-    if (to > index) store.applyAll(events.slice(index, to));
-    else {
-      const shown = events.slice(0, to);
-      store.replace(applyAll(emptyState(), shown));
-      opts.onSeek?.(shown);
+    if (isSeek) seeking++;
+    try {
+      if (to > index) store.applyAll(events.slice(index, to));
+      else {
+        const shown = events.slice(0, to);
+        store.replace(applyAll(emptyState(), shown));
+        opts.onSeek?.(shown);
+      }
+    } finally {
+      if (isSeek) seeking--;
     }
     index = to;
   }
@@ -228,7 +250,7 @@ export function createReplay(opts: ReplayOptions): Replay {
       if (disposed) return;
       playing = false;
       clearTimer();
-      show(index + 1);
+      show(index + 1, false);
       publish();
     },
     seek,
