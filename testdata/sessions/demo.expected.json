@@ -35,7 +35,7 @@
     "ad3e0000000000b01": {
       "id": "ad3e0000000000b01",
       "type": "backend-engineer",
-      "model": "",
+      "model": "claude-sonnet-4-5-20250929",
       "parent_id": "main",
       "parent_source": "explicit",
       "change_id": "",
@@ -60,7 +60,7 @@
     "ad3e0000000000c01": {
       "id": "ad3e0000000000c01",
       "type": "test-engineer",
-      "model": "",
+      "model": "claude-sonnet-4-5-20250929",
       "parent_id": "main",
       "parent_source": "explicit",
       "change_id": "",
@@ -85,7 +85,7 @@
     "ad3e0000000000d01": {
       "id": "ad3e0000000000d01",
       "type": "docs-writer",
-      "model": "",
+      "model": "claude-haiku-4-5-20251001",
       "parent_id": "main",
       "parent_source": "explicit",
       "change_id": "",
@@ -110,7 +110,7 @@
     "ad3e0000000000e01": {
       "id": "ad3e0000000000e01",
       "type": "Explore",
-      "model": "",
+      "model": "claude-sonnet-4-5-20250929",
       "parent_id": "main",
       "parent_source": "explicit",
       "change_id": "",
@@ -135,7 +135,7 @@
     "ad3e0000000000f01": {
       "id": "ad3e0000000000f01",
       "type": "frontend-engineer",
-      "model": "",
+      "model": "claude-sonnet-4-5-20250929",
       "parent_id": "main",
       "parent_source": "explicit",
       "change_id": "",

@@ -166,6 +166,8 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 - Usage (FR-50, FR-52): `usage.tokens` with `unavailable: true` → `peak_context` and `context_window`
   0 (hidden); else count `peak_context_tokens` ≥ 1 → `peak_context` = it, `context_window` = count
   `window` (0 if absent or invalid); latest wins. A count is a JSON whole number 0 to 2^53 − 1.
+  The meter also stamps the envelope `agent.model` on a reading with numbers (latest counted turn, ADR-076);
+  `agent.model` follows the latest event that sets one, so no usage rule is needed for it.
 - Payload: exact key, last duplicate wins, absent or non-string → `""`.
 - JSON: every field always present (`""` `0` `false` `[]` `{}`); times UTC `…T03:14:15.100Z`
   (toISOString) or `null` (zero, or UTC year < 0 or > 9999).
@@ -173,7 +175,7 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
 ## Parity rule
 
 - `web/src/state/store.ts` applies events with the same rules as `project.Apply`.
-- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (43 sessions;
+- Golden set: `testdata/sessions/<name>.events.jsonl` + `<name>.state.json` (44 sessions;
   25 generated: `message-ring-overflow`, `request-id-reuse`, `parity-hazards`, `field-limits`,
   `cap-*`, `steering-notes`, `steering-pause`, `worktree-six`, `worktree-rules` in `internal/project`; `fanout-*`, `correlate-*`, `workflow-*` in `internal/api`, with
   `-update-correlation`; `reconcile-basic|hazards|precedence` cover `change.sync` and the stage

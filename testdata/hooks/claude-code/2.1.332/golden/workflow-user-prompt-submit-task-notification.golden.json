@@ -17,6 +17,7 @@
         "status": "completed",
         "summary": "Dynamic workflow \"Spike: two phases, three agents, one parallel and one pipeline\" completed",
         "text": "{\"scouts\":[\"wf-alpha\",\"wf-beta\"],\"reports\":[\"wf-gamma\"]}",
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
         "type": "task_notification"
       },
       "raw_ref": "hook:UserPromptSubmit#467a57caff0417c0"
@@ -40,6 +41,7 @@
         "status": "completed",
         "text_hash": "f1d1b1a337f308c3c4f51118179d495b9304cda38a885d5ae78f7ce6f6795a42",
         "text_len": 56,
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000008.jsonl",
         "type": "task_notification"
       },
       "raw_ref": "hook:UserPromptSubmit#467a57caff0417c0"

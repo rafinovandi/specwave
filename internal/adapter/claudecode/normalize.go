@@ -270,7 +270,8 @@ func (a *Adapter) TranscriptPath(sessionID, agentID, hint string) string {
 //	SessionEnd          session.end
 //	UserPromptSubmit    note user_prompt, or note task_notification when the
 //	                    prompt starts with <task-notification> (a background
-//	                    agent's result; see parseTaskNotification)
+//	                    agent's result; see parseTaskNotification); for main
+//	                    with the checked transcript_path (see mainTranscript)
 //	UserPromptExpansion note skill
 //	PreToolUse          tool.pre
 //	PostToolUse         tool.post (+ workflow.run for the Workflow tool, see
@@ -281,7 +282,8 @@ func (a *Adapter) TranscriptPath(sessionID, agentID, hint string) string {
 //	TaskCreated         task.created
 //	TaskCompleted       task.completed
 //	PermissionRequest   approval.request
-//	Stop                note turn_end
+//	Stop                note turn_end (for main with the checked
+//	                    transcript_path)
 //	Notification        note notification
 //	anything else       note unknown_event with the raw payload (also
 //	                    WorktreeCreate and WorktreeRemove, which the plugin
@@ -327,7 +329,9 @@ func (a *Adapter) TranscriptPath(sessionID, agentID, hint string) string {
 // suffix and, for a sub-agent, the <session>/subagents/agent-<id>.jsonl
 // shape (or, at SubagentStop, the workflow agent shape
 // <session>/subagents/workflows/<runId>/agent-<id>.jsonl); a rejected transcript path is dropped and the payload gets
-// transcript_rejected: true. The tailer must still confine its own reads.
+// transcript_rejected: true, except on the user_prompt, task_notification
+// and turn_end notes, which simply leave it out. The tailer must still
+// confine its own reads.
 func (a *Adapter) Normalize(raw []byte, meta adapter.Meta) ([]event.Event, error) {
 	b := a.newBuilder(raw, meta)
 	valid := json.Valid(raw) // the one validation pass over the body
@@ -398,6 +402,7 @@ func (a *Adapter) Normalize(raw []byte, meta adapter.Meta) ([]event.Event, error
 		p.put("background_count", f.count("background_tasks"))
 		workflowTaskIDs(p, f)
 		b.text(p, "text", f.str("last_assistant_message"))
+		b.mainTranscript(p, f)
 		evs = b.one(event.KindNote, p)
 	case evNotification:
 		p := obj{"type": NoteNotification}
@@ -599,6 +604,22 @@ func (b *builder) transcript(p obj, path string, ok bool) {
 	}
 }
 
+// mainTranscript puts the orchestrator's transcript_path on a note made
+// from UserPromptSubmit or Stop, so the context meter can start the
+// orchestrator's tail when its session.start was missed (FR-50, design D3
+// of show-agent-models). Only for main (no agent_id in the payload), and
+// only when the path has the session-transcript shape; any other path is
+// left out silently, with no transcript_rejected, because such a note is
+// not a tail start. The tailer still confines its own reads.
+func (b *builder) mainTranscript(p obj, f fields) {
+	if b.agent.ID != event.MainAgentID {
+		return
+	}
+	if path := f.str("transcript_path"); transcriptOK(path) {
+		p["transcript_path"] = path
+	}
+}
+
 func (b *builder) userPrompt(f fields) []event.Event {
 	prompt := f.str("prompt")
 	if tn, ok := parseTaskNotification(prompt); ok {
@@ -619,10 +640,12 @@ func (b *builder) userPrompt(f fields) []event.Event {
 			}
 		}
 		b.text(p, "text", tn.result)
+		b.mainTranscript(p, f)
 		return b.one(event.KindNote, p)
 	}
 	p := obj{"type": NoteUserPrompt}
 	b.prompt(p, prompt)
+	b.mainTranscript(p, f)
 	return b.one(event.KindNote, p)
 }
 

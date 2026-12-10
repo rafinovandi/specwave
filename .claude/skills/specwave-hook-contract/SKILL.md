@@ -49,8 +49,8 @@ string literals elsewhere). `agent.id` = `agent_id`, else `main`; `agent.type` =
 |---|---|---|
 | `SessionStart` | `session.start` (+ `version_warning` note below 2.1.307) | `cwd`, `permission_mode`, `source`, `transcript_path`, `model` (also `agent.model`) |
 | `SessionEnd` | `session.end` | `cwd`, `reason` |
-| `UserPromptSubmit` | note `user_prompt` | `prompt` → `prompt`, `prompt_hash`, `prompt_len` |
-| `UserPromptSubmit`, prompt starts with `<task-notification>` (ids read outside `<result>` only) | note `task_notification` (never user input) | tags `task-id` → `child_id`, `tool-use-id` → `call_id`, `status`, `summary`, `result` → `text` |
+| `UserPromptSubmit` | note `user_prompt` | `prompt` → `prompt`, `prompt_hash`, `prompt_len`; for the orchestrator the checked `transcript_path` (left out silently when it fails the shape check) |
+| `UserPromptSubmit`, prompt starts with `<task-notification>` (ids read outside `<result>` only) | note `task_notification` (never user input) | tags `task-id` → `child_id`, `tool-use-id` → `call_id`, `status`, `summary`, `result` → `text`; for the orchestrator the checked `transcript_path` |
 | `UserPromptExpansion` | note `skill` | `command_name` → `skill`, `expansion_type` → `expansion`, `command_source` → `source`, `command_args` → `args`, `prompt` |
 | `PreToolUse` / `PostToolUse` / `PostToolUseFailure` | `tool.pre` / `tool.post` / `tool.fail` | `cwd` (clean absolute only, FR-75), `tool_name` → `tool`, `tool_use_id` → `call_id`, `tool_input` → `input` + `summary`, `tool_response` → `output`, `duration_ms`, `error`, `is_interrupt` → `interrupted` |
 | Agent/Task tool, extra | same | `tool_input.subagent_type` → `child_type`, `.run_in_background` → `background`, `.prompt` → `prompt*`; post: `tool_response.agentId` → `child_id`, `.status` → `status` (`async_launched` for background) |
@@ -58,7 +58,7 @@ string literals elsewhere). `agent.id` = `agent_id`, else `main`; `agent.type` =
 | `SubagentStop` | `agent.stop` (`exit: "done"`) | `cwd`, `agent_transcript_path` → `transcript_path`, `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
 | `TaskCreated` / `TaskCompleted` | `task.created` / `task.completed` | `task_id`, `task_subject` → `subject`, `task_description` → `text` |
 | `PermissionRequest` | `approval.request` | `request_id` = event id (no `tool_use_id` sent), `tool_name` → `tool`, `tool_input.command` → `command`, `tool_input` → `input` + `summary` |
-| `Stop` | note `turn_end` | `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text` |
+| `Stop` | note `turn_end` | `stop_hook_active` → `resumed`, `background_tasks` → `background_count`, `last_assistant_message` → `text`; for the orchestrator the checked `transcript_path` |
 | `Notification` | note `notification` | `notification_type` → `category`, `message` → `text` |
 
 `Workflow` runs (recorded 2.1.332, `testdata/hooks/claude-code/2.1.332/workflow-*.json`, RESEARCH §5.2,

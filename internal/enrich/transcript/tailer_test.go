@@ -321,8 +321,13 @@ func TestTailerReadBudget(t *testing.T) {
 
 func TestObserveFilters(t *testing.T) {
 	r := newRig(t)
-	for _, k := range []event.Kind{event.KindToolPre, event.KindUsageTokens, event.KindNote, "future.kind"} {
-		r.observe(k, "a1", map[string]any{"transcript_path": r.agentPath("a1")})
+	// The tailer's own output never starts a tail, even naming a path; other
+	// events start one only when they name a path (TestAdoptTail).
+	r.observe(event.KindUsageTokens, "a1", map[string]any{"transcript_path": r.agentPath("a1")})
+	for _, k := range []event.Kind{event.KindToolPre, event.KindNote, "future.kind"} {
+		r.observe(k, "a1", map[string]any{"transcript_rejected": true})
+		r.observe(k, "a1", map[string]any{"transcript_path": ""})
+		r.observe(k, "a1", nil)
 	}
 	r.tl.Observe(event.Event{Harness: "other", SessionID: testSession, Agent: event.Agent{ID: "a1"}, Kind: event.KindAgentSpawn})
 	r.tl.Observe(event.Event{Harness: testHarness, SessionID: testSession, Kind: event.KindAgentSpawn})

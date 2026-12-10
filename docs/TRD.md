@@ -98,7 +98,7 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 | Stage tracking | Skill name + Bash command detection, reconciled against `openspec status --all --json` |
 | Crew | Tree with parent inference, status, current activity, run count, workflow runs as groups |
 | Messages | Brief, report, relay, follow-up, resume, error |
-| Metering | Peak context tokens per agent, from transcripts |
+| Metering | Peak context tokens and the model per agent, from transcripts |
 | Approvals | `PermissionRequest` hold with terminal fallback |
 | Steering | Notes queued for one agent and delivered at its next hook; soft pause per agent (experimental flag) |
 | Change board | All changes grouped by phase, with task progress from the CLI |
@@ -220,7 +220,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-30 | Show one card for the orchestrator and one per sub-agent, with type, model when known, status, and current activity. | P0 | — |
+| FR-30 | Show one card for the orchestrator and one per sub-agent, with type, model when known, status, and current activity. The model comes from the agent's own transcript (its latest counted turn), or from `SessionStart` when the harness sends one; the card shows a family label (for example "Claude Opus") and the detail panel the exact id. | P0 | — |
 | FR-31 | Infer each sub-agent's parent by correlating the spawning tool call with the next `SubagentStart`. Mark the link `inferred` when it was not matched by an explicit id. | P0 | A recorded six-way parallel fan-out reconstructs the correct tree (v0.1: accepted on re-addressed recorded fixtures, user decision 30 Nov 2026; live recording is a follow-up, R2). |
 | FR-32 | Group repeated runs of the same role under one card with a run count. | P1 | — |
 | FR-33 | Associate each agent with a change when one can be determined; otherwise show it under "Unassigned". | P0 | — |
@@ -243,7 +243,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
-| FR-50 | Read sub-agent transcripts and compute peak context tokens per agent, de-duplicated by message id. | P0 | Within 2% of a manual sum on a fixture. |
+| FR-50 | Read sub-agent transcripts and compute peak context tokens and the latest model per agent, de-duplicated by message id. | P0 | Within 2% of a manual sum on a fixture. |
 | FR-51 | Label the meter "peak context", show it against the model's context window, and switch to warning at 80% and critical at 95%. | P0 | — |
 | FR-52 | When a transcript cannot be read, hide the meter instead of showing zero. | P0 | — |
 
@@ -286,7 +286,7 @@ Enabled with `interaction.steer: true`. The default is `false` in v0.1. The M0 s
 | ID | Requirement | Pri | Acceptance |
 |---|---|---|---|
 | FR-70 | Export a session as one self-contained HTML file plus an `events.jsonl`. | P0 | Opens from `file://` with no network. |
-| FR-71 | Exports are **redacted by default**: tool names, paths, stages, timings, statuses, and token counts only, plus the ids and labels that carry no content (agent type and model, skill and workflow names, reason codes, call and request ids). Prompts, tool input, tool output, and message bodies require `--include-content`. | P0 | Grep of a default export finds no fixture secret. |
+| FR-71 | Exports are **redacted by default**: tool names, paths, stages, timings, statuses, and token counts only, plus the ids and labels that carry no content (agent type and model, skill and workflow names, reason codes, call and request ids; a custom model id can name a cloud deployment, and it appears on more events since the context meter reports it). The transcript path a note carries is not on the allowlist. Prompts, tool input, tool output, and message bodies require `--include-content`. | P0 | Grep of a default export finds no fixture secret. |
 | FR-72 | Replay any `events.jsonl` at 1×, 2×, 4×, 8× with pause and scrub. | P0 | Final state equals the live final state. |
 | FR-73 | Ship one bundled demo session (multi-agent, with an approval) that runs with `--demo`. | P0 | Works on a machine with no agent installed. |
 

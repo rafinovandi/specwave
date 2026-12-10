@@ -15,6 +15,7 @@
         "background_count": 2,
         "resumed": false,
         "text": "Both launched in the background. I'm waiting for the plain agent and the `wf-one-agent` workflow to finish, and I'll reply with both results on one line once they've come back.",
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000010.jsonl",
         "type": "turn_end",
         "workflow_task_ids": [
           "wyub19o7b"
@@ -40,6 +41,7 @@
         "resumed": false,
         "text_hash": "9d3cb9c741798e74d49f15814dab46d49c03828706b19d8c40f9c19c086551df",
         "text_len": 176,
+        "transcript_path": "/workspace/.claude/projects/-workspace-project/00000000-0000-4000-8000-000000000010.jsonl",
         "type": "turn_end",
         "workflow_task_ids": [
           "wyub19o7b"

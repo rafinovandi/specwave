@@ -2,6 +2,7 @@ package project
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/santekno/specwave/internal/event"
@@ -81,6 +82,45 @@ func TestDemoSessionContent(t *testing.T) {
 			t.Errorf("agent %s has no context usage (peak %d of %d)", id, a.PeakContext, a.ContextWindow)
 		}
 	}
+}
+
+// Spec (demo-session): Demo agents have models (FR-73, FR-30,
+// show-agent-models task 4.3). Folded, every agent of the bundled demo has a
+// model, the orchestrator's names the Opus family, and at least one
+// sub-agent's names another family.
+func TestDemoAgentsHaveModels(t *testing.T) {
+	st := Fold(readEvents(t, filepath.Join(sessionsDir, "demo"+eventsSuffix)))
+	other := false
+	for id, a := range st.Agents {
+		fam := modelFamily(a.Model)
+		switch {
+		case a.Model == "":
+			t.Errorf("agent %s has no model", id)
+		case id == event.MainAgentID && fam != "opus":
+			t.Errorf("orchestrator model %q, want the Opus family", a.Model)
+		case id != event.MainAgentID && fam != "" && fam != "opus":
+			other = true
+		}
+	}
+	if !other {
+		t.Error("no sub-agent of another model family than Opus")
+	}
+}
+
+// modelFamily is the family word of a model id, as the card's label reads
+// it (web/src/components/model-label.ts): the first token, splitting the
+// lower-cased id on every character that is not a-z or 0-9, that is opus,
+// sonnet, haiku, or fable; "" for none.
+func modelFamily(id string) string {
+	for _, tok := range strings.FieldsFunc(strings.ToLower(id), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	}) {
+		switch tok {
+		case "opus", "sonnet", "haiku", "fable":
+			return tok
+		}
+	}
+	return ""
 }
 
 // maxConcurrentSubAgents is the largest number of sub-agents between their

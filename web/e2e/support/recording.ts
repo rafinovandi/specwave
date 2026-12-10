@@ -1,6 +1,6 @@
 // What the e2e configs record (FR-84, change speed-up-browser-checks).
 //
-// One rule for all 16 web/e2e/playwright.*.config.ts files and for the
+// One rule for every web/e2e/playwright.*.config.ts file and for the
 // step() fixture in ./fixtures.ts:
 //
 //   SW_E2E_RECORD=full|failure  wins when it holds one of those two values;
