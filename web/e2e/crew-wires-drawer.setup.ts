@@ -5,6 +5,9 @@
 // there. The server gets a clean environment: an empty HOME and
 // XDG_CONFIG_HOME under SW_E2E_OUT and no SPECWAVE_* variables, so no user
 // configuration applies (store.capture_content keeps its default, true).
+// The scratch project's own .specwave/config.yaml turns steering on
+// (interaction.steer: true, docs/CONFIG.md), so the drawer's note box takes
+// text: agent-detail-dismiss's "Unsent note kept" types a real draft.
 // --port 0 never takes 4777; the chosen port is read from run/server.json.
 //
 // Exposed to workers through process.env:
@@ -51,6 +54,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   rmSync(home, { recursive: true, force: true });
   mkdirSync(project, { recursive: true });
   mkdirSync(join(home, '.config'), { recursive: true });
+  // Steering on from the project file (the store keeps the 0700 dir as it is; the file is 0600 like the rest).
+  mkdirSync(join(project, `.${NAME}`), { recursive: true, mode: 0o700 });
+  writeFileSync(join(project, `.${NAME}`, 'config.yaml'), 'interaction:\n  steer: true\n', { mode: 0o600 });
 
   const blockedLog = join(out, 'blocked-requests.jsonl');
   const axeLog = join(out, 'axe.jsonl');

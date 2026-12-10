@@ -94,8 +94,10 @@ describe('RunCard', () => {
     const onOpen = vi.fn();
     run(runs(), 'run:b2', { onOpen, tabbable: true, selected: true });
     const el = screen.getByTestId('run-card');
+    fireEvent(el, new MouseEvent('click', { detail: 1, bubbles: true }));
+    expect(onOpen).toHaveBeenCalledWith('run:b2', 1);
     fireEvent.click(el);
-    expect(onOpen).toHaveBeenCalledWith('run:b2');
+    expect(onOpen).toHaveBeenLastCalledWith('run:b2', 0);
     expect(el.getAttribute('tabindex')).toBe('0');
     expect(el.getAttribute('aria-selected')).toBe('true');
   });

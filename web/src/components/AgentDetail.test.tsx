@@ -1,8 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
-import { describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import id from '../i18n/id.json';
+import { setLang } from '../i18n';
 import { agent, change, group, message, stateOf } from '../test/crew';
 import { loadStyles, srcFile } from '../test/dom';
 import { AgentDetail, latestMessages } from './AgentDetail';
+import { CloseIcon } from './icons';
 import { buildCrew } from './crew-model';
 
 // crew-canvas › Agent detail panel (FR-35), task 4.1.
@@ -37,6 +40,8 @@ const fixture = () =>
       message('m3', 'rev', 'main', 'Looks fine, two nits', 'msg.report'),
     ],
   });
+
+afterEach(() => setLang('en'));
 
 describe('AgentDetail', () => {
   it('shows role, model, change, parent with its inferred label, timing, tasks, token usage, and the agent latest messages', () => {
@@ -274,6 +279,56 @@ describe('AgentDetail as a drawer', () => {
     expect(cancel.defaultPrevented).toBe(true);
   });
 
+  // crew-canvas › Detail drawer close button is an icon (FR-35, FR-82, FR-84).
+  it('Name in both languages: the close button is named "Close agent details", then "Tutup detail agen" after a switch', () => {
+    const { rerender } = detail(fixture(), 'rev');
+    expect(screen.getByRole('button', { name: 'Close agent details' })).toBeTruthy();
+    // The canvas re-renders the drawer on a language change (it calls useLang); here the test does.
+    act(() => setLang('id'));
+    const m = buildCrew(fixture());
+    rerender(<AgentDetail card={m.cards.get('rev')!} state={fixture()} parent={m.cards.get('main')!} onClose={() => {}} panelRef={{ current: null }} />);
+    expect(screen.getByRole('button', { name: 'Tutup detail agen' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: id['detail.close'] })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Close agent details' })).toBeNull();
+  });
+
+  it('Icon only: the close button has no visible text, holds one svg hidden from assistive technology, and has no tooltip', () => {
+    detail(fixture(), 'rev');
+    const b = screen.getByRole('button', { name: 'Close agent details' });
+    expect(b.textContent).toBe('');
+    expect(b.children).toHaveLength(1);
+    expect(b.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
+    expect(b.querySelectorAll('svg')).toHaveLength(1);
+    expect(b.getAttribute('aria-label')).toBe('Close agent details');
+    expect(b.hasAttribute('title')).toBe(false);
+    expect(b.getAttribute('type')).toBe('button');
+    const { container } = render(<CloseIcon />);
+    expect(container.querySelector('path')!.getAttribute('d')).toBe('M6 6l12 12M18 6L6 18');
+  });
+
+  it('Top-right placement: the button is in the top row with the Agent details eyebrow, before the agent name, and not in the head row', () => {
+    detail(fixture(), 'rev');
+    const d = screen.getByTestId('agent-detail');
+    const top = d.querySelector('.sw-detail__top')!;
+    const b = screen.getByRole('button', { name: 'Close agent details' });
+    expect(b.parentElement).toBe(top);
+    expect([...top.children].map((c) => c.tagName + '.' + c.className.split(' ').pop())).toEqual(['P.sw-detail__eyebrow', 'BUTTON.sw-detail__close']);
+    expect(top.querySelector('.sw-detail__eyebrow')!.textContent).toBe('Agent details');
+    expect(top.compareDocumentPosition(d.querySelector('h3')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(d.querySelector('.sw-detail__head')!.contains(b)).toBe(false);
+    expect([...d.querySelector('.sw-detail__head')!.children].map((c) => c.tagName)).toEqual(['H3', 'SPAN']);
+  });
+
+  it('Keyboard: the close button is a native button, so Enter and Space close through onClose', () => {
+    const onClose = vi.fn();
+    detail(fixture(), 'rev', onClose);
+    const b = screen.getByRole('button', { name: 'Close agent details' }) as HTMLButtonElement;
+    expect(b.tagName).toBe('BUTTON');
+    expect(b.disabled).toBe(false);
+    b.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('the drawer styles: tokens only, 160 ms slide on transform, a 44 px close target on the sheet, no hard-coded colour', () => {
     const css = srcFile('components/crew.css');
     const block = css.slice(css.indexOf('/* Agent detail drawer'), css.indexOf('.sw-detail__head'));
@@ -285,5 +340,32 @@ describe('AgentDetail as a drawer', () => {
     loadStyles();
     render(view(fixture(), 'rev', false));
     expect(getComputedStyle(screen.getByTestId('agent-detail')).animationDuration).toBe('160ms');
+  });
+
+  it('Target size: the close button is at least 32 px on the drawer and 44 px on the sheet, and the sheet rule comes later in the sheet and wins; the top row is a plain flex row that scrolls with the content', () => {
+    const css = srcFile('components/crew.css');
+    const rule = (sel: string, from = 0) => {
+      const i = css.indexOf(`${sel} {`, from);
+      return { at: i, body: css.slice(i, css.indexOf('}', i)) };
+    };
+    const sheet = css.indexOf('@media (max-width: 560px)');
+    const base = rule('.sw-detail__close');
+    expect(base.at).toBeGreaterThan(0);
+    expect(base.at).toBeLessThan(sheet);
+    expect(base.body).toMatch(/min-width:\s*32px/);
+    expect(base.body).toMatch(/min-height:\s*32px/);
+    expect(base.body).not.toMatch(/margin-left/);
+    expect(base.body).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
+    const narrow = rule('.sw-detail__close', sheet);
+    expect(narrow.body).toMatch(/min-width:\s*44px/);
+    expect(narrow.body).toMatch(/min-height:\s*44px/);
+    // Nothing else sets the close button's size after the sheet block (it would override the 44 px).
+    expect(css.indexOf('.sw-detail__close {', narrow.at + 1)).toBe(-1);
+    const top = rule('.sw-detail__top');
+    expect(top.body).toMatch(/display:\s*flex/);
+    expect(top.body).toMatch(/justify-content:\s*space-between/);
+    expect(top.body).toMatch(/align-items:\s*center/);
+    expect(css).not.toMatch(/position:\s*sticky/);
+    expect(top.body).not.toMatch(/sticky|position/);
   });
 });
