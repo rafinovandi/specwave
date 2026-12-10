@@ -28,3 +28,12 @@ export function takeCrewFocus(): boolean {
   focusCrew = false;
   return asked;
 }
+
+/**
+ * The crew canvas zoom level (FR-39, ADR-078): 1 is 100%, between 0.25 and 2.
+ * Browser memory only, like the view above: never in storage, the URL
+ * fragment (which carries the token), or the server, so a reload starts at
+ * 100%. It lives here, not in the canvas, so it survives a change switch, a
+ * language switch, and the crew and board view toggle.
+ */
+export const crewZoom: Observable<number> = createObservable<number>(1);

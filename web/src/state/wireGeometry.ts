@@ -83,7 +83,10 @@ function centre(id: string): Point | null {
   const r = el.getBoundingClientRect();
   if (r.width === 0 && r.height === 0) return null;
   const [tx, ty] = translation(getComputedStyle(el).transform);
-  const p = { x: r.left - tx + r.width / 2, y: r.top - ty + r.height / 2 };
+  // The translation is in the card's own pixels; a zoomed canvas (FR-39) draws them scaled, which the box shows.
+  const w = el instanceof HTMLElement ? el.offsetWidth : 0;
+  const k = w > 0 && r.width > 0 ? r.width / w : 1;
+  const p = { x: r.left - tx * k + r.width / 2, y: r.top - ty * k + r.height / 2 };
   return unclipped(el, p) ? p : null;
 }
 

@@ -96,7 +96,7 @@ Specwave is a local, real-time dashboard that shows an OpenSpec change moving fr
 | Distribution | Claude Code plugin, npm launcher (`npx @santekno/specwave`), GitHub Release binaries |
 | Ingest | Claude Code hooks over HTTP; `SessionStart` and `SessionEnd` through the `specwave hook` command forwarder |
 | Stage tracking | Skill name + Bash command detection, reconciled against `openspec status --all --json` |
-| Crew | Tree with parent inference, status, current activity, run count, workflow runs as groups |
+| Crew | Tree with parent inference, status, current activity, run count, workflow runs as groups; zoom, pan, and fit |
 | Messages | Brief, report, relay, follow-up, resume, error |
 | Metering | Peak context tokens and the model per agent, from transcripts |
 | Approvals | `PermissionRequest` hold with terminal fallback |
@@ -228,6 +228,7 @@ Priority: **P0** = required for v0.1, **P1** = should ship in v0.1, **P2** = may
 | FR-35 | Selecting a card opens a detail panel with role, parent, timing, tasks, token usage, and the last messages. | P1 | — |
 | FR-36 | Show each Claude Code workflow run (the `Workflow` tool) as one group card with its name, status (`running`, `done`, `failed`, or `unknown`, as a word and an icon), and member count. A status changes only on a harness signal (the tool result, a task notification, the background-task list), never from elapsed time; a run with no end signal is `unknown`. | P1 | Golden sessions `workflow-*` in `testdata/sessions` fold identically in Go and TypeScript; `workflow-no-end-signal` ends `unknown`; the hook answer for a `Workflow` hook is `{}` (ARCHITECTURE §5, §6, §12, ADR-059). |
 | FR-37 | Link a sub-agent to a workflow run only on evidence: `explicit` when the harness names the run on the agent's hooks, `inferred` only when exactly one run is in flight and no pending `Agent` call explains the agent, otherwise no link. Inferred links are drawn dashed. | P1 | Two runs in flight give no link; an `Agent` call during a run keeps its own parent (`workflow-two-runs`, `workflow-beside-agent`; ARCHITECTURE §7.2, R2, R11). |
+| FR-39 | Zoom, pan, and fit the crew canvas. Zoom runs from 25% to 200% with Ctrl or Cmd plus the wheel, a pinch, the buttons (−, the level as a percentage that resets to 100%, +, and Fit), or the keys `+`, `-`, `0` inside the canvas, around the pointer; a plain wheel is never captured. Pan by dragging, Space plus drag, the scrollbars, or touch. Fit shows the whole crew, never above 100%. The focused card scrolls into view whole. Nothing zooms or jumps by itself when the crew changes, wires and hand-off sparks stay on the cards at every level, and the level lives in browser memory only (a reload starts at 100%). | P1 | Zoom and pan never animate (NFR-09); every control has a name in English and Bahasa Indonesia and every drag has a non-drag alternative (FR-84, WCAG 2.5.7); cards keep their status word and icon at every level; the export page has the same controls. Scenarios in the `crew-canvas` spec (`crew-canvas-zoom`; ARCHITECTURE §12, ADR-078). |
 
 ### 5.5 Messages
 
