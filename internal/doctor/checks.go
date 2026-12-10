@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/santekno/specwave/internal/brand"
+	"github.com/santekno/specwave/internal/enrich/openspec"
 )
 
 // Check names, in the order doctor runs them (design.md, system flow).
@@ -155,19 +156,21 @@ func HarnessVersion(h Harness, out string, err error) Result {
 // OpenSpecCLI is the OpenSpec command line tool (ADR-009).
 const OpenSpecCLI = "openspec"
 
-// OpenSpec support range (FR-26): 1.11 is the first release with
-// `status --all --json`; tested through the 2.x line.
-var (
-	OpenSpecMin        = Version{1, 11, 0}
-	openSpecMaxMajor   = 2
-	OpenSpecInstall    = "npm install -g @fission-ai/openspec@latest"
-	openSpecIncomplete = "the stage pipeline may be incomplete"
-)
+// OpenSpecInstall is the fix doctor prints for a missing OpenSpec CLI or
+// one older than the supported range.
+const OpenSpecInstall = "npm install -g @fission-ai/openspec@latest"
 
-// OpenSpecVersion judges `openspec --version`. Nothing about OpenSpec ever
-// fails doctor: missing, too old, unknown, or newer than tested are all
-// warnings (FR-26). A failed run is shown by probeCause, never with the
-// tool's path (SEC-05).
+const openSpecIncomplete = "the stage pipeline may be incomplete"
+
+// OpenSpecVersion judges `openspec --version` with the one OpenSpec version
+// policy the session notice uses (openspec.Policy, FR-26, ADR-082): the
+// output is classified by openspec.Classify, exactly as the poller reads it,
+// so doctor and the dashboard name the same band for the same output.
+// Nothing about OpenSpec ever fails doctor: missing, below the floor,
+// unreadable, or newer than the tested minor are all warnings; a supported
+// version passes and its line names the range and the version Specwave is
+// tested with. A failed run is shown by probeCause, never with the tool's
+// path (SEC-05).
 func OpenSpecVersion(out string, err error) Result {
 	if errors.Is(err, exec.ErrNotFound) {
 		return Result{Status: Warn, Reason: "openspec is not on PATH; " + openSpecIncomplete + ", the crew and messages still work", Fix: OpenSpecInstall}
@@ -175,16 +178,17 @@ func OpenSpecVersion(out string, err error) Result {
 	if err != nil {
 		return Result{Status: Warn, Reason: fmt.Sprintf("openspec --version failed (%s); %s", probeCause(err), openSpecIncomplete)}
 	}
-	v, ok := FindVersion(out)
-	switch {
-	case !ok:
-		return Result{Status: Warn, Reason: fmt.Sprintf("openspec --version printed %q, a version this build does not recognise; %s", oneLine(out), openSpecIncomplete)}
-	case v.Less(OpenSpecMin):
-		return Result{Status: Warn, Reason: fmt.Sprintf("OpenSpec %s is older than %d.%d; %s", v, OpenSpecMin[0], OpenSpecMin[1], openSpecIncomplete), Fix: OpenSpecInstall}
-	case v[0] > openSpecMaxMajor:
-		return Result{Status: Warn, Reason: fmt.Sprintf("OpenSpec %s is newer than the %d.x line this build is tested against; %s", v, openSpecMaxMajor, openSpecIncomplete)}
+	p := openspec.Policy
+	v, band := openspec.Classify(out)
+	switch band {
+	case openspec.BandSupported:
+		return Result{Status: Pass, Reason: fmt.Sprintf("OpenSpec %s (supported %s, tested with %s)", v, p.Range(), p.Latest)}
+	case openspec.BandBelowFloor:
+		return Result{Status: Warn, Reason: fmt.Sprintf("OpenSpec %s is older than %d.%d, the oldest supported release (supported %s); %s", v, p.Floor.Major, p.Floor.Minor, p.Range(), openSpecIncomplete), Fix: OpenSpecInstall}
+	case openspec.BandAboveTested:
+		return Result{Status: Warn, Reason: fmt.Sprintf("OpenSpec %s is newer than the range this build is tested with (supported %s, tested with %s); %s", v, p.Range(), p.Latest, openSpecIncomplete)}
 	}
-	return Result{Status: Pass, Reason: fmt.Sprintf("OpenSpec %s (supported from %d.%d)", v, OpenSpecMin[0], OpenSpecMin[1])}
+	return Result{Status: Warn, Reason: fmt.Sprintf("openspec --version printed %q, a version this build does not recognise; %s", oneLine(out), openSpecIncomplete)}
 }
 
 // PortProbe is what doctor found on the configured port.

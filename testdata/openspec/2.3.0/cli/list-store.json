@@ -1,0 +1,16 @@
+{
+  "changes": [
+    {
+      "name": "store-chg",
+      "completedTasks": 0,
+      "totalTasks": 0,
+      "lastModified": "2026-12-10T04:33:11.193Z",
+      "status": "no-tasks"
+    }
+  ],
+  "root": {
+    "path": "/work/store-team",
+    "source": "declared",
+    "store_id": "team"
+  }
+}

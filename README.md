@@ -86,6 +86,12 @@ In Claude Code, run `/specwave:specwave` (or `/specwave` while no other command 
 
 The export leaves out prompts, tool input and output, and message text unless you ask for them in the same request. All three work with no OpenSpec change active. If the binary is missing the skill says so and the session carries on.
 
+## Compatibility
+
+- **OpenSpec CLI:** 1.11 to 2.3 is supported; Specwave is tested with 2.3.0 (recorded output of 1.11.0, 1.17.0, 2.2.0, and 2.3.0). 1.11 is the floor because it is the first release with `openspec status --all --json`. One table in the binary holds the range; `specwave doctor` and the dashboard read the same one.
+- **Notices** (never a refusal; the crew view always works and every field the CLI prints is still read): `version_below_supported` (older than 1.11: stages may be missing or wrong), `version_above_tested` (2.4 or later: shown as the command reports them), `version_unknown` (the version could not be read). A supported version shows no notice.
+- **Claude Code:** 2.1.307 or later.
+
 ## Troubleshooting
 
 If the dashboard shows nothing, run these from the project directory. Both only read: they never start the server, change a setting, edit a hook file, or write to the event log.
@@ -98,7 +104,7 @@ specwave doctor          # one line per check; each failure prints its reason an
 
 `status` never prints the token: the URL it shows has no `#token=` part, so run `specwave serve --open` for a signed-in tab. To show the session and changes it reads the token from `.specwave/run/token`, only when that file and its directories are private to you, and sends it to the server on `127.0.0.1` only. With no server it says so within a second.
 
-`doctor` checks the Claude Code version (2.1.307 or later), the OpenSpec CLI (1.11 or later; a missing or unknown OpenSpec is only a warning, the crew view works without it), who holds the port, that the plugin's hooks are registered for every event Specwave needs, the modes under `.specwave/`, and the server's health. It exits 1 when a check failed. The commands it can print:
+`doctor` checks the Claude Code version (2.1.307 or later), the OpenSpec CLI (1.11 to 2.3 supported; a missing, older, newer, or unknown OpenSpec is only a warning, the crew view works without it), who holds the port, that the plugin's hooks are registered for every event Specwave needs, the modes under `.specwave/`, and the server's health. It exits 1 when a check failed. The commands it can print:
 
 | Check | Fix it prints |
 |---|---|

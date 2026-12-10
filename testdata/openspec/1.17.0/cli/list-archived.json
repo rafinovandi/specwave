@@ -1,0 +1,16 @@
+{
+  "changes": [
+    {
+      "name": "2026-12-10-add-legacy",
+      "completedTasks": 0,
+      "totalTasks": 0,
+      "lastModified": "2026-12-10T04:32:49.568Z",
+      "status": "no-tasks",
+      "archived": true
+    }
+  ],
+  "root": {
+    "path": "/work/demo",
+    "source": "nearest"
+  }
+}

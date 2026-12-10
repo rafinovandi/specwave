@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/santekno/specwave/internal/brand"
+	"github.com/santekno/specwave/internal/enrich/openspec"
 )
 
 func check(t *testing.T, r Result, status Status, reasonHas ...string) {
@@ -94,36 +95,84 @@ func TestHarnessVersion(t *testing.T) {
 	}
 }
 
-// TestOpenSpecVersionNeverFails covers FR-26: every OpenSpec problem warns.
+// TestOpenSpecVersionNeverFails covers FR-26 and the cli-diagnostics scenarios
+// of support-openspec-2-3 (ADR-082): every OpenSpec problem warns, a version
+// inside the policy range passes and names the range and the tested version,
+// and the bounds come from openspec.Policy, never from doctor's own numbers.
 func TestOpenSpecVersionNeverFails(t *testing.T) {
 	notFound := &exec.Error{Name: OpenSpecCLI, Err: exec.ErrNotFound}
+	p := openspec.Policy
+	rng := "supported " + p.Range()
+	tested := "tested with " + p.Latest
 	tests := []struct {
 		name   string
 		out    string
 		err    error
 		status Status
-		has    string
+		fix    string
+		has    []string
 	}{
-		{"1.17.x", "1.17.0\n", nil, Pass, "1.17.0"},
-		{"2.2.x", "2.2.0\n", nil, Pass, "2.2.0"},
-		{"minimum", "1.11.0", nil, Pass, "1.11.0"},
-		{"missing", "", notFound, Warn, "not on PATH"},
-		{"errors", "", errors.New("exit status 1"), Warn, "may be incomplete"},
-		{"too old", "1.10.4\n", nil, Warn, "older than 1.11"},
-		{"unknown", "dev-build\n", nil, Warn, "does not recognise"},
-		{"newer major", "3.0.0", nil, Warn, "newer than the 2.x line"},
+		{"tested 2.3.0", "2.3.0\n", nil, Pass, "", []string{"OpenSpec 2.3.0 (", rng, tested}},
+		{"patch of tested minor", "2.3.9\n", nil, Pass, "", []string{"2.3.9", rng, tested}},
+		{"older supported 1.17.0", "1.17.0\n", nil, Pass, "", []string{"1.17.0", rng, tested}},
+		{"2.2.x", "2.2.0\n", nil, Pass, "", []string{"2.2.0", rng}},
+		{"floor", "1.11.0", nil, Pass, "", []string{"1.11.0", rng}},
+		{"v prefix", "v2.3.0\n", nil, Pass, "", []string{"2.3.0", rng}},
+		{"update line ignored", "2.2.0\nUpdate available: 2.4.0\n", nil, Pass, "", []string{"2.2.0", rng}},
+		{"next minor", "2.4.0\n", nil, Warn, "", []string{"2.4.0", "newer than the range", rng, tested, "may be incomplete"}},
+		{"newer major", "3.0.0", nil, Warn, "", []string{"3.0.0", "newer than the range", rng}},
+		{"below floor", "1.10.0\n", nil, Warn, OpenSpecInstall, []string{"1.10.0", "older than 1.11", rng, "may be incomplete"}},
+		{"below floor patch", "1.10.9\n", nil, Warn, OpenSpecInstall, []string{"1.10.9", "older than 1.11"}},
+		{"unknown", "abc\n", nil, Warn, "", []string{`"abc"`, "does not recognise", "may be incomplete"}},
+		{"dev build", "dev-build\n", nil, Warn, "", []string{"does not recognise"}},
+		{"missing", "", notFound, Warn, OpenSpecInstall, []string{"not on PATH", "may be incomplete"}},
+		{"errors", "", errors.New("exit status 1"), Warn, "", []string{"openspec --version failed (", "may be incomplete"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := OpenSpecVersion(tt.out, tt.err)
-			check(t, r, tt.status, tt.has)
+			check(t, r, tt.status, tt.has...)
 			if r.Status == Fail {
 				t.Error("an OpenSpec result failed")
 			}
+			if r.Fix != tt.fix {
+				t.Errorf("fix = %q, want %q", r.Fix, tt.fix)
+			}
+			if strings.Contains(r.Reason, "/") {
+				t.Errorf("reason names a path: %q", r.Reason)
+			}
 		})
 	}
-	if r := OpenSpecVersion("dev-build", nil); !strings.Contains(r.Reason, "pipeline may be incomplete") {
-		t.Errorf("unknown version reason = %q", r.Reason)
+}
+
+// TestOpenSpecVersionAgreesWithPoller covers the openspec-reconciliation
+// scenario "Doctor and poller agree" (ADR-082): for the same `openspec
+// --version` output, doctor passes exactly when the poller's band is
+// supported, and warns in every other band, with the poller's version
+// number in its line.
+func TestOpenSpecVersionAgreesWithPoller(t *testing.T) {
+	for _, out := range []string{
+		"1.11.0\n", "1.11\n", "1.17.0\n", "2.2.0\n", "2.3.0\n", "2.3.99\n", "v2.3.1\n",
+		"2.4.0\n", "2.10.0\n", "3.0.0\n", "10.0.0\n",
+		"1.10.9\n", "0.9.0\n", "1.0\n",
+		"", "abc\n", "dev-build\n", "openspec version 1.17.2\n", "2.2.0\nUpdate available: 2.3.0\n",
+		"1.2.3.4\n", "  2.3.0  \n",
+	} {
+		v, band := openspec.Classify(out)
+		r := OpenSpecVersion(out, nil)
+		want := Warn
+		if band == openspec.BandSupported {
+			want = Pass
+		}
+		if r.Status != want {
+			t.Errorf("%q: doctor %v, poller band %q", out, r.Status, band)
+		}
+		if v != "" && !strings.Contains(r.Reason, "OpenSpec "+v+" ") {
+			t.Errorf("%q: doctor line %q lacks the poller's version %q", out, r.Reason, v)
+		}
+		if (band == openspec.BandBelowFloor) != (r.Fix == OpenSpecInstall) {
+			t.Errorf("%q: band %q, fix %q", out, band, r.Fix)
+		}
 	}
 }
 
@@ -554,13 +603,13 @@ func TestVersionProbeReasonsHoldNoPath(t *testing.T) {
 func ExampleWrite() {
 	_ = Write(os.Stdout, []Result{
 		{Name: NameHooks, Status: Fail, Reason: "hooks are not registered for: PermissionRequest", Fix: "claude plugin update x@y"},
-		{Name: NameOpenSpec, Status: Warn, Reason: "OpenSpec 1.10.0 is older than 1.11"},
+		{Name: NameOpenSpec, Status: Warn, Reason: "OpenSpec 1.10.0 is older than 1.11, the oldest supported release"},
 	})
 	fmt.Println("done")
 	// Output:
 	// FAIL  hook wiring: hooks are not registered for: PermissionRequest
 	//       fix: claude plugin update x@y
-	// warn  openspec version: OpenSpec 1.10.0 is older than 1.11
+	// warn  openspec version: OpenSpec 1.10.0 is older than 1.11, the oldest supported release
 	//
 	// 1 of 2 checks failed, 1 with a warning
 	// done

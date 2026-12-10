@@ -327,10 +327,14 @@ func TestInvalidCwd(t *testing.T) {
 // FR-26: any version proceeds; only the notice differs, and unknown fields
 // are ignored.
 func TestVersionTolerance_FR26(t *testing.T) {
-	tests := []struct{ ver, notice string }{
-		{"3.0.0\n", NoticeAboveTested},
-		{"1.10.0\n", NoticeBelow},
-		{"banana\n", NoticeUnparseable},
+	// version is what the session status carries: the matched number, or
+	// none when the output holds no version (spec "Unreadable version").
+	tests := []struct{ ver, version, notice string }{
+		{"3.0.0\n", "3.0.0", NoticeAboveTested},
+		{"2.4.0\n", "2.4.0", NoticeAboveTested},
+		{"2.3.7\n", "2.3.7", NoticeNone},
+		{"1.10.0\n", "1.10.0", NoticeBelow},
+		{"banana\n", "", NoticeUnparseable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.ver, func(t *testing.T) {
@@ -344,8 +348,8 @@ func TestVersionTolerance_FR26(t *testing.T) {
 				t.Fatalf("changes = %d, reconciliation must proceed", len(syncEvents(evs)))
 			}
 			o := body(t, statusEvents(evs)[0]).OpenSpec
-			if o.State != StateAvailable || o.Notice != tt.notice {
-				t.Errorf("status = %+v", o)
+			if o.State != StateAvailable || o.Version != tt.version || o.Notice != tt.notice {
+				t.Errorf("status = %+v, want version %q notice %q", o, tt.version, tt.notice)
 			}
 		})
 	}
@@ -356,8 +360,56 @@ func TestVersionTolerance_FR26(t *testing.T) {
 	if len(syncEvents(log.all())) != 3 {
 		t.Error("version failure blocked reconciliation")
 	}
-	if p.Status().Notice != NoticeUnparseable {
-		t.Errorf("status = %+v", p.Status())
+	if st := p.Status(); st.Notice != NoticeUnparseable || st.Version != "" {
+		t.Errorf("status = %+v", st)
+	}
+}
+
+// FR-26 spec "Below the floor": a CLI older than the floor is still polled.
+// When it cannot answer `status --all --json` (the command the floor exists
+// for) the pipeline shows the reason exit_error with the version and its
+// notice; nothing else is blocked, and a later cycle that gets an answer reads
+// every change with the notice kept and the version not asked again.
+func TestBelowFloorStillPolled_FR26(t *testing.T) {
+	p, r, log, _ := testPoller(t, "2.2.0")
+	r.set("--version", reply{out: []byte("1.10.9\n")})
+	r.set("status --all --json", reply{err: &ExitError{Code: 1}})
+	if !p.RunOnce(context.Background()) {
+		t.Fatal("cycle did not run")
+	}
+	evs := log.take()
+	mustValid(t, evs)
+	if len(evs) != 1 || len(syncEvents(evs)) != 0 {
+		t.Fatalf("events = %+v, want one status event", evs)
+	}
+	want := Status{State: StateUnavailable, Reason: ReasonExit, Version: "1.10.9", Notice: NoticeBelow}
+	if o := body(t, evs[0]).OpenSpec; o == nil || *o != want {
+		t.Errorf("status = %+v, want %+v", o, want)
+	}
+	if got := p.Status(); got != want {
+		t.Errorf("Status() = %+v, want %+v", got, want)
+	}
+
+	// The CLI answers on the next cycle: every change is read, the notice stays.
+	r.set("status --all --json", reply{out: fixture(t, "2.2.0", "status-all.json")})
+	if !p.RunOnce(context.Background()) {
+		t.Fatal("second cycle did not run")
+	}
+	evs = log.take()
+	mustValid(t, evs)
+	if n := len(syncEvents(evs)); n != 3 {
+		t.Errorf("changes after the CLI answered = %d, want 3", n)
+	}
+	want = Status{State: StateAvailable, Version: "1.10.9", Notice: NoticeBelow}
+	st := statusEvents(evs)
+	if len(st) != 1 {
+		t.Fatalf("status events = %d, want 1", len(st))
+	}
+	if o := body(t, st[0]).OpenSpec; o == nil || *o != want {
+		t.Errorf("status = %+v, want %+v", o, want)
+	}
+	if n := r.count("--version"); n != 1 {
+		t.Errorf("--version asked %d times, want once per session", n)
 	}
 }
 
@@ -704,7 +756,7 @@ func TestTriggerWhileIdleRunsOnce_FR22(t *testing.T) {
 func TestArchiveListingReleasedBeforeResult(t *testing.T) {
 	p, _, _, _ := testPoller(t, "2.2.0")
 	for i := 0; i < 5000; i++ {
-		if _, ok := p.listArchive(context.Background(), "/work/demo"); !ok {
+		if _, ok := p.listArchive(context.Background(), "/work/demo", false); !ok {
 			t.Fatalf("cycle %d: listing still marked running after its result", i)
 		}
 	}

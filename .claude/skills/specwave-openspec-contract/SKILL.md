@@ -14,6 +14,7 @@ Sources: `docs/ARCHITECTURE.md` §7.1; `docs/RESEARCH.md` §2, §4.4, §5.5; `do
 | `openspec status --all --json` | per change artifact graph: artifact id, `status` (`done/ready/blocked`), `requires`, `missingDeps` |
 | `openspec status --change <id> --json` | same, one change |
 | `openspec list --json` | `changes[]`: name, `completedTasks`, `totalTasks`, `status`; `root.path`; `status[].code` (`no_openspec_root`) |
+| `openspec list --archived --json` | only when `list --json` reports a `root.path` outside the session directory (a store root): names `YYYY-MM-DD-<id>`; a CLI that rejects the flag (1.11.0) leaves the change unreported |
 | `openspec --version` | plain text, once per session, metadata for a notice only (ADR-047) |
 
 The reconciler runs `status --all --json` and `list --json` each cycle (`status --change` and
@@ -22,11 +23,14 @@ and `changes[].name|completedTasks|totalTasks`. No shell, 4 MiB output cap, cwd 
 
 Never read `proposal.md`, `tasks.md`, or any markdown. Folder layout is used only for archive
 detection (`openspec/changes/archive/YYYY-MM-DD-<name>`). Parse defensively: unknown fields ignored,
-missing fields degrade the view, never crash. Supported `>=1.11` through 2.x; tested against 1.17.x
-and 2.2.x. Never refuse to start because of a version (FR-26). Capture real CLI output as fixtures
-under `testdata/openspec/<version>/cli/` (1.11.0, 1.17.0, 2.2.0 recorded; `cli-fixtures.md` lists them).
-Outside 1.11 to 2.2 the session notice is `version_below_supported`, `version_above_tested`, or
-`version_unknown`; it is carried in the session-level `change.sync` (`openspec{state,reason,version,notice}`).
+missing fields degrade the view, never crash. Supported 1.11 to 2.3: floor 1.11.0 (first
+with `status --all --json`), tested through the minor 2.3 (ADR-082). One table, `Policy` in
+`internal/enrich/openspec/version.go`, is the only range source; the poller and `specwave doctor` read it.
+Never refuse to start because of a version (FR-26) and never gate behaviour on it. Capture real CLI output
+as fixtures under `testdata/openspec/<version>/cli/` (1.11.0, 1.17.0, 2.2.0, 2.3.0 recorded; `cli-fixtures.md`
+lists them). Bump rule: a new minor means record fixtures, then edit the table, the `openspec.notice.*`
+strings in `web/src/i18n`, and the README range together. Outside the range the session notice is
+`version_below_supported` (< 1.11), `version_above_tested` (>= 2.4), or `version_unknown`; supported has none; it is carried in the session-level `change.sync` (`openspec{state,reason,version,notice}`).
 
 ## Stage signals (higher priority wins)
 
@@ -34,7 +38,7 @@ Outside 1.11 to 2.2 the session notice is `version_below_supported`, `version_ab
 2. Skill invocation (`UserPromptExpansion` or `Skill` tool) → `stage.enter`.
 3. Bash `openspec <verb> …`: `tool.pre` → `stage.enter`; `archive`'s successful `tool.post` → `stage.exit`.
 4. A tracked change leaves `openspec list` and `changes/archive/YYYY-MM-DD-<id>` exists (directory names
-   only, no file read) → `change.sync` with `archived: true`, `archive` `done`. A change forgotten after
+   only, no file read; for a store root, the names of `openspec list --archived --json`) → `change.sync` with `archived: true`, `archive` `done`. A change forgotten after
    3 absent cycles, or archived while the server was down, is not reported (TRD R12).
 
 A change id the detector takes from skill arguments or command text must be kebab-case and `ValidIdent`, and the redactor must not mask any part of it (`stage.Options.Secret`); the envelope `change_id` is never masked, so a flagged id means no change.
@@ -43,7 +47,7 @@ Skill names are **discovered** at `session.start` from installed skills (`<cwd>/
 `<cwd>/.claude/skills` only when the payload cwd is inside the served project or home directory, `~/.agents/skills`, `~/.claude/skills`; directory names only) with a built-in fallback table. OpenSpec 2.x names look like
 `openspec-explore`, `openspec-propose`, `openspec-apply-change`, `openspec-verify-change`,
 `openspec-archive-change`, plus the `openspec` router (2.2). `/opsx:*` no longer exists.
-Fixtures: `testdata/openspec/{1.17.0,2.2.0}/skills/layout.json` (names only). `internal/enrich/stage`
+Fixtures: `testdata/openspec/{1.17.0,2.2.0,2.3.0}/skills/layout.json` (names only; 2.3.0 names are unchanged from 2.2.0). `internal/enrich/stage`
 maps discovered names by suffix (`-explore`, `-propose`/`-new-change`/`-ff-change`, `-apply-change`,
 `-verify-change`, `-archive-change`/`-bulk-archive-change`); `-continue-change`, `-sync-specs`, `-update-change`,
 `-onboard`, and the router start no stage. Bash commands: `new change` propose; `instructions <artifact>`

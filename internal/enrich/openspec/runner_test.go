@@ -172,28 +172,42 @@ func TestArchivedIDs_FR24(t *testing.T) {
 	}
 }
 
-func TestSafeRoot(t *testing.T) {
-	// The cwd itself and its ancestors are usable roots, cleaned.
+func TestSafeRoot_FR24(t *testing.T) {
+	// The cwd itself and its ancestors are usable roots, cleaned, never outside.
 	for _, tt := range []struct{ in, want string }{
 		{"/work/demo", "/work/demo"},
 		{"/work/x/../demo", "/work/demo"},
 		{"/work", "/work"},
 	} {
-		if got := safeRoot(tt.in, "/work/demo"); got != tt.want {
-			t.Errorf("safeRoot(%q) = %q, want %q", tt.in, got, tt.want)
+		got, outside := safeRoot(tt.in, "/work/demo")
+		if got != tt.want || outside {
+			t.Errorf("safeRoot(%q) = %q, %v, want %q, false", tt.in, got, outside, tt.want)
 		}
 	}
+	// A root elsewhere is a registered store (ADR-082): the fallback is the
+	// root to use, and outside tells the caller not to read it as a directory.
+	for _, in := range []string{
+		"/elsewhere",       // not the cwd or an ancestor
+		"/work/demo/sub",   // below the cwd
+		"/work/demo-other", // a sibling that shares a prefix
+		"/work/store-team", // a store folder next to the project
+	} {
+		got, outside := safeRoot(in, "/work/demo")
+		if got != "/work/demo" || !outside {
+			t.Errorf("safeRoot(%q) = %q, %v, want the fallback and outside", in, got, outside)
+		}
+	}
+	// Unusable roots fall back to the cwd and are never "outside": they are not
+	// a path the CLI can be trusted to have meant.
 	for _, in := range []string{
 		"", "rel/path", "\x00/x",
-		"/elsewhere",        // not the cwd or an ancestor
-		"/work/demo/sub",    // below the cwd
-		"/work/demo-other",  // a sibling that shares a prefix
 		"//host/share/demo", // a // root would open a network share
 		`\\host\share\demo`, // a UNC root, whatever the platform
 		"//work/demo",       // same as the cwd once cleaned on Unix, but a // root
 	} {
-		if got := safeRoot(in, "/work/demo"); got != "/work/demo" {
-			t.Errorf("safeRoot(%q) = %q, want the fallback", in, got)
+		got, outside := safeRoot(in, "/work/demo")
+		if got != "/work/demo" || outside {
+			t.Errorf("safeRoot(%q) = %q, %v, want the fallback and not outside", in, got, outside)
 		}
 	}
 }

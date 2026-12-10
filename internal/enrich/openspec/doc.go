@@ -4,9 +4,12 @@
 // State comes only from `openspec status --all --json` and
 // `openspec list --json`; no OpenSpec markdown is read. The one other thing
 // read from the CLI is its version string (`openspec --version`, plain text),
-// which is metadata for a notice and never state (ADR-047). The only thing
-// read from the file system is the directory names under
-// <root>/openspec/changes/archive/, to see that a change was archived.
+// which is metadata for a notice and never state (ADR-047). The one
+// file system read is the directory names under
+// <root>/openspec/changes/archive/, to see that a change was archived, and
+// only when the CLI's root is the session directory or an ancestor; for any
+// other root (a registered store) the archived names come from
+// `openspec list --archived --json` instead (FR-24, ADR-082).
 //
 // The package is an I/O enricher: a Poller runs in its own goroutine, off the
 // hook path, and hands ordinary CrewEvents (change.sync) to a Sink. It
@@ -16,7 +19,8 @@
 // with a reason, never an error.
 //
 // The files: decode.go (lenient JSON decoders), stages.go (artifact graph to
-// stage status), version.go (tested range and notice), runner.go (bounded,
+// stage status), version.go (the one version policy table, the supported range
+// and the notice, shared with `specwave doctor`), runner.go (bounded,
 // shell-free CLI runner), archive.go (archive directory names), poller.go
 // (cadence, diff, emission).
 package openspec

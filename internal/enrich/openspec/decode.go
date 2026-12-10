@@ -37,6 +37,7 @@ type ListChange struct {
 	CompletedTasks int
 	TotalTasks     int
 	Status         string // the CLI's word: in-progress, no-tasks, ...
+	Archived       bool   // `list --archived --json` entries only
 }
 
 // ListResult is the decoded `openspec list --json`.
@@ -136,10 +137,11 @@ type wireProblem struct {
 }
 
 type wireListChange struct {
-	Name           lenStr `json:"name"`
-	CompletedTasks lenInt `json:"completedTasks"`
-	TotalTasks     lenInt `json:"totalTasks"`
-	Status         lenStr `json:"status"`
+	Name           lenStr  `json:"name"`
+	CompletedTasks lenInt  `json:"completedTasks"`
+	TotalTasks     lenInt  `json:"totalTasks"`
+	Status         lenStr  `json:"status"`
+	Archived       lenBool `json:"archived"`
 }
 
 type wireArtifact struct {
@@ -247,9 +249,34 @@ func DecodeList(b []byte) (ListResult, error) {
 			CompletedTasks: int(w.CompletedTasks),
 			TotalTasks:     int(w.TotalTasks),
 			Status:         string(w.Status),
+			Archived:       bool(w.Archived),
 		})
 	}
 	return res, nil
+}
+
+// DecodeArchived decodes `openspec list --archived --json` and returns the
+// names of the entries marked `archived: true` (YYYY-MM-DD-<change-id>), at
+// most maxArchiveNames of them, the same bound as the directory read. Other
+// entries and members are ignored.
+func DecodeArchived(b []byte) ([]string, error) {
+	m, err := object(b)
+	if err != nil {
+		return nil, err
+	}
+	els, err := elements(m, "changes", maxArchiveNames)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range els {
+		var w wireListChange
+		if json.Unmarshal(e, &w) != nil || w.Name == "" || !bool(w.Archived) {
+			continue
+		}
+		names = append(names, string(w.Name))
+	}
+	return names, nil
 }
 
 // DecodeStatus decodes `openspec status --all --json` (a `changes` array) or

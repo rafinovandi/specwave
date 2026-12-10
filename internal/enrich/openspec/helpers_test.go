@@ -17,8 +17,8 @@ import (
 // version, each with a cli/ folder of real command output.
 var fixturesRoot = filepath.Join("..", "..", "..", "testdata", "openspec")
 
-// versions returns the recorded CLI versions. The task requires at least
-// 1.17.x and 2.2.x.
+// versions returns the recorded CLI versions. FR-26 requires at least 1.17.x
+// and 2.2.x; the policy table adds 2.3.x (ADR-082).
 func versions(t *testing.T) []string {
 	t.Helper()
 	ents, err := os.ReadDir(fixturesRoot)
@@ -38,13 +38,14 @@ func versions(t *testing.T) []string {
 	for _, v := range out {
 		have[v] = true
 	}
-	var has17, has22 bool
+	var has17, has22, has23 bool
 	for _, v := range out {
 		has17 = has17 || strings.HasPrefix(v, "1.17.")
 		has22 = has22 || strings.HasPrefix(v, "2.2.")
+		has23 = has23 || strings.HasPrefix(v, "2.3.")
 	}
-	if !has17 || !has22 {
-		t.Fatalf("fixtures %v must include 1.17.x and 2.2.x (FR-26)", out)
+	if !has17 || !has22 || !has23 {
+		t.Fatalf("fixtures %v must include 1.17.x, 2.2.x and 2.3.x (FR-26)", out)
 	}
 	return out
 }

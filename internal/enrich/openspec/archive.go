@@ -109,18 +109,25 @@ func archiveDir(root string) string {
 // otherwise. A UNC or // root is never used: listing it would open a network
 // connection (the same rule as internal/enrich/stage's skill discovery), and a
 // root outside the cwd's own tree is not where this session's project is.
-func safeRoot(reported, fallback string) string {
+//
+// outside reports a usable root that is not the cwd or an ancestor: an
+// absolute, NUL-free, non-UNC path elsewhere, which is where OpenSpec 2.x
+// keeps the changes of a registered store (`list --json` root.source
+// "declared"). Specwave never opens it as a directory; the caller asks the
+// CLI for the archived names instead (FR-24, ADR-082). A relative, empty,
+// NUL, UNC, or // root is never outside: it falls back to the cwd.
+func safeRoot(reported, fallback string) (root string, outside bool) {
 	if reported == "" || !filepath.IsAbs(reported) || strings.ContainsRune(reported, 0) {
-		return fallback
+		return fallback, false
 	}
 	if strings.HasPrefix(reported, `\\`) || strings.HasPrefix(reported, "//") || strings.HasPrefix(filepath.VolumeName(reported), `\\`) {
-		return fallback
+		return fallback, false
 	}
-	root := filepath.Clean(reported)
+	root = filepath.Clean(reported)
 	if fallback != "" && !within(root, filepath.Clean(fallback)) {
-		return fallback
+		return fallback, true
 	}
-	return root
+	return root, false
 }
 
 // within reports whether p equals base or lies under it. Both are clean

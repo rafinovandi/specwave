@@ -60,9 +60,11 @@ var wantOpsx = map[string]string{
 }
 
 // TestFixtureSkillNames checks the built-in table and the suffix rules
-// against every name captured from OpenSpec 1.17.0 and 2.2.0 (FR-20, R3).
+// against every name captured from OpenSpec 1.17.0, 2.2.0 and 2.3.0 (FR-20,
+// FR-26, R3). Every captured name must map, so none gives an unmapped_skill
+// note.
 func TestFixtureSkillNames(t *testing.T) {
-	for _, version := range []string{"1.17.0", "2.2.0"} {
+	for _, version := range []string{"1.17.0", "2.2.0", "2.3.0"} {
 		t.Run(version, func(t *testing.T) {
 			l := loadLayout(t, version)
 			total := 0
@@ -82,6 +84,9 @@ func TestFixtureSkillNames(t *testing.T) {
 					}
 					if got := mapName(n); got != want {
 						t.Errorf("suffix rules %s = %+v, want %+v", n, got, want)
+					}
+					if !mapName(n).mapped {
+						t.Errorf("%s would give an unmapped_skill note", n)
 					}
 				}
 			}
@@ -124,6 +129,13 @@ func TestFixtureExpectedCounts(t *testing.T) {
 	if len(v22.Commands) != 0 {
 		t.Error("2.2.0 installs no /opsx commands")
 	}
+	v23 := loadLayout(t, "2.3.0")
+	if !has(v23.Roots[".agents/skills"], "openspec") || !has(v23.Roots[".claude/skills"], "openspec") {
+		t.Error("2.3.0 installs the openspec router skill in both roots")
+	}
+	if len(v23.Commands) != 0 {
+		t.Error("2.3.0 installs no /opsx commands")
+	}
 }
 
 type fakeEntry struct {
@@ -147,7 +159,14 @@ func entries(mode fs.FileMode, names ...string) []fs.DirEntry {
 // TestDiscoverNames covers found, missing, duplicated, symlinked, and
 // foreign skills (spec "Skill names discovered at session start").
 func TestDiscoverNames(t *testing.T) {
-	v22 := loadLayout(t, "2.2.0")
+	for _, version := range []string{"2.2.0", "2.3.0"} {
+		t.Run(version, func(t *testing.T) { discoverNamesFor(t, version) })
+	}
+}
+
+func discoverNamesFor(t *testing.T, version string) {
+	t.Helper()
+	v22 := loadLayout(t, version)
 	fake := map[string][]fs.DirEntry{
 		"/p/.agents/skills": entries(fs.ModeDir, v22.Roots[".agents/skills"]...),
 		"/p/.claude/skills": entries(fs.ModeSymlink, v22.Roots[".claude/skills"]...), // links to .agents

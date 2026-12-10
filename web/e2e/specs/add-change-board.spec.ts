@@ -27,7 +27,7 @@
 //   `specwave replay` and steps its last event, the change.sync that
 //   completes add-auth, from the replay controls.
 // - "Title rendered as text": no event sets a change title (no OpenSpec JSON
-//   output from 1.11 to 2.2 carries one, so `title` is "" in every projection
+//   output from 1.11 to 2.3 carries one, so `title` is "" in every projection
 //   the server builds), so this test rewrites one field of the server's own
 //   GET /v1/state answer: the title of add-auth becomes markup. It is the only
 //   place where anything between the binary and the page is changed.
