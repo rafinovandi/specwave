@@ -13,7 +13,8 @@ type Props = {
   selected: boolean;
   /** The one card in the tab order (roving tabindex). */
   tabbable: boolean;
-  onOpen: (key: string) => void;
+  /** `detail` is the click's count: 1 for a single click, 2 for the second of a double click, 0 for a keyboard or assistive-technology activation. */
+  onOpen: (key: string, detail: number) => void;
   onFocusCard: (key: string) => void;
   setEl: (key: string, el: HTMLElement | null) => void;
 };
@@ -50,7 +51,7 @@ export function RunCard({ card, parentName, selected, tabbable, onOpen, onFocusC
         data-run-index={card.runIndex}
         data-status={status}
         ref={(el: HTMLElement | null) => setEl(card.key, el)}
-        onClick={() => onOpen(card.key)}
+        onClick={(e) => onOpen(card.key, e.detail)}
         onFocus={() => onFocusCard(card.key)}
       >
         <div class="sw-run__top">

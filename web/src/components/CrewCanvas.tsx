@@ -192,6 +192,13 @@ function CrewCounts({ running, blocked, total }: { running: number; blocked: num
   );
 }
 
+/** What a click can mean besides "I clicked nothing": a native control, a widget role (the drawer stays open for these). */
+const ACTION =
+  'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="switch"]';
+
+/** An action, or any element that takes focus by `tabindex` except a heading (App gives region headings `tabindex="-1"` only as a focus target, so a heading is empty space). */
+const isAction = (el: Element): boolean => el.matches(ACTION) || (el.hasAttribute('tabindex') && !/^H[1-6]$/.test(el.tagName));
+
 type ViewProps = {
   state: State;
   /** The selected change; "" is Unassigned. The canvas shows its agents, the agents with no change, and the orchestrator. null or omitted shows every change. */
@@ -268,7 +275,7 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
     quiet.current = false;
     if (selected !== null && focusPanel.current) {
       focusPanel.current = false;
-      panel.current?.focus();
+      panel.current?.focus({ preventScroll: true });
     }
   }, [selected]);
 
@@ -299,7 +306,7 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
     setFocusKey(key);
     if (viaKeyboard && panel.current !== null) {
       focusPanel.current = false;
-      panel.current.focus();
+      panel.current.focus({ preventScroll: true });
     }
   }, []);
 
@@ -314,22 +321,65 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
   }, []);
 
   // Closing hands focus back to the card that opened the drawer; the canvas, not the browser, scrolls it into view (FR-39).
-  // Escape pressed on a card leaves focus on that card (`returnFocus` false).
-  const close = useCallback((returnFocus = true) => {
-    const key = selected;
-    setSelected(null);
-    if (key === null || !returnFocus) return;
-    const el = cardEls.current.get(key);
-    if (el === undefined) return;
-    // A modal sheet makes the page inert while it is open, so the card cannot take focus until the sheet is closed (it unmounts after this render).
-    const d = panel.current;
-    if (d !== null && d.open && d.dataset.mode === 'sheet') d.close();
-    // The drawer is still mounted here, so the focus event must not reveal the card clear of it; the reveal is for the drawer gone.
-    quiet.current = true;
-    el.focus({ preventScroll: true });
-    quiet.current = false;
-    zoom.revealCard(el, 0);
-  }, [selected, zoom]);
+  // Escape pressed on a card leaves focus on that card (`returnFocus` false). A click that closes the drawer leaves the canvas
+  // where the user clicked (`reveal` false), so the card under the pointer does not move away.
+  const close = useCallback(
+    ({ returnFocus = true, reveal = true }: { returnFocus?: boolean; reveal?: boolean } = {}) => {
+      const key = selected;
+      setSelected(null);
+      if (key === null || !returnFocus) return;
+      const el = cardEls.current.get(key);
+      if (el === undefined) return;
+      // A modal sheet makes the page inert while it is open, so the card cannot take focus until the sheet is closed (it unmounts after this render).
+      const d = panel.current;
+      if (d !== null && d.open && d.dataset.mode === 'sheet') d.close();
+      // The drawer is still mounted here, so the focus event must not reveal the card clear of it; the reveal is for the drawer gone.
+      quiet.current = true;
+      el.focus({ preventScroll: true });
+      quiet.current = false;
+      if (reveal) zoom.revealCard(el, 0);
+    },
+    [selected, zoom],
+  );
+
+  // A pointer click on an empty area outside the wide drawer closes it and does nothing else (FR-35, ADR-080): an action
+  // (a native control, a widget role, or any `tabindex` element that is not a heading: message-stream rows, the change
+  // switcher) only runs its own job and never closes it, a card decides for itself, and so do a pan (its click never
+  // reaches the document: `useCanvasZoom` swallows it in the capture phase), a text selection, a keyboard click
+  // (`detail` 0), and an unsent note. Focus moves only when it would be lost. A passive effect, so the click that opened
+  // the drawer is over before the listener exists.
+  const wide = selectedCard !== undefined && !narrow;
+  useEffect(() => {
+    if (!wide) return;
+    const onDocClick = (e: MouseEvent): void => {
+      if (e.detail === 0) return;
+      const d = panel.current;
+      if (d === null) return;
+      // The path is fixed when the click is dispatched; a target that removed itself on the way (Resend, Cancel) is no longer in the tree.
+      const path = e.composedPath();
+      if (path.includes(d)) return;
+      if (path.some((n) => n instanceof Element && (n.matches('[role="treeitem"]') || isAction(n)))) return;
+      const sel = window.getSelection();
+      if (sel !== null && !sel.isCollapsed) return;
+      for (const box of d.querySelectorAll('textarea')) if (box.value !== '') return;
+      // Focus the click placed outside the drawer stays; focus inside the drawer, or lost to the body, goes back to the card.
+      const active = document.activeElement;
+      const placed = active !== null && active !== document.body && !d.contains(active);
+      close({ returnFocus: !placed, reveal: false });
+    };
+    document.addEventListener('click', onDocClick);
+    return () => document.removeEventListener('click', onDocClick);
+  }, [wide, close]);
+
+  // A pointer click on a card: the open card closes the drawer (a single click only, so a double click that opens it
+  // leaves it open); any other card opens it or moves it there. Enter and Space never toggle (the tree's key handler).
+  const choose = useCallback(
+    (key: string, detail: number) => {
+      if (key === selected && detail === 1) close({ reveal: false });
+      else open(key, false);
+    },
+    [selected, close, open],
+  );
 
   const move = (key: string | undefined): void => {
     if (key === undefined) return;
@@ -372,7 +422,7 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
         break;
       case 'Escape':
         if (selected === null) return;
-        close(false);
+        close({ returnFocus: false });
         break;
       default:
         return;
@@ -409,7 +459,7 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
           parentName={cardName(model.cards.get(card.runOf)!)}
           selected={selected === key}
           tabbable={tabKey === key}
-          onOpen={(k) => open(k, false)}
+          onOpen={choose}
           onFocusCard={focusCard}
           setEl={setEl}
         />
@@ -422,7 +472,7 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
         parentName={parentName(key)}
         selected={selected === key}
         tabbable={tabKey === key}
-        onOpen={(k) => open(k, false)}
+        onOpen={choose}
         onFocusCard={focusCard}
         setEl={setEl}
         session={state.session.id}

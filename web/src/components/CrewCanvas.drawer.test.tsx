@@ -1,16 +1,27 @@
-import { act, render, screen, waitFor } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../i18n/en.json';
 import id from '../i18n/id.json';
 import { setLang } from '../i18n';
 import { replayActive } from '../state/replay';
+import { createSelection, useSelected, type Selection } from '../state/selection';
+import { createStore, type Store } from '../state/store';
 import { crewZoom } from '../state/view';
-import { agent, change, sixWay, stateOf } from '../test/crew';
+import { agent, change, sixWay, stateOf, workflow } from '../test/crew';
 import { emulateReducedMotion, loadStyles, srcFile, stubNarrowWindow } from '../test/dom';
+import { ChangeSwitcher } from './ChangeSwitcher';
 import { CrewCanvasView } from './CrewCanvas';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { ThemeToggle } from './ThemeToggle';
 
 // crew-canvas and dashboard-shell: the agent detail drawer (FR-35, FR-80, ADR-080), tasks 2.2 to 2.5 and 3.1.
+/** Two changes with one agent each, and the orchestrator, which every change shows. */
+const switcherState = () =>
+  stateOf({
+    changes: [change('add-auth', { order: 0 }), change('add-billing', { order: 1 })],
+    agents: [agent('main'), agent('a1', { type: 'coder', change_id: 'add-auth' }), agent('b1', { type: 'tester', change_id: 'add-billing' })],
+  });
 const cards = () => screen.queryAllByTestId('agent-card');
 const card = (agentId: string) => cards().find((c) => c.dataset.agent === agentId)!;
 const drawer = () => screen.queryByTestId('agent-detail') as HTMLDialogElement | null;
@@ -18,6 +29,10 @@ const viewport = () => screen.getByTestId('crew-viewport') as HTMLElement;
 const stage = () => screen.getByTestId('crew-canvas') as HTMLElement;
 const spacer = () => screen.queryByTestId('crew-spacer');
 const focused = () => (document.activeElement as HTMLElement | null)?.dataset.agent;
+/** A pointer click. happy-dom's synthetic clicks have `detail` 0, which is a keyboard click to the canvas, so a pointer click says 1 (the second of a double click, 2). */
+const click = (el: Element, detail = 1) => fireEvent(el, new MouseEvent('click', { detail, bubbles: true, cancelable: true }));
+/** What a real pointer press on something that cannot take focus does before the click: the focused element is blurred, and focus falls to the page body. */
+const pressOnNothing = () => (document.activeElement as HTMLElement | null)?.blur();
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -64,6 +79,32 @@ function emulateModalInert(focusing = false): void {
   });
 }
 
+const rect = (left: number, top: number, width: number, height: number) =>
+  ({ x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON: () => ({}) }) as DOMRect;
+
+/** A 1000 by 500 viewport over a 2000 px wide stage, cards 300 px apart; the drawer covers x 580 to 1000. */
+function stubLayout(): void {
+  const cls = (el: Element, c: string) => el.classList.contains(c);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return cls(this, 'sw-crew__scroll') ? 1000 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return cls(this, 'sw-crew__scroll') ? 500 : 0;
+  });
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+    return cls(this, 'sw-crew__stage') ? 2000 : cls(this, 'sw-crew__scroll') ? 1000 : 0;
+  });
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+    return cls(this, 'sw-crew__stage') ? 1000 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (cls(this, 'sw-crew__scroll')) return rect(0, 0, 1000, 500);
+    if (cls(this, 'sw-detail')) return rect(580, 0, 420, 500);
+    if (this.dataset.testid === 'agent-card') return rect(100 + cards().indexOf(this) * 300 - viewport().scrollLeft, 100 - viewport().scrollTop, 240, 100);
+    return rect(0, 0, 0, 0);
+  });
+}
+
 describe('Detail drawer takes no space until opened', () => {
   it('Nothing chosen: no detail region, empty state, dialog, or reserved column, and the canvas is the whole crew region', () => {
     const { container } = render(<CrewCanvasView state={sixWay()} />);
@@ -107,10 +148,28 @@ describe('Detail drawer opens and swaps', () => {
     expect(document.activeElement).toBe(drawer());
   });
 
-  it('The open card chosen again: the drawer stays open for it, and a keyboard choice moves focus into the drawer', async () => {
+  it('The open card chosen again: a single click closes the drawer, focus is on that card, and the zoom level and scroll position are unchanged', async () => {
+    stubLayout();
+    crewZoom.set(0.9);
     const user = userEvent.setup();
     render(<CrewCanvasView state={sixWay()} />);
-    await user.click(card('a3'));
+    await user.click(card('a6'));
+    expect(drawer()!.dataset.agent).toBe('a6');
+    expect(document.activeElement).toBe(card('a6'));
+    // Where the user left the canvas: a close that revealed the card would scroll it into the view (it lies beyond it).
+    viewport().scrollLeft = 300;
+    viewport().scrollTop = 20;
+    click(card('a6'));
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(card('a6'));
+    expect(viewport().scrollLeft).toBe(300);
+    expect(viewport().scrollTop).toBe(20);
+    expect(crewZoom.get()).toBe(0.9);
+  });
+
+  it('The open card chosen again by keyboard: Enter keeps the drawer open for it and focus moves into the drawer', async () => {
+    const user = userEvent.setup();
+    render(<CrewCanvasView state={sixWay()} />);
     await user.click(card('a3'));
     expect(drawer()!.dataset.agent).toBe('a3');
     expect(document.activeElement).toBe(card('a3'));
@@ -118,6 +177,90 @@ describe('Detail drawer opens and swaps', () => {
     expect(drawer()!.dataset.agent).toBe('a3');
     expect(document.activeElement).toBe(drawer());
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    card('a3').focus();
+    await user.keyboard(' ');
+    expect(drawer()!.dataset.agent).toBe('a3');
+    expect(document.activeElement).toBe(drawer());
+  });
+
+  it('a keyboard open focuses the dialog without scrolling the page: both paths pass preventScroll (D11)', async () => {
+    const user = userEvent.setup();
+    render(<CrewCanvasView state={sixWay()} />);
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const onDialog = () => focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === drawer());
+
+    // Enter on a closed card: the dialog does not exist yet, so the [selected] effect focuses it once it is mounted.
+    card('a1').focus();
+    await user.keyboard('{Enter}');
+    expect(drawer()!.dataset.agent).toBe('a1');
+    expect(document.activeElement).toBe(drawer());
+    expect(onDialog().length).toBeGreaterThan(0);
+    for (const args of onDialog()) expect(args).toEqual([{ preventScroll: true }]);
+
+    // Enter on another card while the dialog exists: open() focuses the existing dialog.
+    card('a2').focus();
+    focus.mockClear();
+    await user.keyboard('{Enter}');
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(document.activeElement).toBe(drawer());
+    expect(onDialog().length).toBeGreaterThan(0);
+    for (const args of onDialog()) expect(args).toEqual([{ preventScroll: true }]);
+  });
+
+  it('Double click on a card: the drawer opens for it and stays open, whether it was closed or already open', async () => {
+    render(<CrewCanvasView state={sixWay()} />);
+    click(card('a2'), 1);
+    expect(drawer()!.dataset.agent).toBe('a2');
+    click(card('a2'), 2);
+    expect(drawer()!.dataset.agent).toBe('a2');
+    // On the open card the first click closes it and the second opens it again: the double click ends open.
+    click(card('a2'), 1);
+    expect(drawer()).toBeNull();
+    click(card('a2'), 2);
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('a click with detail 0 (a screen reader activation) on the open card keeps the drawer open', () => {
+    render(<CrewCanvasView state={sixWay()} />);
+    click(card('a2'));
+    click(card('a2'), 0);
+    expect(drawer()!.dataset.agent).toBe('a2');
+  });
+
+  it('the open run sub-card clicked again closes the drawer like any card, and a card of another run moves it', () => {
+    const s = stateOf({
+      agents: [agent('main'), agent('b1', { type: 'backend', group: 'b1' }), agent('b2', { type: 'backend', group: 'b1' })],
+      groups: [{ id: 'b1', parent_id: 'main', type: 'backend', change_id: '', agents: ['b1', 'b2'], runs: 2, latest: 'b2' }],
+    });
+    render(<CrewCanvasView state={s} />);
+    const runs = () => screen.getAllByTestId('run-card');
+    expect(runs()).toHaveLength(2);
+    click(runs()[0]!);
+    expect(drawer()!.dataset.agent).toBe('b1');
+    click(runs()[1]!);
+    expect(drawer()!.dataset.agent).toBe('b2');
+    click(runs()[1]!);
+    expect(drawer()).toBeNull();
+  });
+
+  it('a workflow run card still shows and hides its members, opens no drawer, and keeps an open drawer open', () => {
+    const s = stateOf({
+      agents: [agent('main'), agent('w1', { type: 'workflow-subagent', parent_source: 'unknown', workflow_run: 'wf_1', workflow_link: 'explicit' })],
+      workflows: [workflow('wf_1', ['w1'], { name: 'review-changes' })],
+    });
+    render(<CrewCanvasView state={s} />);
+    const run = screen.getByTestId('workflow-card');
+    expect(cards().map((c) => c.dataset.agent)).toContain('w1');
+    click(run);
+    expect(drawer()).toBeNull();
+    expect(cards().map((c) => c.dataset.agent)).not.toContain('w1');
+    click(run);
+    expect(cards().map((c) => c.dataset.agent)).toContain('w1');
+    click(card('main'));
+    expect(drawer()!.dataset.agent).toBe('main');
+    click(run);
+    expect(drawer()!.dataset.agent).toBe('main');
   });
 
   it('Another card chosen while open: the same dialog element shows the other agent, and no second drawer appears', async () => {
@@ -324,32 +467,6 @@ describe('Detail drawer closes and returns focus', () => {
 });
 
 describe('Detail drawer never hides the focused card', () => {
-  const rect = (left: number, top: number, width: number, height: number) =>
-    ({ x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON: () => ({}) }) as DOMRect;
-
-  /** A 1000 by 500 viewport over a 2000 px wide stage, cards 300 px apart; the drawer covers x 580 to 1000. */
-  function stubLayout(): void {
-    const cls = (el: Element, c: string) => el.classList.contains(c);
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      return cls(this, 'sw-crew__scroll') ? 1000 : 0;
-    });
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return cls(this, 'sw-crew__scroll') ? 500 : 0;
-    });
-    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
-      return cls(this, 'sw-crew__stage') ? 2000 : cls(this, 'sw-crew__scroll') ? 1000 : 0;
-    });
-    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
-      return cls(this, 'sw-crew__stage') ? 1000 : 0;
-    });
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (cls(this, 'sw-crew__scroll')) return rect(0, 0, 1000, 500);
-      if (cls(this, 'sw-detail')) return rect(580, 0, 420, 500);
-      if (this.dataset.testid === 'agent-card') return rect(100 + cards().indexOf(this) * 300 - viewport().scrollLeft, 100 - viewport().scrollTop, 240, 100);
-      return rect(0, 0, 0, 0);
-    });
-  }
-
   it('While open and wide, a trailing spacer extends the scroll range; it is out of the stage, hidden from assistive technology, and gone when closed', async () => {
     const user = userEvent.setup();
     render(<CrewCanvasView state={sixWay()} />);
@@ -431,12 +548,419 @@ describe('Detail drawer never hides the focused card', () => {
     expect(snap()).toEqual(before);
   });
 
+  it('Opening does not scroll the page: the frame clips the sliding drawer horizontally with overflow-x: clip, never hidden, so the page gains no scroll range', () => {
+    const css = srcFile('components/crew.css');
+    const rule = css.slice(css.indexOf('.sw-crew__frame {'), css.indexOf('}', css.indexOf('.sw-crew__frame {')));
+    expect(rule).toMatch(/overflow-x:\s*clip\s*;/);
+    expect(rule).not.toMatch(/overflow(-x)?:\s*hidden/);
+    expect(rule).not.toMatch(/overflow(-y)?:\s*(auto|scroll|hidden)/);
+    expect(rule).not.toMatch(/(^|[^-])overflow:/);
+    // The slide itself is unchanged.
+    expect(css).toMatch(/animation-duration:\s*160ms/);
+  });
+
   it('no component writes a style attribute (CSP): the drawer width is a stylesheet value', () => {
     const css = srcFile('components/crew.css');
     expect(css).toMatch(/\.sw-crew__frame \{[^}]*--sw-drawer-width/);
     for (const f of ['CrewCanvas.tsx', 'AgentDetail.tsx', 'useCanvasZoom.ts', 'useNarrow.ts']) {
       expect(srcFile(`components/${f}`), f).not.toMatch(/setAttribute\(\s*'style'|\bstyle=\{|innerHTML/);
     }
+  });
+});
+
+describe('Detail drawer closes on a click outside', () => {
+  /** The wide window with the page around the canvas: a heading, a button with an action, selectable text, and the three display controls. */
+  function page(onAction = () => {}, onLink = () => {}, onRow = () => {}) {
+    return render(
+      <>
+        <LanguageSwitcher />
+        <ThemeToggle />
+        <section data-testid="region-bg">
+          <h2 tabIndex={-1} data-testid="stream-heading">
+            Message stream
+          </h2>
+          <ul>
+            <li tabIndex={0} data-testid="stream-row" onClick={onRow}>
+              Planner briefed the coder
+            </li>
+          </ul>
+        </section>
+        <p data-testid="stream-text">Planner briefed the coder about the tests.</p>
+        <a
+          href="#elsewhere"
+          data-testid="outside-link"
+          onClick={(e) => {
+            e.preventDefault();
+            onLink();
+          }}
+        >
+          Outside link
+        </a>
+        <button type="button" data-testid="outside-btn" onClick={onAction}>
+          Outside action
+        </button>
+        <CrewCanvasView state={sixWay()} />
+      </>,
+    );
+  }
+  const heading = () => screen.getByTestId('stream-heading');
+  const outsideBtn = () => screen.getByTestId('outside-btn');
+  const outsideLink = () => screen.getByTestId('outside-link');
+  const streamRow = () => screen.getByTestId('stream-row');
+  const note = () => screen.getByTestId('steer-text') as HTMLTextAreaElement;
+
+  it('Click on empty canvas: the drawer is removed, focus is on the card that opened it, and the zoom level and scroll position are unchanged', async () => {
+    stubLayout();
+    crewZoom.set(0.9);
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a6'));
+    expect(drawer()).not.toBeNull();
+    viewport().scrollLeft = 300;
+    viewport().scrollTop = 20;
+    pressOnNothing();
+    expect(document.activeElement).toBe(document.body);
+    click(stage());
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(card('a6'));
+    // The canvas did not scroll the card clear of the drawer, or anywhere else.
+    expect(viewport().scrollLeft).toBe(300);
+    expect(viewport().scrollTop).toBe(20);
+    expect(crewZoom.get()).toBe(0.9);
+  });
+
+  it('Click elsewhere on the page: the message stream heading closes the drawer', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a2'));
+    await user.click(heading());
+    expect(drawer()).toBeNull();
+  });
+
+  it('Click on a control outside the drawer: a button, a link, and a message row each keep the drawer open, their own action runs, and focus the click placed on them stays there', async () => {
+    const action = vi.fn();
+    const link = vi.fn();
+    const row = vi.fn();
+    const user = userEvent.setup();
+    page(action, link, row);
+    await user.click(card('a2'));
+    await user.click(outsideBtn());
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(outsideBtn());
+    await user.click(outsideLink());
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(link).toHaveBeenCalledTimes(1);
+    await user.click(streamRow());
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(row).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(streamRow());
+  });
+
+  it('Click on a control outside the drawer, with focus in the drawer and the click not moving it (Safari): the drawer stays open, the action runs, and focus stays in the drawer', async () => {
+    const action = vi.fn();
+    const link = vi.fn();
+    const row = vi.fn();
+    const user = userEvent.setup();
+    page(action, link, row);
+    card('a2').focus();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(drawer());
+    click(outsideBtn());
+    click(outsideLink());
+    click(streamRow());
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect([action, link, row].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+    expect(document.activeElement).toBe(drawer());
+  });
+
+  it('every action kind keeps the drawer open: native controls, widget roles, and a tabindex element that is not a heading; an element with none of them closes it', async () => {
+    const user = userEvent.setup();
+    page();
+    const host = screen.getByTestId('region-bg');
+    const make = (html: Record<string, string>) =>
+      Object.entries(html).map(([name, attrs]) => {
+        const el = document.createElement(name.split('#')[0]!);
+        for (const [k, v] of attrs === '' ? [] : attrs.split(';').map((p) => p.split('=') as [string, string])) el.setAttribute(k, v);
+        host.appendChild(el);
+        return el;
+      });
+    const actions = make({
+      'a#1': 'href=#x',
+      'button#1': '',
+      'input#1': '',
+      'select#1': '',
+      'textarea#1': '',
+      'summary#1': '',
+      'label#1': '',
+      'div#1': 'role=button',
+      'div#2': 'role=link',
+      'div#3': 'role=tab',
+      'div#4': 'role=option',
+      'div#5': 'role=menuitem',
+      'div#6': 'role=checkbox',
+      'div#7': 'role=radio',
+      'div#8': 'role=switch',
+      'div#9': 'tabindex=0',
+      'span#1': 'tabindex=-1',
+    });
+    for (const el of actions) {
+      if (drawer() === null) await user.click(card('a2'));
+      expect(drawer()).not.toBeNull();
+      click(el);
+      expect(drawer(), el.outerHTML).not.toBeNull();
+    }
+    // An anchor with no href, a plain div, and a heading with tabindex are empty space.
+    const empties = make({ 'a#2': '', 'div#10': '', 'h3#1': 'tabindex=-1', 'h1#1': 'tabindex=0' });
+    for (const el of empties) {
+      click(el);
+      expect(drawer(), el.outerHTML).toBeNull();
+      await user.click(card('a2'));
+    }
+  });
+
+  it('a click on the background of a region (a section with no action in the click path) closes the drawer', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a2'));
+    click(screen.getByTestId('region-bg'));
+    expect(drawer()).toBeNull();
+  });
+
+  it('a heading that cannot be focused by a click, with focus in the drawer: the drawer is removed and focus is on the card; one the click focused keeps focus', async () => {
+    const user = userEvent.setup();
+    page();
+    card('a4').focus();
+    await user.keyboard('{Enter}');
+    click(heading());
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(card('a4'));
+    // A browser focuses a tabindex="-1" heading that is clicked, and that placed focus stays (the card is not taken back).
+    await user.click(card('a4'));
+    heading().focus();
+    click(heading());
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('Click on another card: the drawer stays open and shows the other agent', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a1'));
+    await user.click(card('a4'));
+    expect(drawer()!.dataset.agent).toBe('a4');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('Pan does not close: a press that moves more than 4 px, released, and the click that ends it, leave the drawer open for the same agent', async () => {
+    stubLayout();
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a1'));
+    const ptr = (type: string, x: number, y: number) =>
+      fireEvent(stage(), new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, button: 0 }));
+    ptr('pointerdown', 300, 300);
+    ptr('pointermove', 260, 300);
+    expect(viewport().scrollLeft).toBe(40);
+    ptr('pointerup', 260, 300);
+    click(stage());
+    expect(drawer()!.dataset.agent).toBe('a1');
+    // The next click is an ordinary one again.
+    click(stage());
+    expect(drawer()).toBeNull();
+  });
+
+  it('Zoom and language controls keep it open: Zoom in, the "ID" option, and the theme toggle leave the drawer open for the same agent, in Bahasa Indonesia', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a2'));
+    await user.click(screen.getByTestId('zoom-in'));
+    expect(crewZoom.get()).toBeGreaterThan(1);
+    expect(drawer()!.dataset.agent).toBe('a2');
+    await user.click(screen.getByRole('button', { name: /^ID:/ }));
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(drawer()!.querySelector('.sw-detail__eyebrow')!.textContent).toBe(id['detail.title']);
+    await user.click(document.querySelector('.sw-theme')!);
+    expect(drawer()!.dataset.agent).toBe('a2');
+    await user.click(screen.getByTestId('zoom-fit'));
+    expect(drawer()!.dataset.agent).toBe('a2');
+  });
+
+  it('the zoom group, the language group, and the theme toggle carry no marker: the general action rule keeps the drawer open for them', () => {
+    const { container } = page();
+    expect(container.querySelectorAll('[data-keeps-drawer]')).toHaveLength(0);
+    expect(screen.getByTestId('crew-zoom').hasAttribute('data-keeps-drawer')).toBe(false);
+    expect(document.querySelector('.sw-lang')!.hasAttribute('data-keeps-drawer')).toBe(false);
+    expect(document.querySelector('.sw-theme')!.hasAttribute('data-keeps-drawer')).toBe(false);
+  });
+
+  describe('with the change switcher', () => {
+    const store = (): Store => createStore({ initial: switcherState(), schedule: (cb) => cb() });
+    function Dashboard({ store: st, source }: { store: Store; source: Selection }) {
+      const { state, id } = useSelected(st, source);
+      return (
+        <>
+          <ChangeSwitcher store={st} source={source} />
+          <CrewCanvasView state={state} changeId={id} />
+        </>
+      );
+    }
+    const option = (changeId: string) => screen.getAllByTestId('change-option').find((o) => o.dataset.change === changeId)!;
+
+    it('Click on a change in the switcher: the drawer stays open for an agent still shown, and closes when the agent leaves the canvas', async () => {
+      const user = userEvent.setup();
+      const source = createSelection();
+      render(<Dashboard store={store()} source={source} />);
+      await user.click(option('add-auth'));
+      expect(card('a1')).toBeDefined();
+      // The orchestrator is shown for every change: the drawer stays open, and the click chose the change.
+      await user.click(card('main'));
+      expect(drawer()!.dataset.agent).toBe('main');
+      await user.click(option('add-billing'));
+      expect(source.pinned.get()).toBe('add-billing');
+      expect(drawer()!.dataset.agent).toBe('main');
+      expect(card('a1')).toBeUndefined();
+      // An agent of the shown change stays open when the shown change is chosen again, and leaves with its change.
+      await user.click(card('b1'));
+      expect(drawer()!.dataset.agent).toBe('b1');
+      await user.click(option('add-billing'));
+      expect(drawer()!.dataset.agent).toBe('b1');
+      await user.click(option('add-auth'));
+      expect(source.pinned.get()).toBe('add-auth');
+      await waitFor(() => expect(drawer()).toBeNull());
+      expect(card('b1')).toBeUndefined();
+    });
+  });
+
+  it('Selecting text does not close: a click that ends a selection leaves the drawer open, and the next plain click closes it', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a2'));
+    const text = screen.getByTestId('stream-text');
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    expect(sel.isCollapsed).toBe(false);
+    click(text);
+    expect(drawer()!.dataset.agent).toBe('a2');
+    sel.removeAllRanges();
+    click(text);
+    expect(drawer()).toBeNull();
+  });
+
+  it('Unsent note kept: with text in the note box the drawer stays open and the box keeps its text; with the box empty it closes', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a2'));
+    note().value = 'check the tests';
+    click(stage());
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(note().value).toBe('check the tests');
+    note().value = '';
+    click(stage());
+    expect(drawer()).toBeNull();
+  });
+
+  it('Keyboard activation outside: a click with detail 0, and Enter on a focused button outside, leave the drawer open while the button\'s action runs', async () => {
+    const action = vi.fn();
+    const user = userEvent.setup();
+    page(action);
+    await user.click(card('a2'));
+    click(stage(), 0);
+    expect(drawer()!.dataset.agent).toBe('a2');
+    outsideBtn().focus();
+    await user.keyboard('{Enter}');
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(drawer()!.dataset.agent).toBe('a2');
+  });
+
+  it('a click on something inside the drawer never closes it', async () => {
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a2'));
+    click(drawer()!.querySelector('h3')!);
+    click(drawer()!);
+    expect(drawer()!.dataset.agent).toBe('a2');
+  });
+
+  it('Narrow sheet unchanged: a click on the page behind the sheet does not close it, and no listener is added', async () => {
+    stubNarrowWindow(true);
+    const add = vi.spyOn(document, 'addEventListener');
+    const user = userEvent.setup();
+    page();
+    card('a2').focus();
+    await user.keyboard('{Enter}');
+    expect(drawer()!.dataset.mode).toBe('sheet');
+    click(stage());
+    click(heading());
+    expect(drawer()!.dataset.agent).toBe('a2');
+    expect(add.mock.calls.filter(([type]) => type === 'click')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Close agent details' }));
+    expect(drawer()).toBeNull();
+  });
+
+  it('the listener lives only while the wide drawer is open: added on open, removed on close, on a mode change to the sheet, and on unmount', async () => {
+    const setNarrow = stubNarrowWindow(false);
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const clicks = (spy: typeof add) => spy.mock.calls.filter(([type]) => type === 'click');
+    const user = userEvent.setup();
+    const { unmount } = page();
+    expect(clicks(add)).toHaveLength(0);
+    await user.click(card('a2'));
+    await waitFor(() => expect(clicks(add)).toHaveLength(1));
+    const fn = clicks(add)[0]![1];
+    click(stage());
+    expect(drawer()).toBeNull();
+    await waitFor(() => expect(clicks(remove).map(([, f]) => f)).toContain(fn));
+    // After close a later click does nothing: the drawer is already gone and nothing is listening.
+    const live = clicks(add).length - clicks(remove).length;
+    expect(live).toBe(0);
+    // Open again, narrow the window (the sheet needs no listener), widen it, and unmount.
+    await user.click(card('a3'));
+    await waitFor(() => expect(clicks(add)).toHaveLength(2));
+    setNarrow(true);
+    await waitFor(() => expect(clicks(add).length - clicks(remove).length).toBe(0));
+    setNarrow(false);
+    await waitFor(() => expect(clicks(add).length - clicks(remove).length).toBe(1));
+    unmount();
+    expect(clicks(add).length - clicks(remove).length).toBe(0);
+  });
+
+  it('Closing is instant: the drawer is gone as soon as the click is handled, with motion allowed or reduced', async () => {
+    for (const motion of ['no-preference', 'reduce'] as const) {
+      emulateReducedMotion(motion);
+      const user = userEvent.setup();
+      const { unmount } = page();
+      await user.click(card('a2'));
+      click(stage());
+      expect(drawer()).toBeNull();
+      unmount();
+    }
+    emulateReducedMotion('no-preference');
+  });
+
+  it('Replay, demo, and export: the drawer closes in the same way when the page is a recording', async () => {
+    replayActive.set(true);
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a2'));
+    click(stage());
+    expect(drawer()).toBeNull();
+  });
+
+  it('the Escape, close button, and cancel paths still return focus to the card and scroll it into view', async () => {
+    stubLayout();
+    const user = userEvent.setup();
+    page();
+    await user.click(card('a6'));
+    await user.click(screen.getByRole('button', { name: 'Close agent details' }));
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(card('a6'));
+    // The reveal runs for these paths: the last card, far right, is brought into the view.
+    expect(viewport().scrollLeft).toBeGreaterThan(0);
   });
 });
 
