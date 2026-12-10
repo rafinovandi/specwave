@@ -121,15 +121,16 @@
 
 ## 5. Tests (`specwave-frontend` for stage 1, `specwave-qa-engineer` for stage 4)
 
-- [ ] 5.1 Stage 1 test scope (moderate, TEST SCOPE). Run the web test files that import a changed module, found with `grep -rlE "CrewCanvas|crew-zoom|CanvasZoomBar|wireGeometry|HandoffSpark|state/view|icons" web/src --include=*.test.ts --include=*.test.tsx`. At planning time these are:
+- [x] 5.1 Stage 1 test scope (moderate, TEST SCOPE). Run the web test files that import a changed module, found with `grep -rlE "CrewCanvas|crew-zoom|CanvasZoomBar|wireGeometry|HandoffSpark|state/view|icons" web/src --include=*.test.ts --include=*.test.tsx`. At planning time these are:
   - `src/components/crew-zoom.test.ts` (new) and `CanvasZoomBar.test.tsx` (new);
   - `CrewCanvas.test.tsx`, `CrewCanvas.live.test.tsx`, `crew-perf.test.tsx`, and `crew-strings.test.ts`;
   - `HandoffSpark.test.tsx`, `WorkflowCard.test.tsx`, `StagePipeline.test.tsx`, and `ChangeSwitcher.test.tsx`;
   - `src/motion.test.tsx` and `src/keyboard.test.tsx`.
+  - Archive-time (2026-12-10, orchestrator): Stage 1 evidence above stands; PR #89 merged 192cbb6, CI green after the Linux pinch-zoom fix.
 
   Then run `pnpm --dir web lint` and `pnpm --dir web build`. There are no Go packages, golden sessions, or fixtures: the projection does not move, so there is no parity run. `internal/web` gets only `make build` and `make smoke`, for the embedded bundle and the CSP header. Verify: the counts per command are recorded here.
   - Stage 1 evidence 2026-12-10 (frontend; `make build` and `make smoke` for `internal/web` are left for the orchestrator, this run used `pnpm --dir web build` only): the 21 test files that import a changed module, run together: 21 files, all tests passed. Whole web suite `pnpm --dir web test`: 63 files, 1,404 tests; the only failure in one run was `replay.test.ts` "scrubs a 100k-event log" (209 ms against a 200 ms limit) while other agents loaded the machine, and it passed alone (112 of 112). `pnpm --dir web lint` ok (14 stylesheets, 74 source files); `pnpm exec tsc --noEmit` ok; `pnpm --dir web build` ok (js 171.9 KB, 55.2 KB gzip; export page 205.4 KB, one hashed script). No Go package, golden session, or fixture touched: no parity impact.
-- [ ] 5.2 Stage 4 by `specwave-qa-engineer`. Write `web/e2e/playwright.crew-canvas-zoom.config.ts`, `web/e2e/crew-canvas-zoom.setup.ts`, and `web/e2e/specs/crew-canvas-zoom.spec.ts`:
+- [x] 5.2 Stage 4 by `specwave-qa-engineer`. Write `web/e2e/playwright.crew-canvas-zoom.config.ts`, `web/e2e/crew-canvas-zoom.setup.ts`, and `web/e2e/specs/crew-canvas-zoom.spec.ts`:
   - sessions are built with `support/crew-sessions.ts` (the six-way fan-out plus a 20-agent session) and served by the real binary on a free port, never 4777, with a scratch store dir;
   - there is one `test()` per browser-visible scenario, titled "crew-canvas › <scenario>" exactly as in the delta spec, each WHEN and THEN a `test.step()` with a full-page screenshot;
   - the projects are 1280 light and dark, 400 light and dark (the layout changes: viewport cap and toolbar), and 1280 light with reduced motion for the `@motion` tests;
@@ -139,6 +140,7 @@
   - the "Nothing stored" test compares `localStorage`, `sessionStorage`, `document.cookie`, and `location.hash` before and after, and checks that no request is made during zoom;
   - the report goes to `<scratchpad>/crew-canvas-zoom-e2e/report/` with `open: never`;
   - `web/e2e/durations.json` is refreshed for the new config.
+  - Archive-time (2026-12-10, orchestrator): table delivered to user 2026-12-10; PR #89 merged 192cbb6, CI green after the Linux pinch-zoom fix.
 
   Not in e2e, each with the unit test that covers it instead:
   - Safari's `gesturestart` and `gesturechange` events: these configs run Chromium only. Covered by `CrewCanvas.zoom.test.tsx` ("Safari gestures zoom by their scale and are cancelled"). Stage 4 found that both other pinches do run in Chromium, so "Pinch zooms" is in e2e for them: the touch pinch as two CDP touch points (`Input.dispatchTouchEvent`) in a context with touch, and the trackpad pinch as `Input.synthesizePinchGesture`, which Chromium delivers as Ctrl-wheel events, as it does for a real trackpad.
@@ -268,8 +270,9 @@
     - Verdict line: stage 5 gate (moderate) round 0, `specwave-qa-engineer`, snapshot `0636ebc`: ship, no fix set. Accepted non-blocking note recorded without a code change: dashed (inferred) wire gaps nearly close at 25% zoom (`web/src/components/crew.css`, dash set in `CrewCanvas.tsx`), see note (1) under 7.1.
 - [ ] 7.3 Native-speaker review note for the six `crew.zoom.*` Indonesian strings, together with the row 35 review. Verify: a line here records whether they were reviewed or left for the release checklist.
   - Open: left for the release checklist together with the row 35 review (needs a native speaker).
-- [ ] 7.4 Deliver the commit message `<scratchpad>/crew-canvas-zoom-commit.txt` (`feat(web): zoom, pan, and fit the crew canvas`, 3 to 6 bullets naming `crew-canvas-zoom`, with no Co-Authored-By trailer, per the maintainer's rule), then the PR body `<scratchpad>/PR-<nn>-crew-canvas-zoom.md` with exactly the five sections. Show both raw. Verify: both files exist and are shown, and nothing is committed or pushed until the user says so.
+- [x] 7.4 Deliver the commit message `<scratchpad>/crew-canvas-zoom-commit.txt` (`feat(web): zoom, pan, and fit the crew canvas`, 3 to 6 bullets naming `crew-canvas-zoom`, with no Co-Authored-By trailer, per the maintainer's rule), then the PR body `<scratchpad>/PR-<nn>-crew-canvas-zoom.md` with exactly the five sections. Show both raw. Verify: both files exist and are shown, and nothing is committed or pushed until the user says so.
   - Open: the commit message and PR body files are written and the commit is amended; ticked after the PR run (needs the PR run).
+  - Archive-time (2026-12-10, orchestrator): PR run done, PR #89 merged 192cbb6, CI green after the Linux pinch-zoom fix.
 
 ## Workflow follow-up
 
