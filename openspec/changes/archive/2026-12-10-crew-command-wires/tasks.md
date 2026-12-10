@@ -288,6 +288,7 @@
 
 ## Workflow follow-up
 
+- Archive (2026-12-10): merged as #99 and archived with row 59 `agent-detail-drawer` (#100); push, PR, merge and archive are done. Rows 58 and 59 used one combined final gate (e2e once, security VERDICT: pass once) by user decision 2026-12-10. Tasks 5.1 to 5.5 stay open: skipped by user decision, never run.
 - Finalize (2026-12-10): gates returned ship and security VERDICT: pass; `pnpm --dir web test` 70 files passed, 1681 passed, 1 skipped; `pnpm --dir web lint` ok; `openspec validate crew-command-wires --strict` valid. Still open after this commit: push, PR, CI run (skipped by user decision), merge, archive, cleanup. `make smoke` replaced by the hand check under 4.4.
 
 - Row 58 is in `openspec/ROADMAP.md`, after row 57 (done 2026-12-10).
