@@ -2,18 +2,32 @@
 // (ARCHITECTURE §12). main.tsx starts the driver once at load; tests build
 // their own stores with createStore and startLive.
 import { setConfiguredLang } from '../i18n';
+import { rebuildPrompt, trackPrompts } from './command';
+import { feedHandoffs, handoffs } from './handoffQueue';
 import { createObservable } from './observable';
 import { replayActive, replayRequest, startReplay } from './replay';
 import { createStore } from './store';
 import { rebuildPauseNotices, steerEnabled, steerFlag, trackPauseNotices } from './steer';
 import { startLive, type Live } from './stream';
 import { clearToken, takeToken } from './token';
-import type { Connection } from './types';
+import type { Connection, CrewEvent } from './types';
 
 export const liveStore = createStore();
 export const connection = createObservable<Connection>({ state: 'loading', reason: '' });
 // Reads the reason of an expired pause from the events as they pass (steer.ts), for the card and panel notice.
 trackPauseNotices(liveStore);
+// The latest user prompt for the command panel, read the same way (FR-45); a notice, not state.
+trackPrompts(liveStore);
+// Hand-offs for messages, starts, and finishes, for the live, replay, and export drivers alike (FR-43).
+const handoffFeed = feedHandoffs(liveStore, handoffs);
+
+/** What a replay seek rebuilds: the notices read from events as they pass, which a replace does not show an observer. */
+export function onReplaySeek(shown: readonly CrewEvent[]): void {
+  rebuildPauseNotices(shown);
+  rebuildPrompt(shown);
+  // A backward seek is a replace the feed does not see: nothing from before it may play after it.
+  handoffFeed.reset();
+}
 
 let live: Live | null = null;
 
@@ -76,6 +90,6 @@ export function startDashboardReplay(): boolean {
     connection.set({ state: 'offline', reason: 'no-token' });
     return true;
   }
-  void startReplay({ store: liveStore, token, speed, onConnection: handleConnection, onSeek: (shown) => rebuildPauseNotices(shown) });
+  void startReplay({ store: liveStore, token, speed, onConnection: handleConnection, onSeek: onReplaySeek });
   return true;
 }

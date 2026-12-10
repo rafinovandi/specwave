@@ -43,8 +43,9 @@ switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add
 `ChangeSwitcher` (listbox, arrows, Enter, type-ahead); `add-change-board` adds `ViewToggle` (crew or board view, in
 memory only, `state/view.ts`), `ChangeBoard` (four labelled lanes from the pure `laneOf` in `state/lanes.ts`, archived
 collapsed past 10) and `ChangeCard` (titles as text nodes); `add-message-stream` adds `MessageStream` (newest first,
-at most 150 in the DOM) and `HandoffSpark` (queued hand-offs played one at a time; under reduced motion announced
-instead); `add-approval-inbox-ui` adds `ApprovalInbox` (pending cards, Approve, inline Deny reason, decided list),
+at most 150 in the DOM) and `HandoffSpark` (queued hand-offs played one at a time inside the crew stage, walking the drawn wires card by card and
+lighting each card reached; under reduced motion announced instead); `crew-command-wires` adds `CommandPanel` (the latest
+prompt as a text node and the agents it started, status as word and icon; `state/command.ts`, memory only); `add-approval-inbox-ui` adds `ApprovalInbox` (pending cards, Approve, inline Deny reason, decided list),
 `AgentText` (bidi and format controls shown as visible U+ escapes, SEC-09), `RequestBadge`, and `state/approval.ts`
 (bearer header only); `add-worktree-labels` adds `WorktreeLabel` (short path, branch, the word "removed"; full path in
 the accessible name); `add-steer-composer-ui` adds `SteerComposer` and `SteerCardBadges`; `add-session-replay` adds
@@ -96,7 +97,8 @@ captured), pan by drag, Space+drag, scrollbars, touch; the `CanvasZoomBar` group
 
 WCAG 2.2 AA contrast, full keyboard operation, visible focus (global `:focus-visible` outline in
 `--focus`). A global `prefers-reduced-motion: reduce` rule zeroes transitions and animations, which
-also disables hand-off sparks; status changes go to an `aria-live` region instead. Axe must report
+also disables the hand-off walk and the card glow, and the command panel shows its final frame; hand-offs (starts and
+finishes included) and status changes go to an `aria-live` region instead. Prompt text is a text node only (SEC-09). Axe must report
 no serious issues (FR-84); every drag has a non-drag alternative (WCAG 2.5.7) and zoom and pan never animate (NFR-09); `web/e2e` runs Playwright + axe against `specwave serve`.
 
 ## Safety

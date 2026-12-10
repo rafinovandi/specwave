@@ -221,6 +221,19 @@ describe('MessageStream keyboard', () => {
     expect(h).toMatchObject({ id: eid(3), kind: 'msg.brief', from: 'main', to: 'explore-1' });
   });
 
+  it('mounting the list pushes no hand-off, and a message that arrives is pushed by the feed (live.ts), not the list', () => {
+    const { store, pushed } = setup();
+    feed(store, msgEvent(1, 'brief', { at: NOW() }));
+    expect(items()).toHaveLength(1);
+    expect(pushed).toHaveLength(0);
+  });
+
+  it('no longer renders the hand-off light or its live region (they are in the crew canvas)', () => {
+    load();
+    expect(screen.queryByTestId('handoff-spark')).toBeNull();
+    expect(screen.queryByTestId('stream-live')).toBeNull();
+  });
+
   it('describes each item by how to replay it', () => {
     load();
     const hint = document.getElementById(items()[0]!.getAttribute('aria-describedby')!)!;

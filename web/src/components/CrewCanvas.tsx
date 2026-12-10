@@ -3,16 +3,19 @@ import { t, tn, useLang } from '../i18n';
 import { liveStore } from '../state/live';
 import { scopeToChange, useSelected } from '../state/selection';
 import { get } from '../state/store';
-import { translation } from '../state/wireGeometry';
+import { handoffs, type HandoffQueue } from '../state/handoffQueue';
+import { translation } from '../state/wireWalk';
 import type { State } from '../state/types';
 import { AgentCard, cardName } from './AgentCard';
 import { lastMessageOf, newestPerReceiver } from './last-message';
 import { RunCard } from './RunCard';
 import { AgentDetail } from './AgentDetail';
 import { CanvasZoomBar } from './CanvasZoomBar';
+import { CommandPanel } from './CommandPanel';
 import { buildCrew, cardStatus, displayStatus, RUN_KEY_PREFIX } from './crew-model';
 import { EmptyState } from './EmptyState';
 import { fmt } from './format';
+import { HandoffSpark } from './HandoffSpark';
 import { AgentIcon, CrewIcon } from './icons';
 import { Region } from './Region';
 import { statusWord, type BadgeStatus } from './StatusBadge';
@@ -192,6 +195,8 @@ type ViewProps = {
   state: State;
   /** The selected change; "" is Unassigned. The canvas shows its agents, the agents with no change, and the orchestrator. null or omitted shows every change. */
   changeId?: string | null;
+  /** Where hand-offs play from and the command panel's light goes; default the dashboard's queue. */
+  queue?: HandoffQueue;
 };
 
 /**
@@ -201,7 +206,7 @@ type ViewProps = {
  * wires drawn from the measured card positions. It reads the projection and
  * writes nothing. The cards form a `tree` (arrow keys, Home, End, Enter).
  */
-export function CrewCanvasView({ state, changeId = null }: ViewProps) {
+export function CrewCanvasView({ state, changeId = null, queue = handoffs }: ViewProps) {
   // The counts, run labels, and card facts are worded here: re-render when the language changes.
   useLang();
   const crewTitle = t('crew.title');
@@ -419,9 +424,11 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
   return (
     <div class="sw-crew">
       <Region id="crew" index="05" title={crewTitle} className="sw-region--crew" meta={empty ? undefined : <CrewCounts {...counts} />}>
+        <CommandPanel state={state} queue={queue} />
         {empty ? (
           <div class="sw-canvas">
             <EmptyState id="crew" icon={<CrewIcon />} title={t('crew.empty')} hint={t('crew.hint')} region={crewTitle} />
+            <HandoffSpark queue={queue} />
           </div>
         ) : (
           <div
@@ -448,6 +455,7 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
                       />
                     ))}
                   </svg>
+                  <HandoffSpark queue={queue} />
                   <div class="sw-crew__tree" role="tree" aria-label={t('crew.tree')} onKeyDown={onKeyDown}>
                     {rootCard !== null && (
                       <div class="sw-crew__root" role="group" aria-label={t('crew.orchestrator')}>

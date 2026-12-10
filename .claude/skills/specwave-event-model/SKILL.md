@@ -39,7 +39,7 @@ chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `
 `model`. Absent keys are omitted, never empty. With capture off every content key `K` (`input`,
 `output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`, `file`) becomes
 `K_hash` + `K_len` in the adapter; `prompt_hash`/`prompt_len` are always present. `note` payloads
-always have `type`: `user_prompt`, `task_notification`, `skill`, `turn_end`, `notification`
+always have `type`: `user_prompt` (the dashboard's command panel reads it as it passes, memory only, not projected; FR-45, ADR-079), `task_notification`, `skill`, `turn_end`, `notification`
 (Claude Code events with no v0 kind, ADR-032), `version_warning`, `unmapped_skill` (stage detector), `unknown_event`,
 `invalid_identifier`, `decode_error`, `invalid_event`, and from ingest `queue_full`
 (`dropped`, `dropped_total`), `pipeline_error` (`stage`, `count`; one per stage per event or per open), `hook_oversize` (`limit`), `unknown_harness`

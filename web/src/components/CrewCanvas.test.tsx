@@ -7,6 +7,7 @@ import { setLang } from '../i18n';
 import { hydrate } from '../state/store';
 import { agent, change, group, sixWay, stateOf } from '../test/crew';
 import { emulateReducedMotion, loadStyles } from '../test/dom';
+import { createHandoffQueue } from '../state/handoffQueue';
 import { CrewCanvasView, wirePath } from './CrewCanvas';
 
 const cards = () => screen.queryAllByTestId('agent-card');
@@ -358,5 +359,63 @@ describe('wirePath', () => {
   it('is a straight line when the child is right below, and a curve when it is not below the parent', () => {
     expect(wirePath(100, 50, 100, 150)).toBe('M100 50V150');
     expect(wirePath(100, 50, 200, 60)).toMatch(/^M100 50C/);
+  });
+});
+
+// message-stream › Hand-off animation (Scrolled or zoomed canvas), command-panel › Accessible command panel (tasks 3.2, 4.2).
+describe('CrewCanvasView hand-off light and command panel', () => {
+  it('puts the light and its live region inside the crew stage, so the canvas clips and zooms them', () => {
+    render(<CrewCanvasView state={sixWay()} />);
+    const stage = screen.getByTestId('crew-canvas');
+    expect(stage.contains(screen.getByTestId('handoff-spark'))).toBe(true);
+    expect(stage.contains(screen.getByTestId('stream-live'))).toBe(true);
+    // The light is outside the tree, so the tree keeps its one tab stop and its items.
+    expect(screen.getByRole('tree').contains(screen.getByTestId('handoff-spark'))).toBe(false);
+  });
+
+  it('shows the command panel above the canvas, outside the zoom transform, and with an empty crew', () => {
+    const { unmount } = render(<CrewCanvasView state={sixWay()} />);
+    const panel = screen.getByTestId('command-panel');
+    expect(screen.getByTestId('crew-canvas').contains(panel)).toBe(false);
+    expect(screen.getByTestId('crew-viewport').contains(panel)).toBe(false);
+    expect(panel.compareDocumentPosition(screen.getByTestId('crew-viewport')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('command-empty')).toBeTruthy();
+    unmount();
+    render(<CrewCanvasView state={stateOf()} />);
+    expect(screen.getByTestId('command-panel')).toBeTruthy();
+    expect(screen.getByTestId('stream-live')).toBeTruthy();
+  });
+
+  it('Keyboard only: the command panel adds no tab stop, so the tree keeps exactly one', () => {
+    render(<CrewCanvasView state={sixWay()} />);
+    expect(screen.getByTestId('command-panel').querySelectorAll('[tabindex]')).toHaveLength(0);
+    expect(screen.getAllByRole('treeitem').filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(1);
+  });
+});
+
+describe('CrewCanvasView plays a hand-off along its own wires', () => {
+  it('Light follows the wire: a brief from the orchestrator walks the drawn wire and lights both cards', async () => {
+    stubBoxes();
+    const plays: { frames: Keyframe[]; duration: number }[] = [];
+    const proto = Element.prototype as unknown as { animate?: unknown };
+    const original = proto.animate;
+    proto.animate = function (frames: Keyframe[], o: { duration: number }) {
+      plays.push({ frames, duration: o.duration });
+      return { finished: new Promise<void>(() => undefined), cancel() {} };
+    };
+    try {
+      const queue = createHandoffQueue();
+      render(<CrewCanvasView state={sixWay()} queue={queue} />);
+      await waitFor(() => expect(wires().every((w) => (w.getAttribute('d') ?? '') !== '')).toBe(true));
+      queue.push({ id: 'h1', kind: 'msg.brief', from: 'main', to: 'a2', via: '', ts: 0 });
+      await waitFor(() => expect(plays).toHaveLength(1));
+      expect(plays[0]!.duration).toBe(700);
+      expect(plays[0]!.frames.length).toBeGreaterThanOrEqual(2);
+      const lit = [...document.querySelectorAll('[data-lit]')].map((el) => el.getAttribute('data-key'));
+      expect(lit).toContain('main');
+      await waitFor(() => expect(document.querySelector('[data-key="a2"]')?.getAttribute('data-lit')).toBe('brief'), { timeout: 2000 });
+    } finally {
+      proto.animate = original;
+    }
   });
 });

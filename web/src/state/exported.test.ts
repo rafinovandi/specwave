@@ -94,6 +94,49 @@ describe('startExport', () => {
     expect(store.getState().cursor).toBe(events[events.length - 1]!.id);
   });
 
+  it('Export opens at the end: plays no hand-off, and sets the content flag and the prompt as history', async () => {
+    const { exportContent, latestPrompt, trackPrompts } = await import('./command');
+    const { createHandoffQueue, feedHandoffs } = await import('./handoffQueue');
+    const store = createStore({ schedule: (cb) => queueMicrotask(cb) });
+    const queue = createHandoffQueue();
+    feedHandoffs(store, queue);
+    trackPrompts(store);
+    const events: CrewEvent[] = [
+      { id: '01', ts: '2026-03-01T10:00:00.000Z', session_id: 's', kind: 'note', agent: { id: 'main' }, payload: { type: 'user_prompt', prompt_len: 12 } },
+      { id: '02', ts: '2026-03-01T10:00:01.000Z', session_id: 's', kind: 'agent.spawn', agent: { id: 'qa', parent_id: 'main' }, payload: {} },
+      { id: '03', ts: '2026-03-01T10:00:02.000Z', session_id: 's', kind: 'msg.brief', agent: { id: 'main' }, payload: { from: 'main', to: 'qa', text: 'go' } },
+    ];
+    const driver = startExport({ content: false, events }, store);
+    expect(queue.size).toBe(0);
+    expect(exportContent.get()).toBe(false);
+    expect(latestPrompt.get()).toMatchObject({ id: '01', fresh: false, text: '', len: 12 });
+    // Played again, the same events animate by their recorded time.
+    driver.seek(0);
+    driver.step();
+    driver.step();
+    expect(queue.drain().map((h) => h.kind)).toEqual(['start']);
+    driver.seek(3);
+    exportContent.set(null);
+    latestPrompt.set(null);
+  });
+
+  it('a backward scrub in an export rebuilds the prompt', async () => {
+    const { latestPrompt, trackPrompts } = await import('./command');
+    const store = createStore({ schedule: (cb) => queueMicrotask(cb) });
+    trackPrompts(store);
+    const events: CrewEvent[] = [
+      { id: '01', ts: '2026-03-01T10:00:00.000Z', session_id: 's', kind: 'note', payload: { type: 'user_prompt', prompt: 'one' } },
+      { id: '02', ts: '2026-03-01T10:00:05.000Z', session_id: 's', kind: 'note', payload: { type: 'user_prompt', prompt: 'two' } },
+    ];
+    const driver = startExport({ content: true, events }, store);
+    expect(latestPrompt.get()?.text).toBe('two');
+    driver.seek(1);
+    expect(latestPrompt.get()).toMatchObject({ text: 'one', fresh: false });
+    driver.seek(0);
+    expect(latestPrompt.get()).toBeNull();
+    latestPrompt.set(null);
+  });
+
   it('an empty export shows the empty state', () => {
     const store = createStore({ schedule: (cb) => queueMicrotask(cb) });
     const driver = startExport({ content: false, events: [] }, store);

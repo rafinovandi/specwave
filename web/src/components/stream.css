@@ -1,4 +1,4 @@
-/* Message stream and hand-off spark (FR-42, FR-43). Tokens only. */
+/* Message stream (FR-42, FR-44). Tokens only. The hand-off light and card glow are in crew.css. */
 
 .sw-stream {
   list-style: none;
@@ -121,57 +121,6 @@
   line-height: 16px;
   font-weight: 600;
   color: var(--text-muted);
-}
-
-/* The spark: one element moved by the Web Animations API. */
-.sw-spark-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  pointer-events: none;
-}
-
-.sw-spark {
-  --kind: var(--primary);
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  border-radius: var(--radius-full);
-  background: var(--kind);
-  box-shadow: 0 0 0 3px var(--surface), var(--shadow-pop);
-}
-
-.sw-spark[data-kind='brief'] {
-  --kind: var(--kind-brief);
-}
-
-.sw-spark[data-kind='report'] {
-  --kind: var(--kind-report);
-}
-
-.sw-spark[data-kind='relay'] {
-  --kind: var(--kind-relay);
-}
-
-.sw-spark[data-kind='followup'] {
-  --kind: var(--kind-followup);
-}
-
-.sw-spark[data-kind='resume'] {
-  --kind: var(--kind-resume);
-}
-
-.sw-spark[data-kind='error'] {
-  --kind: var(--kind-error);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sw-spark-layer {
-    display: none;
-  }
 }
 
 @media (max-width: 560px) {

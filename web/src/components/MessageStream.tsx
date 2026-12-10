@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { feedHandoffs, handoffs, toHandoff, type HandoffQueue } from '../state/handoffQueue';
+import { handoffs, toHandoff, type HandoffQueue } from '../state/handoffQueue';
 import { useStoreState } from '../state/hooks';
 import { liveStore } from '../state/live';
 import { useSelected, type Selection } from '../state/selection';
@@ -9,7 +9,6 @@ import type { Store } from '../state/store';
 import type { Message } from '../state/types';
 import './stream.css';
 import { EmptyState } from './EmptyState';
-import { HandoffSpark } from './HandoffSpark';
 import { StreamIcon } from './icons';
 import { clock, kindWord } from './messageText';
 import { ArrowIcon, KindIcon, shortKind } from './messageIcons';
@@ -18,7 +17,7 @@ import { Region } from './Region';
 type Props = {
   /** Where messages come from; default is the dashboard's live store. */
   store?: Store;
-  /** Where hand-offs go to play; default is the dashboard's queue. */
+  /** Where a click or Enter on a message puts its hand-off to play again; default is the dashboard's queue. */
   queue?: HandoffQueue;
   /** The change whose messages show alone; "" is Unassigned. Default: the selection, with the Unassigned messages beside it (FR-25), else the change of the newest message (see defaultChange). */
   changeId?: string | undefined;
@@ -33,16 +32,15 @@ const HINT_ID = 'stream-replay-hint';
  * reports, relays, follow-ups, resumes, and errors, newest first, at most 150
  * in the DOM. Each shows its kind as a word and an icon, sender, receiver,
  * time, and the projection's body as text (SEC-09: no markup, no markdown).
- * Click or Enter on a message plays its hand-off again; arrow keys move
- * between messages. The hand-off spark itself is HandoffSpark.
+ * Click or Enter on a message plays its hand-off again (it bypasses the
+ * start and finish coalescing); arrow keys move between messages. New
+ * hand-offs come from the store's observed events (live.ts), and the light
+ * is played by HandoffSpark in the crew canvas.
  */
 export function MessageStream({ store = liveStore, queue = handoffs, changeId, source }: Props) {
   const title = t('stream.title');
   const state = useStoreState(store);
   const [focused, setFocused] = useState('');
-
-  // New messages in the store become hand-offs for HandoffSpark to play.
-  useEffect(() => feedHandoffs(store, queue), [store, queue]);
 
   const selected = useSelected(store, source).id;
   const change = changeId ?? selected ?? defaultChange(state);
@@ -136,7 +134,6 @@ export function MessageStream({ store = liveStore, queue = handoffs, changeId, s
           </ul>
         </>
       )}
-      <HandoffSpark queue={queue} />
     </Region>
   );
 }

@@ -3,9 +3,10 @@
 import { formatDateTime, t, type MessageKey } from '../i18n';
 import { isKind, shortKind } from './messageIcons';
 
-/** The word for a kind: from the catalog for the six kinds, else the kind as the log wrote it. */
+/** The word for a kind: from the catalog for the six message kinds, "Start" or "Finish" for an agent's start or finish, else the kind as the log wrote it. */
 export function kindWord(kind: string): string {
   const k = shortKind(kind);
+  if (k === 'start' || k === 'finish') return t(`handoff.kind.${k}` as MessageKey);
   return isKind(k) ? t(`stream.kind.${k}` as MessageKey) : kind;
 }
 

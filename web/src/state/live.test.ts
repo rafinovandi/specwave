@@ -50,6 +50,35 @@ describe('startDashboardLive (SEC-02, FR-83)', () => {
   });
 });
 
+// message-stream › Hand-off animation, command-panel › Latest prompt shown as text (tasks 2.4, 4.1): live.ts starts the
+// hand-off feed and the prompt tracker once, for the live, replay, and export drivers, whichever view is mounted.
+describe('the observers live.ts starts at load', () => {
+  const at = (n: number) => `01HZZZZZZZZZZZZZZZZZZZZZ${String(n).padStart(2, '0')}`;
+  const brief = { id: at(1), ts: new Date().toISOString(), kind: 'msg.brief', agent: { id: 'main' }, payload: { from: 'main', to: 'qa', text: 'go' } };
+
+  it('feeds exactly one hand-off per message, and one latest prompt', async () => {
+    const { liveStore, onReplaySeek } = await freshLive();
+    const { handoffs } = await import('./handoffQueue');
+    const { latestPrompt } = await import('./command');
+    liveStore.apply(brief);
+    expect(handoffs.size).toBe(1);
+    expect(handoffs.drain().map((h) => [h.kind, h.from, h.to])).toEqual([['msg.brief', 'main', 'qa']]);
+    liveStore.apply({ id: at(2), ts: new Date().toISOString(), session_id: 's', kind: 'note', agent: { id: 'main' }, payload: { type: 'user_prompt', prompt: 'hello', prompt_len: 5 } });
+    expect(latestPrompt.get()).toMatchObject({ text: 'hello', fresh: true });
+    // A replay seek rebuilds the prompt as history.
+    onReplaySeek([]);
+    expect(latestPrompt.get()).toBeNull();
+  });
+
+  it('plays nothing for a snapshot replace', async () => {
+    const { liveStore } = await freshLive();
+    const { handoffs } = await import('./handoffQueue');
+    const { fold } = await import('./store');
+    liveStore.replace(fold([brief]));
+    expect(handoffs.size).toBe(0);
+  });
+});
+
 // session-replay › Approval card in a replay (FR-72, SEC-07, task 3.2 hand-off):
 // replayActive is true from the moment the page knows it is a replay, also for
 // a replay link that carries no token.
