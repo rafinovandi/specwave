@@ -1,0 +1,51 @@
+{
+  "openspec_version": "2.3.0",
+  "captured": "2026-12-10",
+  "how": "openspec init --tools claude --scope project --no-animation --force in an empty git repository, with HOME and XDG_* pointing at an empty scratch directory and the default workflow profile (propose, explore, apply, update, sync, archive). Only directory names are recorded; no SKILL.md was read for this file.",
+  "roots": {
+    ".agents/skills": [
+      ".openspec-target",
+      "openspec",
+      "openspec-apply-change",
+      "openspec-archive-change",
+      "openspec-explore",
+      "openspec-propose",
+      "openspec-sync-specs",
+      "openspec-update-change"
+    ],
+    ".claude/skills": [
+      "openspec",
+      "openspec-apply-change",
+      "openspec-archive-change",
+      "openspec-explore",
+      "openspec-propose",
+      "openspec-sync-specs",
+      "openspec-update-change"
+    ]
+  },
+  "claude_skills_are_symlinks_to_agents_skills": true,
+  "global_scope_default": {
+    "how": "openspec init --tools claude --no-animation --force (no --scope flag, the 2.3.0 default) in an empty git repository with an empty HOME. The skills are installed under the home directory, nothing under the project; ~/.claude/skills holds symlinks to ~/.agents/skills. Names only.",
+    "roots": {
+      "~/.agents/skills": [
+        "openspec",
+        "openspec-apply-change",
+        "openspec-archive-change",
+        "openspec-explore",
+        "openspec-propose",
+        "openspec-sync-specs",
+        "openspec-update-change"
+      ],
+      "~/.claude/skills": [
+        "openspec",
+        "openspec-apply-change",
+        "openspec-archive-change",
+        "openspec-explore",
+        "openspec-propose",
+        "openspec-sync-specs",
+        "openspec-update-change"
+      ]
+    },
+    "project_skill_folders": []
+  }
+}

@@ -256,3 +256,101 @@ func TestEveryReadFieldExistsInEveryFixture_FR26(t *testing.T) {
 		}
 	}
 }
+
+// TestContractFieldTypes_FR26 is the stage 2 contract check with types: every
+// CLI field the decoders read is present with the JSON type they expect in
+// the recorded output of every version (1.11.0 through 2.3.0), and the
+// decoded values are the ones the file holds. A field that changes type in a
+// future release shows here first (the decoders would read it as zero).
+func TestContractFieldTypes_FR26(t *testing.T) {
+	type check struct {
+		file string
+		path []string // "[]" descends into the first element of an array
+		typ  string   // string, number, boolean, array, object
+	}
+	checks := []check{
+		{"list.json", []string{"changes", "[]", "name"}, "string"},
+		{"list.json", []string{"changes", "[]", "completedTasks"}, "number"},
+		{"list.json", []string{"changes", "[]", "totalTasks"}, "number"},
+		{"list.json", []string{"changes", "[]", "status"}, "string"},
+		{"list.json", []string{"root", "path"}, "string"},
+		{"list-no-root.json", []string{"status", "[]", "code"}, "string"},
+		{"list-no-root.json", []string{"status", "[]", "severity"}, "string"},
+		{"list-no-root.json", []string{"status", "[]", "message"}, "string"},
+		{"status-all.json", []string{"changes", "[]", "changeName"}, "string"},
+		{"status-all.json", []string{"changes", "[]", "schemaName"}, "string"},
+		{"status-all.json", []string{"changes", "[]", "isComplete"}, "boolean"},
+		{"status-all.json", []string{"changes", "[]", "applyRequires"}, "array"},
+		{"status-all.json", []string{"changes", "[]", "artifacts"}, "array"},
+		{"status-all.json", []string{"changes", "[]", "artifacts", "[]", "id"}, "string"},
+		{"status-all.json", []string{"changes", "[]", "artifacts", "[]", "status"}, "string"},
+		{"status-all.json", []string{"changes", "[]", "artifacts", "[]", "requires"}, "array"},
+		{"status-all-empty.json", []string{"changes"}, "array"},
+		{"status-change-add-billing.json", []string{"changeName"}, "string"},
+		{"status-change-add-billing.json", []string{"artifacts"}, "array"},
+	}
+	typeOf := func(v any) string {
+		switch v.(type) {
+		case string:
+			return "string"
+		case float64:
+			return "number"
+		case bool:
+			return "boolean"
+		case []any:
+			return "array"
+		case map[string]any:
+			return "object"
+		}
+		return "null"
+	}
+	for _, v := range versions(t) {
+		t.Run(v, func(t *testing.T) {
+			for _, c := range checks {
+				var cur any
+				if err := json.Unmarshal(fixture(t, v, c.file), &cur); err != nil {
+					t.Fatalf("%s: %v", c.file, err)
+				}
+				for _, step := range c.path {
+					if step == "[]" {
+						arr, _ := cur.([]any)
+						if len(arr) == 0 {
+							cur = nil
+							break
+						}
+						cur = arr[0]
+						continue
+					}
+					m, _ := cur.(map[string]any)
+					cur = m[step]
+				}
+				if got := typeOf(cur); got != c.typ {
+					t.Errorf("%s %v: type %s, want %s", c.file, c.path, got, c.typ)
+				}
+			}
+			// missingDeps is read on blocked artifacts only.
+			var doc struct {
+				Changes []struct {
+					Artifacts []map[string]any `json:"artifacts"`
+				} `json:"changes"`
+			}
+			if err := json.Unmarshal(fixture(t, v, "status-all.json"), &doc); err != nil {
+				t.Fatal(err)
+			}
+			blocked := 0
+			for _, c := range doc.Changes {
+				for _, a := range c.Artifacts {
+					if a["status"] == "blocked" {
+						blocked++
+						if _, ok := a["missingDeps"].([]any); !ok {
+							t.Errorf("blocked artifact %v has no missingDeps array", a["id"])
+						}
+					}
+				}
+			}
+			if blocked == 0 {
+				t.Error("fixture has no blocked artifact")
+			}
+		})
+	}
+}

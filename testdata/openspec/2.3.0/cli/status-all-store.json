@@ -1,0 +1,112 @@
+{
+  "changes": [
+    {
+      "changeName": "store-chg",
+      "schemaName": "spec-driven",
+      "planningHome": {
+        "kind": "repo",
+        "root": "/work/store-team",
+        "changesDir": "/work/store-team/openspec/changes",
+        "defaultSchema": "spec-driven"
+      },
+      "changeRoot": "/work/store-team/openspec/changes/store-chg",
+      "artifactPaths": {
+        "proposal": {
+          "outputPath": "proposal.md",
+          "resolvedOutputPath": "/work/store-team/openspec/changes/store-chg/proposal.md",
+          "existingOutputPaths": []
+        },
+        "specs": {
+          "outputPath": "specs/**/*.md",
+          "resolvedOutputPath": "/work/store-team/openspec/changes/store-chg/specs/**/*.md",
+          "existingOutputPaths": []
+        },
+        "design": {
+          "outputPath": "design.md",
+          "resolvedOutputPath": "/work/store-team/openspec/changes/store-chg/design.md",
+          "existingOutputPaths": []
+        },
+        "tasks": {
+          "outputPath": "tasks.md",
+          "resolvedOutputPath": "/work/store-team/openspec/changes/store-chg/tasks.md",
+          "existingOutputPaths": []
+        }
+      },
+      "isPlanningComplete": false,
+      "isComplete": false,
+      "applyRequires": [
+        "tasks"
+      ],
+      "nextSteps": [
+        "Run openspec instructions proposal --change \"store-chg\" --store team --json before writing that artifact."
+      ],
+      "actionContext": {
+        "mode": "repo-local",
+        "sourceOfTruth": "repo",
+        "planningArtifacts": [
+          "proposal",
+          "specs",
+          "design",
+          "tasks"
+        ],
+        "linkedContext": [],
+        "allowedEditRoots": [
+          "/work/demo",
+          "/work/store-team"
+        ],
+        "requiresAffectedAreaSelection": false,
+        "constraints": [
+          "Change artifacts live in store 'team' (/work/store-team). Implementation edits go in /work/demo, the project on the current path that declares this store; ask the user before editing any other repository."
+        ]
+      },
+      "artifacts": [
+        {
+          "id": "proposal",
+          "outputPath": "proposal.md",
+          "status": "ready",
+          "requires": []
+        },
+        {
+          "id": "specs",
+          "outputPath": "specs/**/*.md",
+          "status": "blocked",
+          "requires": [
+            "proposal"
+          ],
+          "missingDeps": [
+            "proposal"
+          ]
+        },
+        {
+          "id": "design",
+          "outputPath": "design.md",
+          "status": "blocked",
+          "requires": [
+            "proposal"
+          ],
+          "missingDeps": [
+            "proposal"
+          ]
+        },
+        {
+          "id": "tasks",
+          "outputPath": "tasks.md",
+          "status": "blocked",
+          "requires": [
+            "specs",
+            "design"
+          ],
+          "missingDeps": [
+            "specs",
+            "design"
+          ]
+        }
+      ]
+    }
+  ],
+  "root": {
+    "path": "/work/store-team",
+    "source": "declared",
+    "store_id": "team"
+  }
+}

@@ -370,14 +370,14 @@ func (p *Poller) cycle(ctx context.Context) {
 	}
 	p.mu.Lock()
 	p.setStatusLocked(Status{State: StateAvailable, Version: p.version, Notice: p.notice})
-	gone, root := p.syncLocked(sres, lres)
+	gone, root, outside := p.syncLocked(sres, lres)
 	p.mu.Unlock()
 	if len(gone) == 0 {
 		return
 	}
-	// The archive listing runs without p.mu: a slow or hung directory must
-	// not block Status or Stop.
-	archived, ok := p.listArchive(ctx, root)
+	// The archive listing runs without p.mu: a slow or hung directory (or
+	// CLI) must not block Status or Stop.
+	archived, ok := p.listArchive(ctx, root, outside)
 	if !ok {
 		return
 	}
@@ -517,8 +517,11 @@ type syncPayload struct {
 // syncLocked diffs the CLI's view against the last emitted one and emits a
 // change.sync for each change that differs. It returns the changes that left
 // the CLI's list (sorted) and the root to look for them under; the caller
-// lists the archive directory for them outside the lock.
-func (p *Poller) syncLocked(sres StatusResult, lres ListResult) (gone []string, root string) {
+// lists the archive for them outside the lock. outside is true when that root
+// is not the session directory or an ancestor (a registered store): the
+// caller then asks the CLI for the archived names instead of reading a
+// directory.
+func (p *Poller) syncLocked(sres StatusResult, lres ListResult) (gone []string, root string, outside bool) {
 	statuses := map[string]ChangeStatus{}
 	for _, c := range sres.Changes {
 		statuses[c.Name] = c
@@ -575,10 +578,11 @@ func (p *Poller) syncLocked(sres StatusResult, lres ListResult) (gone []string, 
 		}
 	}
 	if len(gone) == 0 {
-		return nil, ""
+		return nil, "", false
 	}
 	sort.Strings(gone)
-	return gone, safeRoot(firstNonEmpty(lres.RootPath, sres.RootPath), p.o.Cwd)
+	root, outside = safeRoot(firstNonEmpty(lres.RootPath, sres.RootPath), p.o.Cwd)
+	return gone, root, outside
 }
 
 // secret reports whether name looks like a secret; a failing check counts as
@@ -617,13 +621,18 @@ func (p *Poller) resolveGoneLocked(gone []string, archived map[string]bool) {
 	}
 }
 
-// listArchive lists the archive directory under root. It gives up when ctx
-// ends or after the CLI timeout (a hung network mount), leaving the listing
-// goroutine to finish on its own; a new listing does not start while that one
-// is still running. ok is false when the cycle must not count the changes as
-// missing (cancelled, or a listing still running). A listing that fails
-// returns an empty set with ok true.
-func (p *Poller) listArchive(ctx context.Context, root string) (archived map[string]bool, ok bool) {
+// listArchive lists the archived change ids: the names of the archive
+// directory under root, or, when outside is true (the CLI's root is not the
+// session directory or an ancestor, so a registered store), the names of
+// `openspec list --archived --json`, never a directory outside the session
+// (FR-24, ADR-082). It gives up when ctx ends or after the CLI timeout (a
+// hung network mount or CLI), leaving the listing goroutine to finish on its
+// own; a new listing does not start while that one is still running. ok is
+// false when the cycle must not count the changes as missing (cancelled,
+// timed out, or a listing still running). A listing that fails otherwise
+// (a CLI without `--archived`, bad JSON, oversized output) returns an empty
+// set with ok true and never changes the poller's status.
+func (p *Poller) listArchive(ctx context.Context, root string, outside bool) (archived map[string]bool, ok bool) {
 	if !p.listing.CompareAndSwap(false, true) {
 		return nil, false
 	}
@@ -640,7 +649,11 @@ func (p *Poller) listArchive(ctx context.Context, root string) (archived map[str
 					res = result{err: errors.New("archive listing panicked")}
 				}
 			}()
-			res.names, res.err = p.o.ListDirs(archiveDir(root))
+			if outside {
+				res.names, res.err = p.archivedFromCLI(ctx)
+			} else {
+				res.names, res.err = p.o.ListDirs(archiveDir(root))
+			}
 		}()
 		// Clear the flag before handing the result over: a receiver that
 		// returns and starts the next cycle must find the listing finished,
@@ -654,6 +667,9 @@ func (p *Poller) listArchive(ctx context.Context, root string) (archived map[str
 	case res := <-ch:
 		if res.err != nil {
 			p.o.Logger.Debug("openspec archive listing failed", "err", res.err)
+			if errors.Is(res.err, ErrTimeout) || errors.Is(res.err, context.DeadlineExceeded) {
+				return nil, false
+			}
 			return nil, true
 		}
 		return ArchivedIDs(res.names), true
@@ -663,6 +679,19 @@ func (p *Poller) listArchive(ctx context.Context, root string) (archived map[str
 		p.o.Logger.Debug("openspec archive listing timed out")
 		return nil, false
 	}
+}
+
+// archivedFromCLI runs `openspec list --archived --json` under the same
+// runner limits as every other command (cwd, timeout, output cap,
+// environment) and returns the names marked archived. A CLI that does not
+// know the flag exits non-zero: that is an error here, which the caller reads
+// as an empty set.
+func (p *Poller) archivedFromCLI(ctx context.Context) ([]string, error) {
+	out, err := p.run(ctx, "list", "--archived", "--json")
+	if err != nil {
+		return nil, err
+	}
+	return DecodeArchived(out)
 }
 
 // reportBadNameLocked emits one note per change name that is not a valid

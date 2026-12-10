@@ -24,6 +24,7 @@ import (
 	"github.com/santekno/specwave/internal/api"
 	"github.com/santekno/specwave/internal/brand"
 	"github.com/santekno/specwave/internal/doctor"
+	"github.com/santekno/specwave/internal/enrich/openspec"
 )
 
 // snapshot records every entry under dir with its mode, size, and
@@ -346,7 +347,7 @@ func wiredHome(t *testing.T, hooksFile string) string {
 	return home
 }
 
-var goodVersions = map[string]string{"claude": "2.1.333 (Claude Code)\n", doctor.OpenSpecCLI: "2.2.0\n"}
+var goodVersions = map[string]string{"claude": "2.1.333 (Claude Code)\n", doctor.OpenSpecCLI: openspec.Policy.Latest + "\n"}
 
 // TestDoctorAllPass covers the spec scenario "All checks pass": one passing
 // line per check and exit 0 (FR-05). With the same set-up it covers the
@@ -378,6 +379,12 @@ func TestDoctorAllPass(t *testing.T) {
 	if okLines != 6 || !strings.Contains(out, "all 6 checks passed") {
 		t.Errorf("want 6 passing lines:\n%s", out)
 	}
+	// The OpenSpec line names the one policy range and the tested version
+	// (support-openspec-2-3, ADR-082).
+	p := openspec.Policy
+	if want := "ok    " + doctor.NameOpenSpec + ": OpenSpec " + p.Latest + " (supported " + p.Range() + ", tested with " + p.Latest + ")\n"; !strings.Contains(out, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, out)
+	}
 
 	// An unrecognised OpenSpec version, with every other check passing, is
 	// a warning that the pipeline may be incomplete and is not counted as a
@@ -390,6 +397,27 @@ func TestDoctorAllPass(t *testing.T) {
 	for _, want := range []string{"\nwarn  " + doctor.NameOpenSpec + ": ", "pipeline may be incomplete", "\nall 6 checks passed, 1 with a warning\n"} {
 		if !strings.Contains("\n"+out, want) {
 			t.Errorf("unknown OpenSpec version: stdout lacks %q:\n%s", want, out)
+		}
+	}
+	// A version newer than the tested minor and one below the floor warn
+	// and exit 0 (cli-diagnostics "Newer than tested", "Below the floor");
+	// only the floor warning carries the install fix.
+	for _, tc := range []struct{ out, has, fix string }{
+		{"2.4.0\n", "OpenSpec 2.4.0 is newer than the range this build is tested with (supported " + openspec.Policy.Range(), ""},
+		{"1.10.0\n", "OpenSpec 1.10.0 is older than 1.11", "\n      fix: " + doctor.OpenSpecInstall + "\n"},
+	} {
+		installFakes(t, map[string]string{"claude": goodVersions["claude"], doctor.OpenSpecCLI: tc.out}, true)
+		code, out, errOut = runCmdEnv(t, dir, environ, "doctor")
+		if code != exitOK {
+			t.Errorf("OpenSpec %q: exit %d, want 0\n%s%s", tc.out, code, out, errOut)
+		}
+		for _, want := range []string{"\nwarn  " + doctor.NameOpenSpec + ": " + tc.has, "\nall 6 checks passed, 1 with a warning\n"} {
+			if !strings.Contains("\n"+out, want) {
+				t.Errorf("OpenSpec %q: stdout lacks %q:\n%s", tc.out, want, out)
+			}
+		}
+		if got := strings.Contains(out, "fix: "); got != (tc.fix != "") || !strings.Contains(out, tc.fix) {
+			t.Errorf("OpenSpec %q: fix lines wrong, want %q:\n%s", tc.out, tc.fix, out)
 		}
 	}
 	// Both runs read the plugin's hooks file and registry and edited

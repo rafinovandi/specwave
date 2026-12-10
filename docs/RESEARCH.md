@@ -37,13 +37,17 @@ Three findings change the original plan:
 
 | Item | State (Nov 2026) | Tag |
 |---|---|---|
-| Latest release | **2.2.0** (24 Nov 2026): a `/openspec` skill router that picks the right OpenSpec skill from a plain-language request | verified |
+| Latest release | **2.3.0** (2 Dec 2026): lifecycle actions (`openspec lifecycle actions --json`, agent instructions, not read by Specwave; release notes read 10 Dec 2026) | verified |
+| 2.3.0 against 2.2.0 | `list --json`, `status --all --json`, `status --change <id> --json`, the missing-change error and `list --json` outside a project are field-for-field equal to 2.2.0 (only `lastModified`, one error sentence, and task descriptions differ); skill directory names unchanged. Recorded 10 Dec 2026 from the real CLI (`testdata/openspec/2.3.0/`, `support-openspec-2-3`) | verified |
+| Stores (2.3.0) | A registered store is read with `store:` in `openspec/config.yaml` or `--store <id>`: `list --json` then reports `root.source` `declared`, `root.store_id`, and a `root.path` outside the project. Probed on 2.3.0, 10 Dec 2026; the 1.11.0 and 1.17.0 recordings print the same fields, and `list --archived --json` exists from 1.17.0 (1.11.0 exits 1 with `unknown option '--archived'`), recorded 10 Dec 2026 | verified |
+| Release that introduced stores | Which release first shipped stores is not established; 1.11.0 already prints store roots | reported |
+| 2.2.0 | (24 Nov 2026): a `/openspec` skill router that picks the right OpenSpec skill from a plain-language request | verified |
 | 2.1.0 / 2.1.1 (17, 19 Nov) | Global skills by default for new repos (`~/.agents/skills`, symlinked to `~/.claude/skills`); 2.1.1 no longer needs Git/GitHub to install skills | verified |
 | 2.0.0 (11 Nov) | Skills moved to `.agents/skills/`; **`/opsx:*` removed** (`/opsx:propose` → `/openspec-propose`, `$openspec-propose` in Codex) | verified |
 | License | **MIT** | verified |
 | Popularity | ~75.9k GitHub stars, ~5.2k forks | reported |
 | Built-in dashboard | `openspec view`: a one-shot terminal summary that prints and exits. Shows task progress and artifact status per change | verified |
-| Machine-readable state | `openspec status --change <id> --json` (artifact graph with `done / ready / blocked`, `requires`, `missingDeps`); `openspec status --all --json` (since 1.11.0); `openspec list --json` (`totalTasks`, `completedTasks`, `status`). Output recorded 30 Nov 2026 from CLI 1.11.0, 1.17.0, and 2.2.0 (`testdata/openspec/<version>/cli/`, `add-openspec-reconciler`): `status --all --json` is identical across the three once `nextSteps` is ignored, and `list --json` differs only in `lastModified`. `openspec --version` prints plain text | verified |
+| Machine-readable state | `openspec status --change <id> --json` (artifact graph with `done / ready / blocked`, `requires`, `missingDeps`); `openspec status --all --json` (since 1.11.0, release notes of 26 Aug 2026 read 10 Dec 2026 **[verified]**); `openspec list --json` (`totalTasks`, `completedTasks`, `status`). Output recorded 30 Nov 2026 from CLI 1.11.0, 1.17.0, and 2.2.0 (`testdata/openspec/<version>/cli/`, `add-openspec-reconciler`): `status --all --json` is identical across the three once `nextSteps` is ignored, and `list --json` differs only in `lastModified`. `openspec --version` prints plain text | verified |
 | Extension points | Custom schemas in `openspec/schemas/`, `openspec schema fork`, profiles, user skills in `.agents/skills/` | verified |
 | Official UI roadmap | **None.** Issue #1525 (a local `openspec dashboard` server) is open without a maintainer reply | verified |
 
@@ -117,7 +121,7 @@ The "parallel session manager" category is consolidating: Vibe Kanban is sunsett
 Installed and inspected on 28 Nov 2026:
 
 - `openspecui` on npm is **17.0.0**. Its README restricts support to OpenSpec CLI **`>=1.17.0 <1.18.0`** and blocks other versions by default (with a per-session skip option). **[verified]**
-- `@fission-ai/openspec` on npm is **2.2.0**. **[verified]**
+- `@fission-ai/openspec` on npm was **2.2.0** on 30 Nov 2026 and is **2.3.0** (released 2 Dec 2026), checked 10 Dec 2026. **[verified]**
 - `openspecui` depends on `better-sqlite3`, a native addon. On macOS arm64 with Node 20 no prebuilt binary was available and the source build failed until the toolchain was repaired. **[verified, single machine]**
 
 Two lessons for Specwave: read state only through the public CLI JSON contract so that upstream releases do not lock users out, and ship **zero native dependencies** so that installation never invokes a compiler.
@@ -357,7 +361,7 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 - Whether later Claude Code releases keep the `AI_AGENT=claude-code_<ver>_harness` variable in the command-hook environment. It is not in the hooks reference (recorded on 2.1.332, §5.1), yet FR-14 depends on it; re-check when the tested version in TRD §9 moves.
 - Five `tool_input` keys used for the activity summary (`file_path`, `notebook_path`, `url`, `pattern`, `path`) are known only from the hooks reference; record an `Edit`, `Write`, `Read`, `Grep`, and `WebFetch` call to confirm them (§5.1).
 - ~~Whether the forwarder path gives the same dashboard state as the HTTP path for one recorded session~~: yes. The 34 recorded 2.1.332 payloads (11 sessions) run through the `hooks/hooks.command.json` commands on port 5900 and over HTTP hooks give equal event logs and equal `/v1/sessions` and `/v1/state` documents, ids and timestamps normalised (`add-hook-forwarder` task 4.3, rerun by QA). **[verified]** 2 Dec 2026, on recorded payloads; a live Claude Code session through the forwarder is not yet checked.
-- The `Skill` tool's input field names (`skill`, `args`) on the stage detector's path; the OpenSpec 2.2 and 1.17 skill names themselves were recorded on 30 Nov 2026 (§5.5). **[reported]**
+- The `Skill` tool's input field names (`skill`, `args`) on the stage detector's path; the OpenSpec 2.2 and 1.17 skill names themselves were recorded on 30 Nov 2026 and the 2.3.0 names, unchanged, on 10 Dec 2026 (§5.5). **[reported]**
 - ~~Accuracy of parent/child correlation under parallel fan-out~~: final tree right in 7/7 re-addressed recorded fixtures (46 agents), 44/46 parents and 23/46 briefs right at `agent.spawn` (§5.2). **[verified]** on fixtures, 30 Nov 2026.
 - Start order of `SubagentStart` events under a real parallel fan-out. The fixtures use chosen orders. **[inference]** Follow-up: record a live six-way fan-out and compare.
 - Workflow agents and the `Workflow` tool under hooks: answered on 2.1.332 (§5.2). **[verified]** 1 Dec 2026. Used by `add-workflow-runs` (ADR-059, 1 Dec 2026). Open: interactive `/workflows` runs, `remote_launched` runs (reported to carry no `runId`, so they get no run card), a live fan-out of agents under one run, and whether a later release adds a run field to agent hooks (TRD R11); re-run the spike rig when the tested version in TRD §9 moves.
@@ -370,7 +374,7 @@ Alternatives were surveyed (Crewwave, Stagemarshal, Stagecall, and about seventy
 
 **OpenSpec**
 - Changelog: https://openspec.dev/changelog/
-- Releases: https://github.com/Fission-AI/OpenSpec/releases (2.0.0, 2.2.0, 1.0.0)
+- Releases: https://github.com/Fission-AI/OpenSpec/releases (2.0.0, 2.2.0, 2.3.0, 1.0.0)
 - CLI reference: https://openspec.dev/docs/cli · https://github.com/Fission-AI/OpenSpec/blob/main/docs/cli.md
 - Issues and PRs: [#1525](https://github.com/Fission-AI/OpenSpec/issues/1525) · [#721](https://github.com/Fission-AI/OpenSpec/issues/721) · [#2030](https://github.com/Fission-AI/OpenSpec/issues/2030) · [#2031](https://github.com/Fission-AI/OpenSpec/pull/2031) · [#572](https://github.com/Fission-AI/OpenSpec/issues/572)
 - Ecosystem list: https://github.com/speclib/awesome-openspec
