@@ -62,6 +62,8 @@ Every release carries a raw binary and an archive per platform, `checksums.txt`,
 
 On the next session start the plugin's launcher downloads the binary for your platform once, checks its SHA-256 against the value pinned in the plugin, caches it in `~/.cache/specwave/<version>/` (or under `$XDG_CACHE_HOME`), and starts the server in the background. A `specwave` of the same version already on your `PATH` is used instead. If anything goes wrong the session carries on without the dashboard; set `SPECWAVE_DEBUG=1` to see why. On Windows the plugin's hooks need Git Bash.
 
+Claude Code does not run `SessionStart` again for a plugin installed during a session. After `/plugin install`, start a new session, or run `/specwave` once in the current one; otherwise the first prompt starts the server in the background (a `UserPromptSubmit` hook runs `serve --detach --quiet`, and attaches when one already runs). While no server listens, Claude Code may show a non-blocking `<event> hook failed … (ECONNREFUSED)` notice: your agent is never blocked or altered, and `/specwave status` or `specwave doctor` tells you why no server is running. Because that hook runs on every prompt, a server you stop with `specwave stop` (or one that crashed) starts again on your next prompt; to keep it off, disable the plugin with `/plugin` or `claude plugin disable specwave@specwave`.
+
 To uninstall:
 
 ```bash

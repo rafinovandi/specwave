@@ -102,7 +102,7 @@ func checkRuntimeFiles(p runtimePaths) error {
 
 // runtimeFiles lists the run-directory files the server writes.
 func runtimeFiles(p runtimePaths) []string {
-	return []string{p.serverJSON, p.serverLog, p.token, p.hashKey}
+	return []string{p.serverJSON, p.serverLog, p.token, p.hashKey, p.startLock}
 }
 
 // checkRuntimeDir validates an existing runtime tree without creating

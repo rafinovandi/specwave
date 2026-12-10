@@ -100,6 +100,14 @@ var (
 		"SessionStart": projectCd + launcherPath + ` serve --detach --quiet </dev/null; ` + launcherPath + ` hook || true`,
 		"SessionEnd":   projectCd + launcherPath + ` hook || true`,
 	}
+	// userPromptStart is the second UserPromptSubmit handler: it starts the
+	// server for a session whose SessionStart hook never ran, such as one
+	// where the plugin was installed mid-session (ADR-075). Stdin is closed
+	// and stdout and stderr are discarded, because plain stdout of a
+	// UserPromptSubmit command hook becomes Claude context and Claude Code
+	// shows hook stderr; `|| true` keeps it from ever failing. It does not
+	// forward the payload: the HTTP handler of the same event already does.
+	userPromptStart = projectCd + launcherPath + ` serve --detach --quiet </dev/null >/dev/null 2>&1 || true`
 )
 
 // sessionEndTimeout leaves room for the launcher around the forwarder's 2 s.
@@ -109,16 +117,26 @@ const sessionEndTimeout = 3
 // SessionStart and Setup, and a failed one on SessionEnd prints an error.
 var noHTTPEvents = []string{"SessionStart", "Setup", "SessionEnd"}
 
+// TestHookHandlers covers the plugin-packaging scenario "Hook table": one
+// handler per FR-10 event, except UserPromptSubmit, which has the HTTP hook
+// and, second, the start command (userPromptStart).
 func TestHookHandlers(t *testing.T) {
 	hf, _ := loadHooks(t)
 	for _, ev := range fr10Events {
 		t.Run(ev, func(t *testing.T) {
 			groups := hf.Hooks[ev]
-			if len(groups) != 1 || len(groups[0].Hooks) != 1 {
-				t.Fatalf("want one group with one handler (handlers of one event run in parallel), got %+v", groups)
+			handlers := 1
+			if ev == "UserPromptSubmit" {
+				handlers = 2
+			}
+			if len(groups) != 1 || len(groups[0].Hooks) != handlers {
+				t.Fatalf("want one group with %d handler(s) (handlers of one event run in parallel), got %+v", handlers, groups)
 			}
 			if groups[0].Matcher != nil {
 				t.Errorf("group sets matcher %q; omit it so every occurrence matches", *groups[0].Matcher)
+			}
+			if ev == "UserPromptSubmit" {
+				checkStartHook(t, groups[0].Hooks[1])
 			}
 			h := groups[0].Hooks[0]
 			if want, ok := commandEvents[ev]; ok {
@@ -178,6 +196,60 @@ func checkForwarderHook(t *testing.T, ev string, h map[string]json.RawMessage, w
 		if got := intField(t, h, "timeout"); got != sessionEndTimeout {
 			t.Errorf("timeout = %d, want %d", got, sessionEndTimeout)
 		}
+	}
+}
+
+// checkStartHook asserts the UserPromptSubmit start command: a command hook
+// with exactly type, command and async. No timeout, which an async hook
+// ignores, and no once: Claude Code 2.1.336 honours once only in skill
+// frontmatter and ignores it in plugin hooks.json (hooks/README.md), so the
+// command runs on every prompt and relies on serve --detach attaching.
+func checkStartHook(t *testing.T, h map[string]json.RawMessage) {
+	t.Helper()
+	if typ := str(t, h["type"]); typ != "command" {
+		t.Fatalf("start hook type %q, want command", typ)
+	}
+	for k := range h {
+		if k != "type" && k != "command" && k != "async" {
+			t.Errorf("start hook sets %q; only type, command and async are allowed", k)
+		}
+	}
+	if string(h["async"]) != "true" {
+		t.Errorf("start hook must set \"async\": true so the prompt never waits for it, got %s", h["async"])
+	}
+	if c := str(t, h["command"]); c != userPromptStart {
+		t.Errorf("start command\n got %q\nwant %q", c, userPromptStart)
+	}
+}
+
+// TestUserPromptStartCommand covers the plugin-packaging scenario "Nothing
+// reaches Claude" on the command text: the same project prefix and launcher
+// path as SessionStart, stdin closed, stdout and stderr discarded, exit code
+// forced to 0, and no forwarding (the HTTP handler sends the event).
+func TestUserPromptStartCommand(t *testing.T) {
+	c := commandFor(t, "UserPromptSubmit")
+	if c != userPromptStart {
+		t.Fatalf("UserPromptSubmit command\n got %q\nwant %q", c, userPromptStart)
+	}
+	if !strings.HasPrefix(commandEvents["SessionStart"], projectCd) || !strings.HasPrefix(c, projectCd+launcherPath+" ") {
+		t.Errorf("command %q does not start with the SessionStart prefix %q and the launcher", c, projectCd)
+	}
+	if !strings.Contains(c, launcherPath+" serve --detach --quiet ") {
+		t.Errorf("command %q does not run serve --detach --quiet through the launcher", c)
+	}
+	for _, redirect := range []string{" </dev/null", " >/dev/null 2>&1"} {
+		if !strings.Contains(c, redirect) {
+			t.Errorf("command %q lacks %q", c, redirect)
+		}
+	}
+	if !strings.HasSuffix(c, " || true") {
+		t.Errorf("command %q does not end with || true", c)
+	}
+	if strings.Contains(c, " hook") {
+		t.Errorf("command %q forwards the payload; the HTTP hook of the same event already sends it", c)
+	}
+	if strings.Contains(c, "${") {
+		t.Errorf("command %q uses a ${...} placeholder", c)
 	}
 }
 

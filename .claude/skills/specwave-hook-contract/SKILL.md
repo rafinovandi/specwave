@@ -18,7 +18,7 @@ field that is not in a recorded fixture. Record every new payload as a fixture u
 `TaskCompleted`, `PermissionRequest`, `Stop`, `Notification`. Anything else → `note` of type
 `unknown_event` with the raw payload; with capture off only its hash, length, and top-level key
 names (FR-13). `SessionStart` and `SessionEnd` arrive through the `specwave hook` forwarder, all
-others as HTTP hooks (see Wiring below). A `WorktreeCreate`/`WorktreeRemove` payload that does arrive
+others as HTTP hooks (`UserPromptSubmit` also has an `async` start command, below) (see Wiring below). A `WorktreeCreate`/`WorktreeRemove` payload that does arrive
 stays an `unknown_event` note answered `{}` (`add-worktree-labels`, user decision 2026-12-02); the plugin never registers either event.
 
 **Never register `WorktreeCreate` (ADR-030).** A `WorktreeCreate` hook replaces Claude Code's own
@@ -139,14 +139,26 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
   Any failure: exit 0. Keeps only absolute `PATH` entries; a `PATH` candidate gets about 1 s for
   `version`; the cache is used only if its dirs are real, user-owned, not group/other writable, and a cached binary
   is `0700`, user-owned, not group/other writable (else deleted, never run; a looser unwritable one is tightened, ADR-069);
-  `curl -q`. On Windows the shell-form commands need Git Bash; without it they run in PowerShell and fail.
+  `curl -q`. On Windows the shell-form commands need Git Bash; without it they run in PowerShell and fail (the start command on every prompt).
+- **First-prompt start (ADR-075).** `UserPromptSubmit` has a second handler after its HTTP hook: an
+  `async` command, the same `$CLAUDE_PROJECT_DIR` prefix, then
+  `"$CLAUDE_PLUGIN_ROOT/bin/specwave" serve --detach --quiet </dev/null >/dev/null 2>&1 || true`, keys
+  `type`, `command`, `async` only. No `once` (Claude Code ignores it in plugin hooks, verified 2026-12-10):
+  it runs every prompt and `serve --detach` attaches. It often overlaps the async `SessionStart` start;
+  `serve` serializes starts of one project with an OS lock on `.specwave/run/serve.lock`, so the overlap
+  leaves one server on any port, 0 included (ARCH §9); a file system without advisory locks (`ENOTSUP`,
+  `ENOLCK`, …) starts unlocked rather than fail. It forwards nothing and prints nothing. It starts a
+  server for a session whose `SessionStart` never ran (plugin installed mid-session), and restarts one
+  stopped with `specwave stop` or crashed on the next prompt (disable the plugin to keep it off). While no server
+  listens, Claude Code may show a non-blocking `hook failed (ECONNREFUSED)` notice per HTTP hook; no
+  field hides it, and the agent is never blocked or altered (FR-06).
 - **Every other event is HTTP.** Observational: `timeout: 2`. `PermissionRequest`: `timeout: 150`,
   above `approval.hold_seconds`
   (default 120, at most 140; a larger value is rejected at start, never clamped). URL is fixed
   `http://127.0.0.1:4777/v1/hooks/claude-code` (no env interpolation in `url`, R1).
 - **`hooks/hooks.command.json` (any port):** the same 14 events, each one command hook
   `"$CLAUDE_PLUGIN_ROOT/bin/specwave" hook || true` (`SessionStart` runs `serve` then `hook`, as in
-  `hooks.json`); harness timeouts 3 s, and 160 s for `PermissionRequest`. Every command carries the same
+  `hooks.json`; `UserPromptSubmit` adds the `async` start command after its forwarder); harness timeouts 3 s, and 160 s for `PermissionRequest`. Every command carries the same
   `[ -z "$CLAUDE_PROJECT_DIR" ] || cd "$CLAUDE_PROJECT_DIR" 2>/dev/null;` prefix as `hooks.json`.
 - **`specwave hook [--harness claude-code]` (TRD §7.1):** ≤ 1 MiB stdin; port and pid from
   `.specwave/run/server.json` in the cwd, sent only while that pid is a running process of the same
