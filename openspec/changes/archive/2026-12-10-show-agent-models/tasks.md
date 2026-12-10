@@ -364,6 +364,7 @@
   - Round 0, QA half: ship, no fix requested. Finding (1) is spec wording for the orchestrator or docs-keeper before archive; (2) is optional for `specwave-go-backend`. Everything listed under 9.1 was rerun on `f29ef69` except the reused 7.4 `add-demo-session` and `add-workflow-runs` regressions.
   - Round 0, final: QA ship, security VERDICT: pass; finding (1) applied by docs-keeper (spec wording only, no code, nothing to rerun beyond `openspec validate show-agent-models --strict`); finding (2) left as a note. The last round ends with both gates at ship.
 - [x] 9.3 Write `show-agent-models-commit.txt` and `PR-<nn>-show-agent-models.md` in the session scratchpad, in the format of `openspec/config.yaml` (PR BODY, COMMIT MESSAGE). Show both raw. Nothing is committed or pushed until the user says so. Verify both files exist and match the format.
+- [x] 9.4 Archive-time steps after merge (2026-12-10, orchestrator): PR #88 merged ebbfeeb, CI green (browser shard 3 rerun after runner apt failure); e2e table delivered to user 2026-12-10; docs sweep found drift only in the ADR-076 status cell, now `Accepted 2026-12-10 by user decision`; security gate VERDICT: pass (9.1). Task 1.2 stays open: the apply-start preflight rerun was never recorded under it (the propose-time preflight is above), and it cannot be recovered after the fact.
 
 ## Workflow follow-up
 

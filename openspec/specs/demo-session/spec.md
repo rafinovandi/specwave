@@ -7,11 +7,15 @@ Provides a bundled, offline demo session so anyone can see Specwave working, wit
 ## Requirements
 
 ### Requirement: Bundled demo session
-The binary SHALL contain one recorded demo session that includes an orchestrator, at least three sub-agents spawned in parallel, brief, report and relay messages, stage transitions from explore to archive, context usage for each agent, and at least one approval request followed by a decision (FR-73).
+The binary SHALL contain one recorded demo session that includes an orchestrator, at least three sub-agents spawned in parallel, brief, report and relay messages, stage transitions from explore to archive, context usage and a model id for each agent, and at least one approval request followed by a decision (FR-73, FR-30).
 
 #### Scenario: Demo content is complete
 - **WHEN** the bundled demo log is folded into a projection
 - **THEN** the projection contains at least three sub-agents with a parent, at least one relay message, one decided approval request, and a change whose archive stage is done
+
+#### Scenario: Demo agents have models
+- **WHEN** the bundled demo log is folded into a projection
+- **THEN** every agent has a non-empty model, the orchestrator's names the Opus family and at least one sub-agent's names another family
 
 ### Requirement: Demo command serves the session offline
 `specwave demo` and `specwave serve --demo` SHALL serve the dashboard driven by the bundled session on the loopback address, without reading hooks, running the OpenSpec CLI, reading transcripts, or making any network request (FR-73, NFR-10).
