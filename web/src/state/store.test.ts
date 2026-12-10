@@ -845,3 +845,81 @@ describe('worktree attribution root (FR-75)', () => {
     expect(agent(apply(h, ev('agent.spawn', 'd1', { cwd: '/repo' })), 'd1').worktree).toBe('');
   });
 });
+
+// crew-card-liveliness › Files touched per agent (FR-30, ADR-077, NFR-07): tool.post only, `file` before
+// `file_hash`, 256 code points, distinct, at most 64. internal/project/files_test.go holds the same cases.
+describe('files touched (ADR-077)', () => {
+  const post = (file?: unknown, extra: Record<string, unknown> = {}, who = 'a1') =>
+    ev('tool.post', who, { tool: 'Edit', call_id: 'c', ...(file === undefined ? {} : { file }), ...extra });
+  const files = (...events: CrewEvent[]) => agent(fold(events), 'a1').files;
+
+  it('lists distinct files in order of first write', () => {
+    expect(files(post('/r/a.go'), post('/r/b.go'), post('/r/a.go'), post('/r/c.go'))).toEqual(['/r/a.go', '/r/b.go', '/r/c.go']);
+  });
+
+  it('adds nothing for a tool.pre or a tool.fail: a pending or failed write touched no file', () => {
+    expect(files(ev('tool.pre', 'a1', { file: '/r/c.go', call_id: 'c' }), ev('tool.fail', 'a1', { file: '/r/c.go', call_id: 'c' }))).toEqual([]);
+  });
+
+  it('takes file_hash when there is no file (capture off), and file first when both are present', () => {
+    expect(files(post(undefined, { file_hash: '9f2c' }))).toEqual(['9f2c']);
+    expect(files(post('/r/a.go', { file_hash: '9f2c' }))).toEqual(['/r/a.go']);
+    expect(files(post('', { file_hash: '9f2c' }))).toEqual(['9f2c']);
+  });
+
+  it('ignores an empty or non-string value, and any other payload key', () => {
+    expect(files(post(''), post(7), post(null), post(['/r/a.go']), post(undefined, { path: '/r/a.go' }), ev('tool.post', 'a1', null))).toEqual([]);
+  });
+
+  it('holds the first 64 of 70 distinct files and fails no event', () => {
+    const list = files(...Array.from({ length: 70 }, (_, i) => post(`/r/f${i}.go`)));
+    expect(list).toHaveLength(64);
+    expect(list[0]).toBe('/r/f0.go');
+    expect(list[63]).toBe('/r/f63.go');
+  });
+
+  it('a file already listed is still found at the cap, and a full list takes no new one', () => {
+    const full = Array.from({ length: 64 }, (_, i) => post(`/r/f${i}.go`));
+    expect(files(...full, post('/r/f3.go'), post('/r/new.go'))).toHaveLength(64);
+  });
+
+  it('cuts at 256 code points, so two paths that share them merge, and counts code points not UTF-16 units', () => {
+    const head = '/'.padEnd(256, 'a');
+    expect(files(post(`${head}b`), post(`${head}c`))).toEqual([head]);
+    const wide = '\u{1F600}'.repeat(300);
+    expect(files(post(wide))[0]).toBe('\u{1F600}'.repeat(256));
+  });
+
+  it('makes a lone surrogate well formed before the cut and the comparison', () => {
+    expect(files(post('/r/\uD800.go'), post('/r/�.go'))).toEqual(['/r/�.go']);
+  });
+
+  it('holds __proto__ and constructor as paths, like any other string', () => {
+    const s = fold([post('__proto__'), post('constructor'), post('__proto__')]);
+    expect(agent(s, 'a1').files).toEqual(['__proto__', 'constructor']);
+    expect(Object.getPrototypeOf(agent(s, 'a1'))).toBe(Object.prototype);
+  });
+
+  it('keeps one agent\'s files apart from another\'s', () => {
+    const s = fold([post('/r/a.go', {}, 'a1'), post('/r/a.go', {}, 'a2'), post('/r/b.go', {}, 'a2')]);
+    expect([agent(s, 'a1').files, agent(s, 'a2').files]).toEqual([['/r/a.go'], ['/r/a.go', '/r/b.go']]);
+  });
+
+  it('an older log folds to empty lists, and the input state is never changed', () => {
+    const before = fold([ev('agent.spawn', 'a1', {}), ev('tool.pre', 'a1', { tool: 'Edit', call_id: 'c' })]);
+    expect(agent(before, 'a1').files).toEqual([]);
+    const frozen = wire(before);
+    const after = apply(before, post('/r/a.go'));
+    expect(agent(after, 'a1').files).toEqual(['/r/a.go']);
+    expect(before).toEqual(frozen);
+  });
+
+  it('survives hydrate, and a snapshot from an older server reads as empty', () => {
+    const s = fold([post('/r/a.go')]);
+    expect(agent(hydrate(wire(s)), 'a1').files).toEqual(['/r/a.go']);
+    const old = wire(s);
+    delete (old.agents.a1 as { files?: string[] }).files;
+    expect(agent(hydrate(old), 'a1').files).toEqual([]);
+    expect(agent(apply(hydrate(old), post('/r/b.go')), 'a1').files).toEqual(['/r/b.go']);
+  });
+});

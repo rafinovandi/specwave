@@ -413,14 +413,24 @@ func TestGoldenSessionsFoldUnchanged(t *testing.T) {
 	if err != nil || len(logs) < 17 {
 		t.Fatalf("golden logs: %v (%d)", err, len(logs))
 	}
+	withFiles := 0 // sessions whose log folds to an agent with files, counted before any subtest runs
 	for _, log := range logs {
 		name := strings.TrimSuffix(filepath.Base(log), ".events.jsonl")
 		want, err := os.ReadFile(filepath.Join(dir, name+".state.json"))
 		if err != nil {
-			continue
+			// The bundled demo's expected state is demo.expected.json.
+			if want, err = os.ReadFile(filepath.Join(dir, name+".expected.json")); err != nil {
+				continue
+			}
+		}
+		evs := readLog(t, log)
+		for _, a := range project.Fold(evs).Agents {
+			if len(a.Files) > 0 {
+				withFiles++
+				break
+			}
 		}
 		t.Run(name, func(t *testing.T) {
-			evs := readLog(t, log)
 			html, jsonl := build(t, evs, true)
 			got, _ := json.Marshal(project.Fold(decodeLines(t, jsonl)))
 			if !jsonEqual(t, got, want) {
@@ -456,7 +466,19 @@ func TestGoldenSessionsFoldUnchanged(t *testing.T) {
 					t.Errorf("change %s stages differ after redaction", id)
 				}
 			}
+			// crew-card-liveliness (FR-71, crew-canvas "Redacted export"): a
+			// redacted export carries no file or file_hash, so no agent of
+			// its fold has files and no card can show a files count.
+			for id, a := range red.Agents {
+				if len(a.Files) != 0 {
+					t.Errorf("FR-71: agent %s folds %d files from the redacted export", id, len(a.Files))
+				}
+			}
 		})
+	}
+	// Not vacuous: files-touched and the demo have agents with files.
+	if withFiles < 2 {
+		t.Errorf("only %d golden sessions fold to agents with files; want files-touched and demo", withFiles)
 	}
 }
 

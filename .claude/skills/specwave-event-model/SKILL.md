@@ -37,7 +37,7 @@ chars, tool name with capture off), `input`, `output`, `error`, `interrupted`, `
 `by` `user`/`timeout`/`no_viewer`/`viewer_left`/`cancelled`/`shutdown`/`error`, `duration_ms`), `command`, `task_id`, `subject`, `text`, `exit`,
 `resumed`, `background_count`, `workflow_task_ids`, `workflow_run_id`, `workflow_link` (`explicit|inferred`), `cwd`, `permission_mode`, `source`, `reason`, `transcript_path`,
 `model`. Absent keys are omitted, never empty. With capture off every content key `K` (`input`,
-`output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`) becomes
+`output`, `error`, `prompt`, `command`, `subject`, `text`, `args`, `raw`, `raw_text`, `file`) becomes
 `K_hash` + `K_len` in the adapter; `prompt_hash`/`prompt_len` are always present. `note` payloads
 always have `type`: `user_prompt`, `task_notification`, `skill`, `turn_end`, `notification`
 (Claude Code events with no v0 kind, ADR-032), `version_warning`, `unmapped_skill` (stage detector), `unknown_event`,
@@ -139,6 +139,12 @@ its input: the caller owns it, and a snapshot (`/v1/state`) is a `Clone`.
   agent; first decision wins; `outcome` kept as text, never interpreted.
 - Activity (FR-30): `tool.pre` `summary`, else `tool`, with `activity_call_id`; cleared by the end
   event with the same `call_id` (or none on either side).
+- Files touched (FR-30, ADR-077): `tool.post` adds payload `file`, else `file_hash`, cut to 256 code
+  points, to `agent.files` unless empty, already listed (exact string), or 64 are held; `tool.pre` and
+  `tool.fail` add none; always `[]` when none. The adapter writes `file` only for file-writing tools,
+  so the projector holds no tool names. TS hazards: a path of only surrogates (made well formed
+  before the cut), a 300-code-point path (code-point cut, then membership), `__proto__` as a path
+  (an array and exact-string membership, never an object or map keyed by the path).
 - Messages (FR-44): ring 1,000, oldest first; text cut at 2,000 Unicode code points, `truncated:
   true` only when cut.
 - Run groups (FR-32): after the kind rule, a sub-agent (not `main`) with `parent_id` and `type`

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { t } from '../i18n';
+import { t, tn, useLang } from '../i18n';
 import { liveStore } from '../state/live';
 import { scopeToChange, useSelected } from '../state/selection';
+import { get } from '../state/store';
 import { translation } from '../state/wireGeometry';
 import type { State } from '../state/types';
 import { AgentCard, cardName } from './AgentCard';
+import { lastMessageOf, newestPerReceiver } from './last-message';
+import { RunCard } from './RunCard';
 import { AgentDetail } from './AgentDetail';
 import { CanvasZoomBar } from './CanvasZoomBar';
-import { buildCrew, cardStatus } from './crew-model';
+import { buildCrew, cardStatus, displayStatus, RUN_KEY_PREFIX } from './crew-model';
 import { EmptyState } from './EmptyState';
 import { fmt } from './format';
 import { AgentIcon, CrewIcon } from './icons';
@@ -55,6 +58,7 @@ const samePaths = (a: Paths, b: Paths): boolean => {
 function useWires(
   stage: { current: HTMLElement | null },
   cards: { current: Map<string, HTMLElement> },
+  boxEls: { current: Map<string, HTMLElement> },
   edges: { from: string; to: string }[],
   signature: string,
 ): Paths {
@@ -75,7 +79,12 @@ function useWires(
     // Resting boxes: a card's entry animation moves it by a transform (in the card's own pixels),
     // which a resize observer never reports, so the transform is taken back out here.
     const boxes = new Map<string, Box>();
-    for (const [key, el] of cards.current) {
+    for (const [cardKey, cardEl] of cards.current) {
+      // A run sub-card sits inside its head's stack: the stack is the head's box, so a wire to a spawned
+      // child leaves below the last run and crosses none (ADR-077).
+      if (cardKey.startsWith(RUN_KEY_PREFIX)) continue;
+      const key = cardKey;
+      const el = boxEls.current.get(key) ?? cardEl;
       const r = el.getBoundingClientRect();
       const [tx, ty] = translation(getComputedStyle(el).transform);
       boxes.set(key, { left: (r.left - base.left) / s - tx, top: (r.top - base.top) / s - ty, right: (r.right - base.left) / s - tx, bottom: (r.bottom - base.top) / s - ty });
@@ -90,7 +99,7 @@ function useWires(
       next[e.to] = pts !== null ? polylinePath(pts) : wirePath((a.left + a.right) / 2, a.bottom, (b.left + b.right) / 2, b.top);
     }
     setPaths((prev) => (samePaths(prev, next) ? prev : next));
-  }, [stage, cards]);
+  }, [stage, cards, boxEls]);
 
   const schedule = useCallback(() => {
     if (frame.current !== 0) return;
@@ -106,8 +115,9 @@ function useWires(
     const ro = new ResizeObserver(schedule);
     if (stage.current !== null) ro.observe(stage.current);
     for (const el of cards.current.values()) ro.observe(el);
+    for (const el of boxEls.current.values()) ro.observe(el);
     return () => ro.disconnect();
-  }, [signature, schedule, stage, cards]);
+  }, [signature, schedule, stage, cards, boxEls]);
 
   useEffect(
     () => () => {
@@ -132,13 +142,19 @@ function useAnnouncement(model: ReturnType<typeof buildCrew>): string {
   // Kept as the card and its status, not as text, so a change of language re-words what is still announced.
   const [said, setSaid] = useState<{ key: string; status: BadgeStatus }[]>([]);
   useEffect(() => {
+    // One line per agent: a run sub-card names the run and takes the place of the head's line for the same agent.
+    const byAgent = new Map<string, { key: string; status: BadgeStatus }>();
+    for (const key of model.order) {
+      const card = model.cards.get(key)!;
+      const who = card.workflow !== null ? key : card.agent.id;
+      if (!byAgent.has(who) || card.runOf !== null) byAgent.set(who, { key, status: cardStatus(card) });
+    }
     const changed: { key: string; status: BadgeStatus }[] = [];
     const first = seen.current.size === 0;
     const now = new Map<string, string>();
-    for (const key of model.order) {
-      const status = cardStatus(model.cards.get(key)!);
-      now.set(key, status);
-      if (!first && seen.current.get(key) !== status) changed.push({ key, status });
+    for (const [who, line] of byAgent) {
+      now.set(who, line.status);
+      if (!first && seen.current.get(who) !== line.status) changed.push(line);
     }
     seen.current = now;
     if (changed.length > 0) setSaid(changed.slice(-MAX_ANNOUNCED));
@@ -146,9 +162,30 @@ function useAnnouncement(model: ReturnType<typeof buildCrew>): string {
   return said
     .flatMap(({ key, status }) => {
       const card = model.cards.get(key);
-      return card === undefined ? [] : [fmt('crew.announce', { name: cardName(card), status: statusWord(status) })];
+      if (card === undefined) return [];
+      const vars = { name: cardName(card), n: card.runIndex, status: statusWord(status) };
+      return [fmt(card.runOf !== null ? 'crew.announce.run' : 'crew.announce', vars)];
     })
     .join('. ');
+}
+
+const COUNT_SEPARATOR = ' \u00B7 ';
+
+/**
+ * "N running · N blocked · N agents" beside the crew heading (FR-30). Plain text, no live region
+ * (a fan-out would announce on every frame; status changes are announced by the canvas's status
+ * region) and no tab stop.
+ */
+function CrewCounts({ running, blocked, total }: { running: number; blocked: number; total: number }) {
+  return (
+    <p class="sw-crew__counts" data-testid="crew-counts">
+      <span data-testid="count-running">{fmt('crew.count.running', { n: running })}</span>
+      {COUNT_SEPARATOR}
+      <span data-testid="count-blocked">{fmt('crew.count.blocked', { n: blocked })}</span>
+      {COUNT_SEPARATOR}
+      <span data-testid="count-agents">{tn('crew.count.agents', total)}</span>
+    </p>
+  );
 }
 
 type ViewProps = {
@@ -165,6 +202,8 @@ type ViewProps = {
  * writes nothing. The cards form a `tree` (arrow keys, Home, End, Enter).
  */
 export function CrewCanvasView({ state, changeId = null }: ViewProps) {
+  // The counts, run labels, and card facts are worded here: re-render when the language changes.
+  useLang();
   const crewTitle = t('crew.title');
   const detailTitle = t('detail.title');
   // Workflow run cards whose members are hidden (FR-36: Enter toggles them). View state only.
@@ -175,17 +214,36 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const stage = useRef<HTMLDivElement | null>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
+  // The element measured as a card's box for wires: a head's stack of runs, else the card itself (ADR-077).
+  const boxEls = useRef(new Map<string, HTMLElement>());
   const panel = useRef<HTMLDivElement | null>(null);
   const focusPanel = useRef(false);
   const edges = model.edges;
   const empty = model.order.length === 0;
-  const paths = useWires(stage, cardEls, edges, model.signature);
+  const paths = useWires(stage, cardEls, boxEls, edges, model.signature);
   const zoom = useCanvasZoom(!empty, stage, cardEls, model.signature);
   const announcement = useAnnouncement(model);
+  const lastTo = useMemo(() => newestPerReceiver(state.messages), [state.messages]);
+  // Crew counts (FR-30): agents on the canvas, each counted once, a paused agent as paused rather than running.
+  const counts = useMemo(() => {
+    const ids = Object.keys(scoped.agents);
+    let running = 0;
+    let blocked = 0;
+    for (const id of ids) {
+      const a = scoped.agents[id]!;
+      if (displayStatus(a) === 'running') running++;
+      else if (a.status === 'blocked') blocked++;
+    }
+    return { running, blocked, total: ids.length };
+  }, [scoped.agents]);
 
   const setEl = useCallback((key: string, el: HTMLElement | null) => {
     if (el === null) cardEls.current.delete(key);
     else cardEls.current.set(key, el);
+  }, []);
+  const setBox = useCallback((key: string, el: HTMLElement | null) => {
+    if (el === null) boxEls.current.delete(key);
+    else boxEls.current.set(key, el);
   }, []);
 
   // A selection or roving focus on a card that has gone is dropped.
@@ -308,7 +366,21 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
         />
       );
     }
-    return (
+    if (card.runOf !== null) {
+      return (
+        <RunCard
+          key={key}
+          card={card}
+          parentName={cardName(model.cards.get(card.runOf)!)}
+          selected={selected === key}
+          tabbable={tabKey === key}
+          onOpen={(k) => open(k, false)}
+          onFocusCard={focusCard}
+          setEl={setEl}
+        />
+      );
+    }
+    const head = (
       <AgentCard
         key={key}
         card={card}
@@ -319,15 +391,34 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
         onFocusCard={focusCard}
         setEl={setEl}
         session={state.session.id}
+        change={card.isRoot ? undefined : get(scoped.changes, card.agent.change_id)}
+        last={lastMessageOf(state, lastTo, card.agent.id)}
       />
     );
+    if (card.runKeys.length === 0) return head;
+    // A head with runs: the head card and one sub-card per run in one stack, measured as one box for wires.
+    return (
+      <div class="sw-agent-stack" key={key} ref={(el: HTMLElement | null) => setBox(key, el)} data-testid="agent-stack" data-stack={key}>
+        {head}
+        {card.runKeys.map(renderCard)}
+        {card.earlierRuns > 0 && (
+          <p class="sw-agent-stack__earlier" data-testid="earlier-runs">
+            {tn('card.earlierRuns', card.earlierRuns)}
+          </p>
+        )}
+      </div>
+    );
   };
+
+  // A run's panel names the card that spawned the run, not its head.
+  const detailParentKey = selectedCard === undefined ? null : selectedCard.runOf !== null ? (model.cards.get(selectedCard.runOf)?.parent ?? null) : selectedCard.parent;
+  const detailParent = detailParentKey === null ? null : (model.cards.get(detailParentKey) ?? null);
 
   const rootCard = model.root === null ? null : model.cards.get(model.root)!;
 
   return (
     <div class="sw-crew">
-      <Region id="crew" index="05" title={crewTitle} className="sw-region--crew">
+      <Region id="crew" index="05" title={crewTitle} className="sw-region--crew" meta={empty ? undefined : <CrewCounts {...counts} />}>
         {empty ? (
           <div class="sw-canvas">
             <EmptyState id="crew" icon={<CrewIcon />} title={t('crew.empty')} hint={t('crew.hint')} region={crewTitle} />
@@ -405,7 +496,7 @@ export function CrewCanvasView({ state, changeId = null }: ViewProps) {
           <AgentDetail
             card={selectedCard}
             state={state}
-            parent={selectedCard.parent === null ? null : (model.cards.get(selectedCard.parent) ?? null)}
+            parent={detailParent}
             onClose={close}
             panelRef={panel}
           />

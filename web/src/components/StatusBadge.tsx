@@ -103,18 +103,24 @@ type Props = {
   count?: number;
   /** Id of the element holding the word, so a parent can name itself from it. */
   id?: string;
+  /**
+   * Adds a decorative turning ring beside the icon of a `running` status (crew cards only, FR-30). The
+   * icon, the word, and the accessible name do not change; CSS stops the ring under reduced motion.
+   */
+  spin?: boolean;
 };
 
 /**
  * A status as an icon and a translated word (FR-85). The word is the visible
  * text, so the badge's accessible name is the word; the icon is decorative.
  */
-export function StatusBadge({ status, count, id }: Props) {
+export function StatusBadge({ status, count, id, spin = false }: Props) {
   const Glyph = ICONS[status];
   const word = statusWord(status);
   return (
     <span class={`sw-status sw-status--${TONE[status]}`} data-status={status} data-testid="status-badge" id={id}>
       <Glyph />
+      {spin && status === 'running' && <span class="sw-status__ring" aria-hidden="true" />}
       <span class="sw-status__word">{count !== undefined && count > 1 ? t('card.member', { status: word, n: count }) : word}</span>
     </span>
   );

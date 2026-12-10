@@ -109,7 +109,8 @@ describe('AgentCard', () => {
 
   it('Role ran three times: shows "3 runs"; one run shows no count', () => {
     card(stateOf({ agents: [agent('main'), agent('r', { type: 'reviewer', runs: 3 })] }), 'r');
-    expect(screen.getByTestId('agent-runs').textContent).toBe('3 runs');
+    expect(screen.getByTestId('agent-runs').textContent).toBe('· 3 runs');
+    expect(document.querySelector('.sw-agent__name')!.textContent).toBe('reviewer · 3 runs');
   });
 
   it('shows no run count for a single run', () => {
@@ -117,7 +118,7 @@ describe('AgentCard', () => {
     expect(screen.queryByTestId('agent-runs')).toBeNull();
   });
 
-  it('a run group shows every member status, not only the latest', () => {
+  it('a run group shows its latest run, the run count in the name line, and no member status counts', () => {
     card(
       stateOf({
         agents: [
@@ -130,9 +131,9 @@ describe('AgentCard', () => {
       }),
       'w1',
     );
-    const words = [...document.querySelectorAll('.sw-agent__members [data-testid="status-badge"]')].map((b) => b.textContent);
-    expect(words).toEqual(['Running x2', 'Blocked']);
-    expect(screen.getByTestId('agent-runs').textContent).toBe('3 runs');
+    expect(document.querySelector('.sw-agent__members')).toBeNull();
+    expect(screen.getAllByTestId('status-badge').map((b) => b.textContent)).toEqual(['Blocked']);
+    expect(screen.getByTestId('agent-runs').textContent).toBe('· 3 runs');
   });
 
   it('exposes level, position, and parent to assistive technology', () => {

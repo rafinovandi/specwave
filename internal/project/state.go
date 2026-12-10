@@ -37,6 +37,10 @@ const (
 	MaxNotesPerAgent = 20
 	// MaxWorkflows caps the workflow runs State holds (FR-36).
 	MaxWorkflows = 256
+	// MaxFilesPerAgent caps Agent.Files (FR-30, ADR-077). A file beyond it
+	// is not added and nothing is counted: the UI reads a full list as
+	// "at least MaxFilesPerAgent files".
+	MaxFilesPerAgent = 64
 	// ResolvedRequestCapacity is the number of resolved requests kept. Beyond
 	// it the resolved request with the oldest decided_at (then the smallest
 	// id) is removed, a rule that needs nothing but State itself.
@@ -183,8 +187,12 @@ type Agent struct {
 	WorktreeRemoved bool   `json:"worktree_removed"`
 	Paused          bool   `json:"paused"`
 	Notes           []Note `json:"notes"`
-	Runs            int    `json:"runs"`  // number of agent.spawn events
-	Group           string `json:"group"` // id of its run group, "" for none (FR-32)
+	// Files are the distinct files the agent has written, in order of first
+	// write: the payload file (else file_hash) of its tool.post events, cut
+	// to MaxIdentText code points, at most MaxFilesPerAgent (FR-30, ADR-077).
+	Files []string `json:"files"`
+	Runs  int      `json:"runs"`  // number of agent.spawn events
+	Group string   `json:"group"` // id of its run group, "" for none (FR-32)
 	// WorkflowRun is the run id of the workflow run the agent belongs to, ""
 	// for none; WorkflowLink is how it was linked: explicit (the harness
 	// named the run) or inferred (one run in flight), "" for none (FR-37).
@@ -300,6 +308,7 @@ func (s State) Clone() State {
 		}
 		ac := *a
 		ac.Notes = append(make([]Note, 0, len(a.Notes)), a.Notes...)
+		ac.Files = append(make([]string, 0, len(a.Files)), a.Files...)
 		out.Agents[k] = &ac
 	}
 	out.Groups = make(map[string]*Group, len(s.Groups))

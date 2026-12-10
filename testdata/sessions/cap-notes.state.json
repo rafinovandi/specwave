@@ -191,6 +191,7 @@
           "delivered_at": null
         }
       ],
+      "files": [],
       "runs": 1,
       "group": "a1",
       "workflow_run": "",
@@ -216,6 +217,7 @@
       "worktree_removed": false,
       "paused": false,
       "notes": [],
+      "files": [],
       "runs": 0,
       "group": "",
       "workflow_run": "",

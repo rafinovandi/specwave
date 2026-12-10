@@ -4,7 +4,7 @@ import id from '../i18n/id.json';
 import { srcFile } from '../test/dom';
 
 // crew-canvas › task 5.1: every user-visible string goes through i18n; no HTML-string sinks (SEC-09).
-const FILES = ['StatusBadge', 'ContextMeter', 'AgentCard', 'AgentDetail', 'CrewCanvas', 'CanvasZoomBar'].map((n) => `components/${n}.tsx`);
+const FILES = ['StatusBadge', 'ContextMeter', 'AgentCard', 'RunCard', 'AgentDetail', 'CrewCanvas', 'CanvasZoomBar'].map((n) => `components/${n}.tsx`);
 // The status words are owned by the i18n change (StatusBadge.test.tsx checks both languages).
 const OWNED = /^(crew|card|meter|detail|duration|msgkind)\./;
 

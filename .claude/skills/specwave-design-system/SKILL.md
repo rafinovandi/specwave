@@ -78,10 +78,15 @@ Peak context meter (`ContextMeter`, `meterLevel` in `meter.ts`, FR-51): labelled
 there is no data; `ok` below 80%, `warning` from 80%, `critical` from 95% (whole-number comparison), and
 `unknown` when the window is 0, which shows the token count without a percentage. Warning and critical
 carry a word and an icon. Crew canvas (`add-crew-canvas`): an ARIA tree, one tab stop, `StatusBadge`
-for every status, agent text as text nodes. Workflow run card (`add-workflow-runs`): `WorkflowCard` keyed `wf:<run id>`,
+for every status, agent text as text nodes. Running cards (`crew-card-liveliness`, ADR-077): CSS only on
+`opacity` and `transform` under `[data-status="running"]` (twinkling mark, `StatusBadge` `spin` ring beside the
+unchanged icon, a band behind the activity), all `animation-name: none` and ring/band hidden under reduced
+motion; the heading counts use the status words ("N running · N blocked · N agents", plain text, not live);
+a card shows files, change tasks, and the last message to the agent as text nodes; a run group is a head card
+with a `RunCard` sub-card per run (newest 6, `treeitem` one level down). Workflow run card (`add-workflow-runs`): `WorkflowCard` keyed `wf:<run id>`,
 name, status badge, member count, members beneath it (dashed wire when `inferred`), Enter/Space toggles
 them, no motion under reduced motion. Strings are `status.*`, `crew.*`, `card.*`, `meter.*`,
-`detail.*`, `workflow.*`, `crew.zoom.*` in both catalogs.
+`detail.*`, `workflow.*`, `crew.zoom.*`, `crew.count.*` in both catalogs.
 Crew canvas zoom (`crew-canvas-zoom`, FR-39, ADR-078): a CSS transform on the stage inside a native scroll
 viewport, laid out at 100%; 25-200% by Ctrl/Cmd+wheel or pinch around the pointer (a plain wheel is never
 captured), pan by drag, Space+drag, scrollbars, touch; the `CanvasZoomBar` group (-, level that resets to

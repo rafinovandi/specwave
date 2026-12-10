@@ -38,6 +38,8 @@ export const MAX_CHANGES = 256;
 export const MAX_PENDING_REQUESTS = 256;
 /** Steering notes kept per agent (FR-6A); a new one beyond it removes the oldest note no longer queued. */
 export const MAX_NOTES_PER_AGENT = 20;
+/** Distinct files an agent's `files` list holds (Go's MaxFilesPerAgent, ADR-077). */
+export const MAX_FILES_PER_AGENT = 64;
 export const RESOLVED_REQUEST_CAPACITY = 1000;
 export const MESSAGE_CAPACITY = 1000;
 /** Go's MaxWorkflows (FR-36). */
@@ -308,6 +310,13 @@ class Draft {
     return a.notes;
   }
 
+  /** The agent's files list for writing (the list copied the first time); the agent must exist. */
+  files(agentId: string): string[] {
+    const a = this.agent(agentId);
+    if (!this.owned.has(a.files)) a.files = this.own(a.files.slice());
+    return a.files;
+  }
+
   /** The agent's queued note `id` for writing, else undefined: a note leaves queued once. */
   queuedNote(agentId: string | null, id: string): Note | undefined {
     if (agentId === null) return undefined;
@@ -540,7 +549,7 @@ class Draft {
         id, type: '', model: '', parent_id: '', parent_source: '', change_id: '',
         status: 'queued', activity: '', activity_call_id: '', peak_context: 0, context_window: 0,
         worktree: '', branch: '', worktree_source: '', worktree_removed: false,
-        paused: false, notes: [], runs: 0, group: '',
+        paused: false, notes: [], files: [], runs: 0, group: '',
         workflow_run: '', workflow_link: '', started_at: e.ts, ended_at: null,
       });
     }
@@ -679,7 +688,10 @@ const HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
     attributeCwd(d, e, id);
   }],
 
-  ['tool.post', toolEnd],
+  ['tool.post', (d, e, id) => {
+    toolEnd(d, e, id);
+    if (id !== null) addFile(d, e, id);
+  }],
   ['tool.fail', toolEnd],
 
   // Worktree rules (FR-75, internal/project/worktree.go).
@@ -1002,6 +1014,19 @@ function toolEnd(d: Draft, e: Ev, id: string | null): void {
   attributeCwd(d, e, id);
 }
 
+/**
+ * A completed write names its file (ADR-077): tool.post only, the payload's `file`, else `file_hash`, cut to
+ * 256 code points, kept once, at most MAX_FILES_PER_AGENT. A failed or pending write touched no file. The
+ * membership test is on an array by exact string, never a map keyed by the path (`__proto__` is a path).
+ */
+function addFile(d: Draft, e: Ev, id: string): void {
+  const file = pident(e.payload, 'file') || pident(e.payload, 'file_hash');
+  if (file === '') return;
+  const cur = (d.s.agents[id] as Agent).files;
+  if (cur.length >= MAX_FILES_PER_AGENT || cur.includes(file)) return;
+  d.files(id).push(file);
+}
+
 /** The cwd rule after agent.spawn, agent.stop and tool.* (FR-75): see worktree.ts. */
 function attributeCwd(d: Draft, e: Ev, id: string): void {
   const u = cwdUpdate(d.s.agents[id] as Agent, d.s.session.root, ptext(e.payload, 'cwd'));
@@ -1105,6 +1130,7 @@ export function hydrate(raw: unknown): State {
           queued_at: time(o.queued_at), delivered_at: time(o.delivered_at),
         }];
       }),
+      files: Array.isArray(a.files) ? a.files.filter((f): f is string => typeof f === 'string') : [],
       runs: num(a.runs), group: str(a.group),
       workflow_run: str(a.workflow_run), workflow_link: linkOf(a.workflow_link),
       started_at: time(a.started_at), ended_at: time(a.ended_at),

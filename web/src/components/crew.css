@@ -328,16 +328,11 @@
   overflow-wrap: anywhere;
 }
 
-.sw-agent__members {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .sw-agent__act {
+  /* The running band is a pseudo-element behind the text; isolation keeps it inside this box. */
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   font-size: 13px;
   color: var(--text-strong);
   overflow-wrap: anywhere;
@@ -562,6 +557,276 @@
   overflow-wrap: anywhere;
 }
 
+/* Card facts (FR-30): files written and the change's task progress, from the projection. */
+.sw-agent__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sw-agent__nruns {
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sw-agent__runof {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* The newest message to the agent: sender, then the body as text, at most two lines. */
+.sw-agent__last {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 2px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.sw-agent__lastfrom {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sw-agent__lasttext {
+  color: var(--text-strong);
+}
+
+/* Crew counts beside the canvas heading: plain text, no live region. */
+.sw-crew__counts {
+  margin: 0 0 0 auto;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Run group (FR-32, ADR-077): the head card and one sub-card per run in one column, measured as one box
+   for wires. The elbows are borders in the left gutter, so they scale with the stage's zoom. */
+.sw-agent-stack {
+  position: relative;
+  z-index: 1;
+  width: 240px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sw-agent-stack > .sw-agent {
+  width: 100%;
+}
+
+.sw-agent-stack__earlier {
+  margin: 0 0 0 var(--space-9);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.sw-agent__mark--sm {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.sw-run {
+  position: relative;
+  margin-left: var(--space-9);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+  cursor: pointer;
+  transition-property: border-color, box-shadow;
+  transition-duration: 120ms;
+  animation-name: sw-agent-in;
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+
+.sw-run::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--space-7));
+  top: calc(-1 * var(--space-3) - 1px);
+  width: var(--space-7);
+  height: calc(50% + var(--space-3) + 1px);
+  border-left: 1.6px solid var(--wire);
+  border-bottom: 1.6px solid var(--wire);
+  border-bottom-left-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+.sw-run:hover {
+  border-color: var(--ac);
+}
+
+.sw-run--selected {
+  border-color: var(--ac);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac) 18%, transparent), var(--shadow-card);
+}
+
+.sw-run__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.sw-run__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.sw-run__act {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.sw-run__act--none {
+  color: var(--text-muted);
+}
+
+/* Running (FR-30, NFR-09): the mark twinkles, a ring turns beside the unchanged running icon, and a light
+   band sweeps behind the activity. Only opacity and transform animate, so the compositor runs them with no
+   script. No other status matches, and the block at the end of this section stops all three under
+   reduced motion (the word and the icon stay). The delays are static rules: no style attribute (CSP). */
+@keyframes sw-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes sw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sw-band {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+:is(.sw-agent, .sw-run)[data-status='running'] .sw-agent__mark i,
+.sw-wfrun[data-status='running'] .sw-wfrun__mark i {
+  animation-name: sw-twinkle;
+  animation-duration: 1.6s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+:is(.sw-agent, .sw-run)[data-status='running'] .sw-agent__mark i:nth-child(2),
+.sw-wfrun[data-status='running'] .sw-wfrun__mark i:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+:is(.sw-agent, .sw-run)[data-status='running'] .sw-agent__mark i:nth-child(3),
+.sw-wfrun[data-status='running'] .sw-wfrun__mark i:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+:is(.sw-agent, .sw-run)[data-status='running'] .sw-agent__mark i:nth-child(4) {
+  animation-delay: 360ms;
+}
+
+:is(.sw-agent, .sw-run)[data-status='running'] .sw-agent__mark i:nth-child(5) {
+  animation-delay: 480ms;
+}
+
+:is(.sw-agent, .sw-run)[data-status='running'] .sw-agent__mark i:nth-child(6) {
+  animation-delay: 600ms;
+}
+
+.sw-status__ring {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+  border-radius: var(--radius-full);
+  animation-name: sw-spin;
+  animation-duration: 1s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+:is(.sw-agent, .sw-run)[data-status='running'] :is(.sw-agent__act, .sw-run__act)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ac) 14%, transparent), transparent);
+  transform: translateX(-100%);
+  animation-name: sw-band;
+  animation-duration: 2.4s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/* The global reduced-motion rule leaves one zero-length iteration, which would freeze the squares at
+   their resting opacity but leave a ring that still looks like a spinner. So stop the three outright. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.sw-agent, .sw-run)[data-status='running'] .sw-agent__mark i,
+  .sw-wfrun[data-status='running'] .sw-wfrun__mark i {
+    animation-name: none;
+  }
+
+  .sw-status__ring {
+    display: none;
+  }
+
+  :is(.sw-agent, .sw-run)[data-status='running'] :is(.sw-agent__act, .sw-run__act)::after {
+    display: none;
+    animation-name: none;
+  }
+}
+
 @media (max-width: 560px) {
   .sw-crew__scroll {
     padding: var(--space-4);
@@ -571,7 +836,8 @@
     padding: var(--space-3);
   }
 
-  .sw-agent {
+  .sw-agent,
+  .sw-agent-stack {
     width: 100%;
   }
 }

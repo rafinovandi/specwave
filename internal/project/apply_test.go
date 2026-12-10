@@ -209,7 +209,7 @@ func TestAgentIdentityAndTimes(t *testing.T) {
 	)
 	a := agentOf(t, s, "a1")
 	want := Agent{ID: "a1", Type: "backend-engineer", Model: "claude-sonnet", ParentID: "main", ParentSource: event.ParentExplicit,
-		Status: AgentDone, Notes: []Note{}, Runs: 1, Group: "a1", StartedAt: Time{t0.Add(2 * time.Millisecond)}, EndedAt: Time{t0.Add(4 * time.Millisecond)}}
+		Status: AgentDone, Notes: []Note{}, Files: []string{}, Runs: 1, Group: "a1", StartedAt: Time{t0.Add(2 * time.Millisecond)}, EndedAt: Time{t0.Add(4 * time.Millisecond)}}
 	gj, _ := json.Marshal(a)
 	wj, _ := json.Marshal(want)
 	if string(gj) != string(wj) {

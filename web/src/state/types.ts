@@ -81,6 +81,8 @@ export interface Agent {
   worktree_removed: boolean;
   paused: boolean;
   notes: Note[];
+  /** Distinct files the agent has written, first write first, at most 64 of 256 code points (ADR-077). */
+  files: string[];
   runs: number;
   /** Id of the agent's run group, "" for none (FR-32). */
   group: string;

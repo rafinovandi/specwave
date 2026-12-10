@@ -237,6 +237,71 @@ async function expectCards(page: Page, keys: readonly string[]): Promise<void> {
   await settle(page);
 }
 
+/** Whether the running band (crew-card-liveliness, the `::after` behind an activity line) is drawn. */
+function bandShown(line: Locator): Promise<boolean> {
+  return line.evaluate((p) => {
+    const a = getComputedStyle(p, '::after');
+    return a.display !== 'none' && a.content !== 'none' && a.backgroundImage.startsWith('linear-gradient(');
+  });
+}
+
+/**
+ * The contrast of an activity line's text on its card, and on the running band at its
+ * strongest: the gradient's middle stop over the card background (FR-84). The canvas
+ * paints and reads one pixel, so any colour syntax the browser computes is resolved.
+ */
+function bandContrast(line: Locator): Promise<{ text: string; card: string; peak: string; bare: number; banded: number }> {
+  return line.evaluate((p) => {
+    const card = p.closest('.sw-agent');
+    if (card === null) throw new Error('the activity line is not on a card');
+    const image = getComputedStyle(p, '::after').backgroundImage;
+    // linear-gradient(<angle>, <edge>, <peak>, <edge>): split at the commas outside parentheses.
+    const inner = image.slice(image.indexOf('(') + 1, image.lastIndexOf(')'));
+    const parts: string[] = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i < inner.length; i++) {
+      if (inner[i] === '(') depth++;
+      else if (inner[i] === ')') depth--;
+      else if (inner[i] === ',' && depth === 0) {
+        parts.push(inner.slice(from, i).trim());
+        from = i + 1;
+      }
+    }
+    parts.push(inner.slice(from).trim());
+    if (!image.startsWith('linear-gradient(') || parts.length !== 4) throw new Error(`unexpected band: ${image}`);
+    const peak = parts[2]!;
+    const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const paint = (...layers: string[]): number[] => {
+      ctx.clearRect(0, 0, 1, 1);
+      for (const c of layers) {
+        ctx.fillStyle = '#010203';
+        ctx.fillStyle = c;
+        if (ctx.fillStyle === '#010203') throw new Error(`the canvas cannot parse ${c}`);
+        ctx.fillRect(0, 0, 1, 1);
+      }
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      if (d[3] !== 255) throw new Error(`not opaque: ${layers.join(' over ')}`);
+      return [d[0]!, d[1]!, d[2]!];
+    };
+    const lum = (rgb: number[]) =>
+      rgb
+        .map((v) => {
+          const s = v / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        })
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+    const ratio = (a: number[], b: number[]) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    const text = getComputedStyle(p).color;
+    const bg = getComputedStyle(card).backgroundColor;
+    const ink = paint(text);
+    return { text, card: bg, peak, bare: ratio(ink, paint(bg)), banded: ratio(ink, paint(bg, peak)) };
+  });
+}
+
 interface WireInfo {
   from: string;
   to: string;
@@ -635,7 +700,9 @@ test('workflow-runs › Two runs in flight', { tag: ['@FR-37', '@FR-31'] }, asyn
       return g !== '' && st.groups[g]?.agents.includes(id) ? g : id;
     };
     keys = [...new Set([cardOf(C1), cardOf(C2)])];
-    await openCanvas(page, s, ['main', runKey('wf_f2000001-one'), runKey('wf_f2000002-two'), ...keys]);
+    // A run group of two draws one sub-card per run under its head, each a tree item (crew-card-liveliness, ADR-077).
+    const runs = keys.length === 1 ? [C1, C2].map((id) => `run:${id}`) : [];
+    await openCanvas(page, s, ['main', runKey('wf_f2000001-one'), runKey('wf_f2000002-two'), ...keys, ...runs]);
   });
 
   await step('THEN the agent is not linked to either run and appears as an ordinary sub-agent', async () => {
@@ -728,10 +795,27 @@ test('workflow-runs › Running run with three members', { tag: ['@FR-36', '@FR-
     await scanView('running run with three members');
     // The run card's own text sits on its opaque background, so axe decides its
     // contrast (not "incomplete" as on the canvas gradient), and it passes (FR-84).
+    // crew-card-liveliness (design §2, "Band"): while the run is running and motion is
+    // allowed, a light band (a ::after pseudo-element) sweeps behind its activity line,
+    // so axe cannot decide that one line. Its contrast is measured below on the card and
+    // on the band at its strongest; web/scripts/tokens.test.mjs ("running band contrast")
+    // covers every accent in both themes. Under reduced motion the band is not drawn.
     const own = await new AxeBuilder({ page }).include('[data-testid="workflow-card"]').withRules(['color-contrast']).analyze();
     await attach(info, 'run card contrast', { passes: own.passes.map((r) => r.nodes.length), incomplete: own.incomplete, violations: own.violations });
     expect(own.violations, 'run card contrast violations').toEqual([]);
-    expect(own.incomplete.map((r) => r.id), 'run card contrast undecided').toEqual([]);
+    const act = c.locator(':scope > .sw-agent__act');
+    await expect(act).toHaveCount(1);
+    expect(await bandShown(act), 'the running band behind the activity line').toBe(!reduce);
+    const undecided = own.incomplete.flatMap((r) => r.nodes.map((n) => ({ rule: r.id, html: n.html, why: n.any.map((x) => x.message).join(' | ') })));
+    expect(undecided, 'run card contrast undecided').toEqual(
+      reduce ? [] : [{ rule: 'color-contrast', html: expect.stringMatching(/^<p class="sw-agent__act">/), why: expect.stringContaining('pseudo element') }],
+    );
+    if (!reduce) {
+      const band = await bandContrast(act);
+      await attach(info, 'activity line contrast under the band', band);
+      expect(band.bare, 'activity text on the card').toBeGreaterThanOrEqual(4.5);
+      expect(band.banded, 'activity text on the band at its strongest').toBeGreaterThanOrEqual(4.5);
+    }
     expect(own.passes.map((r) => r.id)).toContain('color-contrast');
   });
 });

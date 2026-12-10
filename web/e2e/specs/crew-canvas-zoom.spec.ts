@@ -1710,7 +1710,11 @@ test('crew-canvas › Detail panel at any zoom', { tag: ['@FR-39', '@FR-35', '@F
 
 test('crew-canvas › Keyboard-only traversal while zoomed', { tag: ['@FR-39', '@FR-84', '@NFR-09'] }, async ({ page, step, scanView, full }, info) => {
   await openCanvas(page, full, AUTH_CARDS, CHANGE);
-  const all = await cardKeys(page);
+  // Every item of the tree: the cards, and under the run group's head one sub-card per run (crew-card-liveliness, ADR-077).
+  const all = await page
+    .locator('[data-testid="agent-card"], [data-testid="run-card"]')
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key ?? ''));
+  expect(all.filter((k) => k.startsWith('run:')), 'the run group of three has three run sub-cards').toEqual([FULL.qa1, FULL.qa2, FULL.qa3].map((a) => `run:${a.id}`));
   const at100 = await axTreeItems(page);
   const visited: string[] = [];
   let focusVisible = 0;

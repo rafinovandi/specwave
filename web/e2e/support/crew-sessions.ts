@@ -1,5 +1,7 @@
 // Recorded sessions for the crew-canvas browser check (OpenSpec change
 // add-crew-canvas), and a helper that serves one with the real binary.
+// runGroupSession (crew-card-liveliness) is written to a file and served with
+// `specwave replay` by that change's global setup.
 //
 // `specwave demo` (add-demo-session) and `specwave replay` (add-session-replay)
 // do not exist yet, so a recorded session is served the way a restarted
@@ -273,6 +275,36 @@ export function fullSession(): SessionLog {
 
   // The orchestrator's own last activity.
   work(log, MAIN, 'toolu_wait', 'TaskOutput', 'Waiting for 9 agents');
+  return log;
+}
+
+/** The role of runGroupSession (crew-card-liveliness, FR-32, ADR-077). */
+export const RUN_ROLE = 'qa-runner';
+
+/** The agent id of run `i` (1-based) of runGroupSession. */
+export const runAgentId = (i: number): string => `ag-qa-run-${String(i).padStart(2, '0')}`;
+
+/**
+ * One role run `n` times in a row under n agent ids, so the projection holds
+ * one run group of n members (FR-32): the orchestrator briefs each run, runs 1
+ * to n-1 report and finish, and run n is still running its own shard. For
+ * crew-card-liveliness "More than six runs" (n = 8: sub-cards for runs 3 to 8
+ * and one line "2 earlier runs", ADR-077).
+ */
+export function runGroupSession(n: number): SessionLog {
+  const log = new SessionLog(`00000000-0000-4000-8000-0000000c7${String(n).padStart(3, '0')}`);
+  start(log).add('stage.enter', { id: 'main' }, { change: CHANGE, stage: { id: 'apply', status: 'running' }, payload: { source: 'skill', signal: 'openspec-apply-change' } });
+  for (let i = 1; i <= n; i++) {
+    const nn = String(i).padStart(2, '0');
+    const run: AgentRef = { id: runAgentId(i), type: RUN_ROLE, parent_id: 'main', parent_source: 'explicit', model: 'claude-haiku-4-5' };
+    launch(log, run, CHANGE, `toolu_qa_run_${nn}`, `QA pass ${i}`, `Run the QA suite, shard ${i} of ${n}.`);
+    work(log, run, `toolu_qa_work_${nn}`, 'Bash', `pnpm test --shard=${i}/${n}`);
+    if (i === n) break;
+    log
+      .add('tool.post', { id: run.id }, { payload: { tool: 'Bash', call_id: `toolu_qa_work_${nn}` } })
+      .add('msg.report', run, { change: CHANGE, payload: { call_id: `toolu_qa_run_${nn}`, from: run.id, to: 'main', text: `Shard ${i} of ${n} passed.` } })
+      .add('agent.stop', { id: run.id }, { payload: { exit: 'done' } });
+  }
   return log;
 }
 

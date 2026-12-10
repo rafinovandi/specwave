@@ -76,6 +76,19 @@ func TestGoldenStateInvariants(t *testing.T) {
 				if a.Activity == "" && a.ActivityCallID != "" {
 					t.Errorf("FR-30: agent %s has activity_call_id %q without activity", id, a.ActivityCallID)
 				}
+				// FR-30, ADR-077 (crew-card-liveliness): files is always
+				// present, at most MaxFilesPerAgent distinct non-empty
+				// entries of at most MaxIdentText code points each.
+				if a.Files == nil || len(a.Files) > MaxFilesPerAgent {
+					t.Errorf("FR-30: agent %s files absent or over %d: %d entries", id, MaxFilesPerAgent, len(a.Files))
+				}
+				seenFiles := map[string]bool{}
+				for _, f := range a.Files {
+					if f == "" || !utf8.ValidString(f) || utf8.RuneCountInString(f) > MaxIdentText || seenFiles[f] {
+						t.Errorf("FR-30: agent %s file %q is empty, not UTF-8, over %d code points, or repeated", id, f, MaxIdentText)
+					}
+					seenFiles[f] = true
+				}
 			}
 
 			// FR-32: run groups agree with the agents' parent, type and

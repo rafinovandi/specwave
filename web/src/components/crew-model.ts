@@ -36,6 +36,16 @@ export interface Card {
   posinset: number;
   setsize: number;
   isRoot: boolean;
+  /** Key of the head card a run sub-card hangs under; null for every other card (ADR-077). */
+  runOf: string | null;
+  /** The 1-based place of a run sub-card in its group, in order of joining; 0 for every other card. */
+  runIndex: number;
+  /** Keys of a head card's run sub-cards (the newest MAX_RUN_CARDS), in order; empty for a card with no runs. */
+  runKeys: string[];
+  /** How many of a head's runs are older than its sub-cards, drawn as one line; 0 when all are shown. */
+  earlierRuns: number;
+  /** For a head with runs, the place of the run its status and activity come from ("Run i of n"); else 0. */
+  latestRun: number;
 }
 
 export interface Section {
@@ -65,6 +75,17 @@ export interface CrewModel {
   /** Layout signature: changes when a card, a parent link, or a section changes, not when text does. */
   signature: string;
 }
+
+/** The key prefix of a run sub-card. Agent ids never hold a colon (event.ValidIdent). */
+export const RUN_KEY_PREFIX = 'run:';
+
+/** The card key of an agent's run sub-card. */
+export function runKey(agentId: string): string {
+  return RUN_KEY_PREFIX + agentId;
+}
+
+/** A head card shows at most this many run sub-cards, the newest; older runs are one line (ADR-077). */
+export const MAX_RUN_CARDS = 6;
 
 function startedKey(a: Agent): number {
   return a.started_at === null ? Number.NEGATIVE_INFINITY : Date.parse(a.started_at);
@@ -125,7 +146,7 @@ function runAgent(key: string, w: WorkflowRun): Agent {
     id: key, type: '', model: '', parent_id: '', parent_source: '', change_id: '',
     status: w.status === 'unknown' ? 'queued' : w.status, activity: '', activity_call_id: '',
     peak_context: 0, context_window: 0, worktree: '', branch: '', worktree_source: '', worktree_removed: false,
-    paused: false, notes: [], runs: 0, group: '',
+    paused: false, notes: [], files: [], runs: 0, group: '',
     workflow_run: '', workflow_link: '', started_at: w.started_at, ended_at: w.ended_at,
   };
 }
@@ -157,7 +178,13 @@ export function buildCrew(state: State, collapsed: ReadonlySet<string> = new Set
     // A group's workflow run members are drawn under their run (FR-37).
     const members = all.filter((m) => m === agent || runOf(state, m) === undefined);
     const latest = g === undefined ? undefined : get(state.agents, g.latest);
-    const rep = latest !== undefined && members.includes(latest) ? latest : (members[0] ?? agent);
+    // When the group's latest run belongs to a workflow run, the head shows the latest of its own runs:
+    // the latest start, a tie going to the later member, as the projector picks the group's latest.
+    let rep = latest !== undefined && members.includes(latest) ? latest : undefined;
+    if (rep === undefined) {
+      for (const m of members) if (rep === undefined || startedKey(m) >= startedKey(rep)) rep = m;
+      rep ??= agent;
+    }
     cards.set(key, {
       key,
       agent: rep,
@@ -172,6 +199,11 @@ export function buildCrew(state: State, collapsed: ReadonlySet<string> = new Set
       posinset: 1,
       setsize: 1,
       isRoot: rep.id === MAIN_AGENT_ID,
+      runOf: null,
+      runIndex: 0,
+      runKeys: [],
+      earlierRuns: 0,
+      latestRun: 0,
     });
   }
 
@@ -188,6 +220,7 @@ export function buildCrew(state: State, collapsed: ReadonlySet<string> = new Set
     cards.set(key, {
       key, agent: runAgent(key, w), workflow: w, members, runs: 0, parent: null, link: 'unknown', depth: 0,
       change, children: [], posinset: 1, setsize: 1, isRoot: false,
+      runOf: null, runIndex: 0, runKeys: [], earlierRuns: 0, latestRun: 0,
     });
   }
 
@@ -299,6 +332,27 @@ export function buildCrew(state: State, collapsed: ReadonlySet<string> = new Set
   }
   const ranked = [...cards.values()].sort((a, b) => rank.get(a.key)! - rank.get(b.key)!);
 
+  // Run sub-cards (ADR-077): a head with two or more members outside workflow runs, built after the
+  // collapse step so a hidden head has none. They sit one level below the head, ahead of the cards it
+  // spawned, and take no part in rows or wires: the canvas draws them in the head's stack.
+  const heads: Card[] = [];
+  for (const head of ranked) {
+    if (head.isRoot || head.workflow !== null || head.members.length < 2) continue;
+    const first = head.members.length - Math.min(head.members.length, MAX_RUN_CARDS);
+    head.earlierRuns = first;
+    head.latestRun = head.members.indexOf(head.agent) + 1;
+    head.members.slice(first).forEach((m, i) => {
+      const key = runKey(m.id);
+      head.runKeys.push(key);
+      cards.set(key, {
+        key, agent: m, workflow: null, members: [m], runs: m.runs, parent: head.key, link: head.link,
+        depth: head.depth + 1, change: head.change, children: [], posinset: i + 1, setsize: 0, isRoot: false,
+        runOf: head.key, runIndex: first + i + 1, runKeys: [], earlierRuns: 0, latestRun: 0,
+      });
+    });
+    heads.push(head);
+  }
+
   // Children and positions among siblings.
   const siblings = new Map<string | null, Card[]>();
   for (const c of ranked) {
@@ -307,11 +361,16 @@ export function buildCrew(state: State, collapsed: ReadonlySet<string> = new Set
     else list.push(c);
   }
   for (const [parent, list] of siblings) {
+    const lead = parent === null ? 0 : cards.get(parent)!.runKeys.length;
     list.forEach((c, i) => {
-      c.posinset = i + 1;
-      c.setsize = list.length;
+      c.posinset = lead + i + 1;
+      c.setsize = lead + list.length;
     });
     if (parent !== null) cards.get(parent)!.children = list.map((c) => c.key);
+  }
+  for (const head of heads) {
+    head.children = [...head.runKeys, ...head.children];
+    for (const k of head.runKeys) cards.get(k)!.setsize = head.children.length;
   }
 
   // Sections: changes in board order, then ids the projection does not list, then Unassigned.
@@ -342,17 +401,23 @@ export function buildCrew(state: State, collapsed: ReadonlySet<string> = new Set
   const rootCards = ranked.filter((c) => c.isRoot).map((c) => c.key);
   order.push(...rootCards);
   for (const s of sections) for (const r of s.rows) order.push(...r.keys);
+  // A head's run sub-cards follow it in reading order (ArrowDown goes head, Run 1, Run 2, then the next card).
+  if (heads.length > 0) {
+    const withRuns = order.flatMap((k) => [k, ...cards.get(k)!.runKeys]);
+    order.length = 0;
+    order.push(...withRuns);
+  }
 
   const edges: Edge[] = [];
   for (const k of order) {
     const c = cards.get(k)!;
-    if (c.parent !== null) edges.push({ from: c.parent, to: c.key, link: c.link });
+    if (c.runOf === null && c.parent !== null) edges.push({ from: c.parent, to: c.key, link: c.link });
   }
 
   const signature = order
     .map((k) => {
       const c = cards.get(k)!;
-      return `${k}>${c.parent ?? ''}:${c.link}:${c.change}${c.workflow !== null ? `:${c.members.length}` : ''}`;
+      return `${k}>${c.parent ?? ''}:${c.link}:${c.change}${c.workflow !== null ? `:${c.members.length}` : ''}${c.runKeys.length > 0 ? `#${c.runKeys.length}+${c.earlierRuns}` : ''}`;
     })
     .join('|');
 

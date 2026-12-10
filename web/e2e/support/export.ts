@@ -239,10 +239,19 @@ type Fixtures = {
   guard: void;
 };
 
-/** Waits for fonts and for any running transition or animation to finish. */
+/**
+ * Waits for fonts and for every running transition or animation that ends to
+ * finish. An animation with infinite iterations never ends (a running card's
+ * twinkle, ring, and band, crew-card-liveliness, FR-30), so it is not waited for.
+ */
 export async function settle(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => {
+      const end = a.effect?.getComputedTiming().endTime;
+      return a.playState !== 'running' || !(typeof end === 'number' && Number.isFinite(end));
+    }),
+  );
 }
 
 export const test = base.extend<Fixtures>({

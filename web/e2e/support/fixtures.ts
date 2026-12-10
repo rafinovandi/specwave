@@ -42,7 +42,12 @@ type Fixtures = {
   requestGuard: void;
 };
 
-/** Waits for fonts and for any running transition or animation to finish. */
+/**
+ * Waits for fonts and for every running transition or animation that ends to
+ * finish. An animation with infinite iterations never ends, so it is not
+ * waited for: a running card's twinkle, ring, and band (crew-card-liveliness,
+ * FR-30) run for as long as the agent runs.
+ */
 export async function settle(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // Wait for a quiet spell, not one quiet frame: a part that mounts a frame later (an approval card
@@ -54,7 +59,11 @@ export async function settle(page: Page): Promise<void> {
     () => {
       const w = window as unknown as { __swQuietSince?: number };
       const now = performance.now();
-      if (document.getAnimations().some((a) => a.playState === 'running')) {
+      const ends = (a: Animation): boolean => {
+        const end = a.effect?.getComputedTiming().endTime;
+        return typeof end === 'number' && Number.isFinite(end);
+      };
+      if (document.getAnimations().some((a) => a.playState === 'running' && ends(a))) {
         w.__swQuietSince = undefined;
         return false;
       }
