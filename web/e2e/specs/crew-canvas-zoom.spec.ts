@@ -260,11 +260,20 @@ async function showCanvas(page: Page, whole = true): Promise<void> {
     if (el === null || vp === null) return null;
     const header = document.querySelector('.sw-top')?.getBoundingClientRect().bottom ?? 0;
     window.scrollBy({ left: 0, top: el.getBoundingClientRect().top - header - 8, behavior: 'instant' });
-    return { header, top: el.getBoundingClientRect().top, bottom: vp.getBoundingClientRect().bottom, window: innerHeight };
+    const vr = vp.getBoundingClientRect();
+    return { header, top: el.getBoundingClientRect().top, bottom: vr.bottom, height: vr.height, window: innerHeight };
   });
   expect(out, 'the canvas is on the page').not.toBeNull();
   expect(out!.top, 'the canvas starts below the sticky header').toBeGreaterThanOrEqual(out!.header);
-  if (whole) expect(out!.bottom, 'the whole canvas viewport is in the window').toBeLessThanOrEqual(out!.window);
+  // The canvas viewport is up to 85% of the window tall (agent-detail-drawer, ADR-080), and the toolbar and the
+  // sticky header come on top. At 1280 x 800 all of it fits in the window. At 400 x 860 the header wraps to two
+  // rows (about 125 px), so header + toolbar + a full-height viewport is taller than the window and the viewport
+  // ends below it: a crew taller than the cap scrolls inside the viewport, so the cap is what is checked there.
+  const fits = out!.bottom <= out!.window;
+  if (whole && !fits) {
+    expect(out!.height, 'a viewport that does not fit the window is at the 85% cap').toBeLessThanOrEqual(out!.window * 0.85 + 1);
+    expect(out!.height, 'and is at least 24 rem tall').toBeGreaterThanOrEqual(384);
+  }
 }
 
 interface Level {

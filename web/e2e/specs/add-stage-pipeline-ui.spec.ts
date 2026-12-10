@@ -662,6 +662,13 @@ test('stage-pipeline-view › Untested version', { tag: ['@FR-26', '@FR-84'] }, 
     await page.locator(`[data-testid="agent-card"][data-key="${A.billingBackend.id}"]`).click();
     await expect(page.getByTestId('agent-detail')).toHaveAttribute('data-agent', A.billingBackend.id);
     await expect.poll(() => bodyTexts(page)).toEqual(['Implement the invoice store for add-billing.']);
+    // At 560 px or less the drawer is a modal sheet (agent-detail-drawer, ADR-080): the notice behind it is inert,
+    // so the viewer closes the sheet with Escape first. Wide, the non-modal drawer stays open beside the notice.
+    const sheet = (await page.getByTestId('agent-detail').getAttribute('data-mode')) === 'sheet';
+    if (sheet) {
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('agent-detail')).toHaveCount(0);
+    }
     // Dismiss with the keyboard.
     const dismiss = notice.getByRole('button', { name: t.msg('openspec.dismiss') });
     await dismiss.focus();
@@ -669,7 +676,7 @@ test('stage-pipeline-view › Untested version', { tag: ['@FR-26', '@FR-84'] }, 
     await expect(notice).toHaveCount(0);
     await expect(notices(page)).toHaveCount(0);
     await expect(pipeline(page)).toHaveAttribute('data-change', BILLING);
-    await expect(page.getByTestId('agent-detail')).toBeVisible();
+    if (!sheet) await expect(page.getByTestId('agent-detail')).toBeVisible();
     await scanView('version notice dismissed');
   });
 });

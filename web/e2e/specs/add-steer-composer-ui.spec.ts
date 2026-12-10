@@ -385,6 +385,12 @@ async function open(page: Page, url: string, s: Strings): Promise<void> {
 
 /** Opens an agent's detail panel by clicking its card. */
 async function openPanel(page: Page, id: string): Promise<void> {
+  // At 560 px or less the drawer is a modal sheet (agent-detail-drawer, ADR-080): the cards behind it are inert, so
+  // the viewer closes it with Escape (focus returns to its card) before choosing another agent. Wide, a click switches.
+  if ((await panel(page).count()) > 0 && (await panel(page).getAttribute('data-mode')) === 'sheet') {
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+  }
   await cardOf(page, id).click();
   await expect(panel(page)).toHaveAttribute('data-agent', id);
   await expect(composer(page)).toBeVisible();
