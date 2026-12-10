@@ -166,7 +166,11 @@ operations:
         itself; a task is ticked only after its owner reports and the report is
         verified; gate findings follow LOOP instead of pausing; archive is
         suggested only after the required gate returns ship and the PR body and
-        commit message are shown. Pause only for a real blocker or an ambiguity
+        commit message are shown. The pull request is opened with auto-merge
+        (gh pr merge --auto --squash); GitHub merges it once the required checks
+        `lint and test` and `browser checks` pass (main branch protection, user
+        decision 2026-12-10), so the orchestrator does not wait on CI and moves
+        to the next change; it archives each change after its merge lands. Pause only for a real blocker or an ambiguity
         that changes the spec. CLAUDE.md and the specwave-invariants skill
         govern how code is built; where a line below disagrees with them,
         CLAUDE.md wins and the conflict is reported.
@@ -233,17 +237,19 @@ operations:
         It reuses existing tests and adds cases only for material gaps. Tests
         name the TRD id they check.
       - >-
-        TEST SCOPE, binding, by risk level: low and moderate run only the
-        affected Go packages (go test -race ./internal/<pkg>/...) and the web
-        test files that import a changed module (found by grep over web/src),
-        plus every test the change adds, plus the golden parity test whenever
-        the projection or reducer moved. High runs go vet ./..., go test -race
-        ./..., pnpm --dir web test, the golden parity test in both languages,
-        and the NFR-01 load test when the hook path moved, all on the branch
-        only; no comparison run against main. A failure is investigated on the
-        branch; only that one test may be run on main when it may be
-        pre-existing. The Tests task names what it ran and the review group
-        records each run with counts.
+        TEST SCOPE, binding, the same for every risk level (user decision
+        2026-12-10): run only what the change touches. Go: the changed packages
+        and the packages that import them (go list -deps over ./... filtered to
+        the changed import paths), with -race. Web: the test files that import a
+        changed module (found by grep over web/src). Plus every test the change
+        adds, the golden parity test in both languages whenever the projection
+        or reducer moved, and the NFR-01 load test only when the hook path moved.
+        The whole suite (go vet ./..., go test -race ./..., pnpm --dir web test)
+        is left to CI on the pull request; it is not run locally. All runs on
+        the branch only; no comparison run against main. A failure is
+        investigated on the branch; only that one test may be run on main when
+        it may be pre-existing. The Tests task names what it ran and the review
+        group records each run with counts.
       - >-
         Stage 4, browser and seam check by specwave-qa-engineer, when the change
         has a browser surface or a seam (SSE stream, hook response, CLI command,
@@ -266,7 +272,8 @@ operations:
         Stage 4 regression: besides its own spec, run the existing e2e tests
         that open the same view, found by grep over web/e2e/specs/ for the
         component name, route or data-testid the change touches; run only those
-        titles with --grep, never the whole folder. No match is recorded as "e2e
+        titles with --grep, in the 1280 light project only, never the whole
+        folder (the full browser suite runs in CI). No match is recorded as "e2e
         regression: none open the view". After the run the orchestrator gives
         the user a table (scenario, viewport, theme, pass/fail, absolute paths
         of video and screenshots) and the absolute path of the report index.html
@@ -286,7 +293,10 @@ operations:
         specwave-security-reviewer, which may run concurrently. The security
         reviewer checks SEC-01..SEC-12, fail-open, the hook-response rules,
         licences, cgo and egress. Each ends with ship or do-not-ship and the
-        minimum fix set. No routine per-task reviews.
+        minimum fix set. No routine per-task reviews. The QA gate reuses the
+        stage 3 and stage 4 evidence recorded for the snapshot it reviews and
+        reruns a check only when the code it covers changed after that run
+        (labelled as reused or rerun).
       - >-
         LOOP, bounded by impact: when a gate returns do-not-ship or a stage
         finding needs a code change, the owning stage 1 role fixes it, then only
