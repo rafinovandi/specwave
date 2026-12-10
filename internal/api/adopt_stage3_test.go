@@ -244,11 +244,50 @@ func usageOf(evs []event.Event) []reading {
 	return out
 }
 
+// loggedHookEvents counts session's logged events that came through
+// Pipeline.Submit: every one but the dispatcher's queue_full notes, which go
+// straight to the session. When it equals Stats().Accepted, nothing is still
+// queued.
+func (it *ingestT) loggedHookEvents(t *testing.T, session string) uint64 {
+	t.Helper()
+	evs, err := it.st.ReadAfter(session, "")
+	if err != nil {
+		return 0 // the session's log is not open yet
+	}
+	var n uint64
+	for _, e := range evs {
+		if e.Kind == event.KindNote {
+			var p struct{ Type string }
+			if json.Unmarshal(e.Payload, &p) == nil && p.Type == pipeline.NoteQueueFull {
+				continue
+			}
+		}
+		n++
+	}
+	return n
+}
+
 func testAdoptFullQueue(t *testing.T) {
 	const session = "00000000-0000-4000-8000-000000000001"
 	home := t.TempDir()
 	root := claudecode.TranscriptRoot(home, "")
-	copyFixture(t, "main.jsonl", filepath.Join(root, "-workspace-project", session+".jsonl"))
+	// The transcript exists but holds no turn yet: the orchestrator's turn
+	// is written once the backlog has drained (below). The tailer's reading
+	// goes through Submit like a hook event (ARCHITECTURE §7.3), so a
+	// reading emitted while the backlog still fills this one-slot queue is
+	// dropped and counted, by design; with the turn already on disk the
+	// test raced that drop and failed under CI load.
+	transcriptFile := filepath.Join(root, "-workspace-project", session+".jsonl")
+	turn, err := os.ReadFile(filepath.Join(transcriptFixtures, "main.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(transcriptFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(transcriptFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	release := make(chan struct{})
 	var once sync.Once
 	it := newIngestT(t, func(o *IngestOptions) {
@@ -274,7 +313,7 @@ func testAdoptFullQueue(t *testing.T) {
 	// The held event, then the orchestrator's prompt and turn-end hooks,
 	// whose notes would adopt its tail, until five in a row are dropped.
 	assertHookBody(t, it.post("/v1/hooks/claude-code", fixture(t, "post-tool-use-bash-subagent.json"), nil), "{}")
-	path := jsonString(t, filepath.Join(root, "-workspace-project", session+".jsonl"))
+	path := jsonString(t, transcriptFile)
 	for i, inARow := 0, 0; inARow < 5; i++ {
 		if i == 200 {
 			t.Fatal("test setup: the ingest queue never stayed full")
@@ -296,11 +335,27 @@ func testAdoptFullQueue(t *testing.T) {
 		t.Errorf("meter ran while the queue was held: %+v", ms)
 	}
 
-	// Released: the queued note adopts the orchestrator's tail; a hook sent
-	// now is accepted again.
+	// Released: the queued note adopts the orchestrator's tail, and every
+	// accepted event reaches the log (the queue drains).
 	close(release)
 	released = true
+	waitUntil(t, "the queued note adopted the tail and the queue drained", func() bool {
+		ms, _ := it.in.MeterStats()
+		return ms.Tails == 1 && it.loggedHookEvents(t, session) == it.in.Pipeline().Stats().Accepted
+	})
+	// A hook sent now is accepted again.
+	before := it.in.Pipeline().Stats()
 	assertHookBody(t, it.post("/v1/hooks/claude-code", adoptHook(t, true, session, path), nil), "{}")
+	if after := it.in.Pipeline().Stats(); after.Accepted != before.Accepted+1 || after.Dropped != before.Dropped {
+		t.Errorf("hook after the drain not accepted: before %+v, after %+v", before, after)
+	}
+	waitUntil(t, "the hook after the drain logged", func() bool {
+		return it.loggedHookEvents(t, session) == it.in.Pipeline().Stats().Accepted
+	})
+	// The orchestrator's turn lands in the adopted transcript.
+	if err := os.WriteFile(transcriptFile, turn, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	waitUntil(t, "the orchestrator metered after the queue drained", func() bool {
 		st, ok := it.in.Pipeline().State(context.Background(), session)
 		ag, found := st.Agents[event.MainAgentID]
