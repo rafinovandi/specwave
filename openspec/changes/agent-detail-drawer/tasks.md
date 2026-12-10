@@ -1,0 +1,227 @@
+# Tasks
+
+## 1. Risk and gates
+
+- [x] 1.1 Record the risk level and confirm the planning artifacts validate. Verify: the level and its reason are written here, and `openspec validate agent-detail-drawer --strict` prints "Change 'agent-detail-drawer' is valid".
+  - Recorded 2026-12-10 at planning: risk **moderate**.
+    - Why moderate: an ordinary behaviour change in one view (the crew canvas and its detail), browser only, with focus, dialog semantics, and layout at two widths.
+    - Why not high: no SEC area is touched (hook endpoint, hook responses, broker, steering calls, pause calls, redaction, export content, token or guard, launchers), and there is no projector, event schema, pipeline, or hub change.
+    - Why not low: focus return, a native `dialog` in two modes, and the canvas layout change behaviour, not just styling.
+  - `openspec validate agent-detail-drawer --strict`: "Change 'agent-detail-drawer' is valid" (2026-12-10, worktree `.claude/worktrees/agent-detail-drawer`, branch `change/agent-detail-drawer` from `origin/main` `1152685`). The seven Mermaid diagrams in design.md rendered with `npx -y @mermaid-js/mermaid-cli` without error.
+- [x] 1.2 Record the roles per stage. Verify: each role's report is summarised under this task before it is ticked.
+  - Stage 1: `specwave-frontend` for all of `web/src`.
+  - Stage 2 (contract check): skipped. No harness payload or OpenSpec output is read.
+  - Stage 3 (`specwave-qa-engineer`): skipped. No golden session, reducer parity, correlation fixture, NFR-01 load test, or fail-open check is involved because the projection does not move. Stage 1 owns the unit tests.
+    - Run anyway by the workflow on 2026-12-10 as a scoped unit review, with no golden, parity, load, or fail-open run for the same reason. It found two focus defects; the evidence is under task 3.5.
+  - Stage 4: skipped: user decision 2026-12-10 (no browser checks). `specwave-qa-engineer` is not run for it.
+  - Documentation: `specwave-docs-keeper`.
+  - Stage 5: `specwave-qa-engineer` (the moderate gate).
+  - `specwave-security-reviewer`: not required, the change is not SEC.
+- [x] 1.3 Record the skills. Verify: the skills applied and the skills missing are listed here.
+  - Every role: `specwave-invariants`.
+  - Frontend and QA: `specwave-design-system` and `frontend-design`.
+  - Not needed: `specwave-event-model`, `specwave-hook-contract`, `specwave-openspec-contract`.
+  - Any skill missing from the session is named as missing, never as applied.
+  - Stage 3 (`specwave-qa-engineer`, 2026-12-10):
+    - Applied: `specwave-invariants`, `specwave-event-model`, and `specwave-hook-contract`, loaded for the session.
+    - Also applied: `specwave-design-system`, read from `.claude/skills/specwave-design-system/SKILL.md` because the session had no skill loader.
+    - Missing from the session, not applied: `frontend-design`.
+- [ ] 1.4 Run the preflight and record each result here. Verify each check:
+  - (1) `git status --short --branch` shows `change/agent-detail-drawer`, rebased onto `main` after rows 55, 56, 57, and 58 landed (this change is ordered last; if any is not on `main` yet, stop and report);
+  - (2) dependencies: rows 55 `show-agent-models`, 56 `crew-card-liveliness`, 57 `crew-canvas-zoom`, and 58 `crew-command-wires` are merged (ordering only; record whether each is archived); the archived changes in the proposal's Impact are present;
+  - (3) `openspec validate agent-detail-drawer --strict` passes;
+  - (4) `go version` is 1.23 or later, `node --version` is 20.19 or later, `pnpm --version` is reported;
+  - (5) `lsof -nP -iTCP:4777 -sTCP:LISTEN`. The port is held by the user's own `specwave serve`. Never stop it and never use 4777; every server and e2e run uses `--port 0` or a free port;
+  - (6) a scratch `store.dir` under the session scratchpad, never the user's `.specwave/`.
+  - Preflight recorded 2026-12-10 (loop round 1), task stays open for the rebase:
+    - (1) Branch is `change/agent-detail-drawer`, one commit above `4d3f8af`. Not rebased: `change/crew-command-wires` is now `e1f5ae6` and `4d3f8af` is not its ancestor. Their `web/src` trees differ only in `CommandPanel.tsx`, `state/command.ts`, and two tests, none of which this change touches. Rebase before merge (after merge or at PR time; this loop does not rebase).
+    - (2) Dependencies: `show-agent-models` and `crew-canvas-zoom` are archived (`openspec/changes/archive/2026-12-10-*`); `crew-card-liveliness` is archived on the base branch (commit `c1b3e87`); `crew-command-wires` is still an open change on its branch (not merged to `main`, so the ordering is not yet met).
+    - (3) `openspec validate agent-detail-drawer --strict`: "Change 'agent-detail-drawer' is valid".
+    - (4) `go1.27.4` (GOTOOLCHAIN), node v20.19.0, pnpm 10.33.4.
+    - (5) Port 4777 is held by the user's own `specwave serve` (pid 74872): left alone, never used.
+    - (6) No server was started in this round; no scratch store was needed.
+- [x] 1.5 Confirm the defaults with the user before stage 1 if they have not already accepted them. Verify: the answer to each default in design D1 to D10 (right-side non-modal drawer 420 px, no resize, the same card again does not toggle, 560 px modal sheet, no region number for the drawer and the stream renumbered 06, 24 rem minimum height, 85% cap, 160 ms slide, memory-only state, ADR-080) is recorded here.
+  - Accepted 2026-12-10: the user said "apply all" after seeing the open decisions, so every default of design D1 to D10 stands (see design.md "Accepted defaults").
+
+## 2. Drawer and canvas layout (`specwave-frontend`)
+
+- [x] 2.1 Rebase the delta specs. Verify: `git diff origin/main -- openspec/changes/agent-detail-drawer/specs` shows the "Agent detail panel" requirement block carrying the text row 55 archived (the exact model id) plus this change's drawer wording and scenarios, and the scenarios row 56 and row 57 added about Enter and the detail at any zoom still read correctly with "drawer"; `openspec validate agent-detail-drawer --strict` still passes.
+  - Round 1 (2026-12-10): the MODIFIED "Agent detail panel" block keeps both archived scenarios ('Open by keyboard', 'Exact model id') in drawer wording; `openspec validate agent-detail-drawer --strict`: "Change 'agent-detail-drawer' is valid".
+- [x] 2.2 Make `AgentDetail` a `<dialog>` named by its heading, with `data-testid="agent-detail"` and `data-agent` kept, a visible `detail.title` eyebrow, the close button, and the existing Escape handler and `cancel` handling. It calls `show()` in the wide mode and `showModal()` at 560 px or less, switches mode on a `matchMedia` change without losing the selection or focus, and is unmounted when closed. Verify: `web/src/components/AgentDetail.test.tsx` asserts the dialog role, its name, the status word and icon, text-node rendering of a markup message, `show` versus `showModal` by the media query, and a mode change keeping the agent.
+  - Stage 1 (`specwave-frontend`, 2026-12-10): `AgentDetail.tsx` is a `<dialog>` named by its `h3` (`aria-labelledby`), keeps `data-testid="agent-detail"` and `data-agent`, adds `data-mode` (`drawer` or `sheet`), the visible `detail.title` eyebrow, the close button, the Escape handler, and `onCancel` (same close, default prevented). A layout effect calls `show()` (wide) or `showModal()` (narrow, `useNarrow.ts`, `(max-width: 560px)`), closes and reopens in place when the mode changes and hands focus back to the element that had it, falls back to the `open` attribute if the dialog call throws (fail open), and is unmounted when closed. happy-dom 21 already has `show`/`showModal`, so no shim is needed.
+  - `pnpm --dir web exec vitest run src/components/AgentDetail.test.tsx`: 19 passed (new: dialog role and name, status word and icon, markup as text, `show` versus `showModal`, mode change keeping the agent and focus, focus left where it was, cancel, focus-within callback, drawer styles and 160 ms).
+- [x] 2.3 Rework `CrewCanvasView` (design D2, D5): remove the `.sw-crew` two-column grid, the detail `Region`, and its `EmptyState`; add the `.sw-crew__frame` wrapper around the zoom viewport with the drawer as its child; keep `selected` in component state; keep Enter and Space opening an agent card and toggling a workflow run card; choosing the open card again does not close it; Escape on a card, Escape in the drawer, and the close button close it and return focus with `preventScroll` followed by the reveal. Verify: `CrewCanvas.test.tsx` and `CrewCanvas.live.test.tsx` cases for open by click (focus stays on the card), open by Enter (focus in the dialog), the same card again, another card, each close path returning focus, a vanished agent closing the drawer and focusing the tab stop, and no detail empty text.
+  - `CrewCanvas.tsx`: the `.sw-crew` grid, the detail `Region`, and its `EmptyState` are gone; `div.sw-crew__frame` wraps the zoom viewport with the drawer as its child (below the toolbar and the command panel); `selected` stays component state; Enter and Space open an agent card and toggle a workflow card; the open card chosen again keeps the drawer open; the close button, Escape in the drawer, and the dialog `cancel` return focus to the opener (`preventScroll`, then the canvas reveal); Escape on a card closes and leaves focus on that card; a vanished agent closes the drawer and, if the drawer held focus, focuses the tab stop (a drawer that did not hold focus takes none). Zoom keys pressed inside the drawer are ignored.
+  - `pnpm --dir web exec vitest run src/components/CrewCanvas.drawer.test.tsx src/components/CrewCanvas.test.tsx src/components/CrewCanvas.live.test.tsx`: passed (drawer file 28 tests: open by pointer and Enter, same card again, another card, arrows behind the drawer, each close path, vanished agent with and without drawer focus, language switch, memory-only state). Existing `CrewCanvas.test.tsx` expectations of "No agent selected" now assert its absence.
+  - Reopened by stage 3 on 2026-12-10 (`specwave-qa-engineer`). Two defects, both detailed under task 3.5:
+    - D1: on the narrow sheet, the close button, Escape, and `cancel` leave focus on the page body in a browser.
+    - D2: when a keyboard open comes within one frame of a canvas re-render, the drawer is not counted as holding focus. If its agent then leaves, focus lands on the body.
+    - Tick again once the fix makes the task 3.5 regression tests pass.
+  - Round 1 (2026-12-10): D1, D2, and F1 are fixed and their regression tests pass (see task 5.1 round 1); `CrewCanvas.drawer`, `.live`, `.test`, and `AgentDetail` test files: 88 passed. Ticked.
+- [x] 2.4 Keep the focused card clear of the drawer (design D6): while the drawer is open and wide, extend the viewport's scroll range at the inline end by the drawer width with an `aria-hidden` spacer that does not change the stage width, and give row 57's reveal that width as an inset. Verify: unit cases that, with the drawer open, the last card can scroll left of the drawer's edge, End and arrow moves put the focused card outside the drawer's box, and open then close leaves `scrollLeft`, `scrollTop`, the zoom level, and every card's position unchanged; `grep -rn "setAttribute('style'" web/src` prints nothing.
+  - `.sw-crew__spacer` (`aria-hidden`, absolute, `width: calc(100% + var(--sw-drawer-width))`, hidden, inside the sizer, outside the stage) is rendered only while the drawer is open and wide, so it adds scroll range without changing the stage width or any card position. `revealCard(el, inset)` in `useCanvasZoom.ts` treats the drawer's left edge (measured with `getBoundingClientRect`, 0 when not laid out or modal) as the viewport's right edge; opening and closing mute the reveal so focus handing between the card and the dialog never scrolls.
+  - Unit cases (`CrewCanvas.drawer.test.tsx`): End brings the last card to `scrollLeft` 1568, right edge at or below the drawer's left edge; an arrow move to a card under the drawer scrolls it clear (368 px) where without the drawer it needs none; open then close leaves `scrollLeft`, `scrollTop`, zoom, stage width, sizer size, and every card's position equal.
+  - `grep -rn "setAttribute('style'" web/src` prints nothing.
+  - Not shown by happy-dom (no layout): the real scroll range of the spacer and the drawer covering the viewport's own vertical scrollbar; both need the skipped browser run (task 3.2).
+- [x] 2.5 Style the drawer and the roomier canvas in `crew.css` and `shell.css` (design D1, D4, D7, D8): `--sw-drawer-width: min(420px, 80%)`, surface, border, `--shadow-pop`, internal scroll, the `dialog:modal` full-viewport sheet at 560 px or less with a 44 px close target, the 160 ms `transform` slide-in with `animation` longhands, `min-height: 24rem` for a live canvas, the cap raised from `75vh` to `85vh` in `dvh`, viewport padding `--space-8`, and the removed grid and its 1100 px rule. Verify: `pnpm --dir web lint` passes (no colour literal, no inline style), a unit test asserts the reduced-motion computed durations are zero, and the minimum height and cap are the stylesheet values.
+  - `crew.css`: `--sw-drawer-width: min(420px, 80cqw)` on `.sw-crew__frame` (`container-type: inline-size`, so `cqw` is the frame's width), the drawer on `--surface`, `--border`, `--shadow-pop`, `--radius-xl`, internal scroll, a `max-width: 560px` full-viewport sheet (`position: fixed; inset: 0; 100dvh`) with a 44 px close target, the 160 ms `transform` slide-in with `animation` longhands; `.sw-crew__scroll` gets `min-height: 24rem`, `max-height: 85vh` then `85dvh`, padding `--space-8` (`--space-4` at 560 px or less is unchanged). `shell.css` loses the `.sw-crew` grid and its 1100 px rule. `fit()`'s fallback cap follows (0.85).
+  - `pnpm --dir web lint`: "lint ok: 15 stylesheets, 81 source files, index.html". Tests: reduced-motion computed durations are `0s` and the motion-allowed duration is `160ms` (`CrewCanvas.drawer.test.tsx`), the stylesheet values for min-height, cap, padding, sheet, and spacer are asserted, computed `min-height` is 384 px.
+- [x] 2.6 Remove the detail region from the numbered sequence: `MessageStream.tsx` index `06`, drop `Region`'s `as="aside"` option and its comment if unused, and update `App.tsx`'s doc comment. Verify: `App.test.tsx`, `App.view.test.tsx`, and `keyboard.test.tsx` expect `['inbox','switcher','board','pipeline','crew','stream']` and the numbers 01 to 06; `rg "index=\"0[0-9]\"" web/src/components` shows no number twice.
+  - `MessageStream.tsx` index `06`; `Region.tsx` no longer offers `as="aside"`; `App.tsx` doc comment updated. `App.test.tsx` (no detail region, no `.sw-crew`, numbers 01 to 06 with the stream 06), `App.view.test.tsx`, and `keyboard.test.tsx` expect `['inbox','switcher','board','pipeline','crew','stream']`.
+  - `rg "index=\"0[0-9]\"" web/src/components` shows 01 to 06 once each (inbox 01, switcher 02, board 03, pipeline 04, crew 05, stream 06).
+- [x] 2.7 Remove `detail.empty` and `detail.hint` from `web/src/i18n/en.json` and `id.json` and from `crew-strings.test.ts`; add no key. Verify: `pnpm --dir web lint` passes and `rg "detail\.(empty|hint)" web/src` prints nothing.
+  - `detail.empty` and `detail.hint` removed from `en.json` and `id.json`; no key added; `crew-strings.test.ts` asserts both are gone from both catalogs and from the crew sources. `rg "detail\.(empty|hint)" web/src` matches only that assertion. `pnpm --dir web lint` passes.
+
+## 3. Tests (`specwave-frontend` for stage 1, `specwave-qa-engineer` for stage 4)
+
+- [x] 3.1 Stage 1 unit run (moderate scope). Verify: `pnpm --dir web test` passes for the changed files and every file that imports a changed module, found with `rg -l "CrewCanvas|AgentDetail|Region|MessageStream" web/src`: at least `AgentDetail.test.tsx`, `CrewCanvas.test.tsx`, `CrewCanvas.live.test.tsx`, `CrewCanvas.zoom.test.tsx` (from row 57), `WorkflowCard.test.tsx`, `SteerComposer.test.tsx`, `WorktreeLabel.test.tsx`, `App.test.tsx`, `App.view.test.tsx`, `keyboard.test.tsx`, `crew-strings.test.ts`; the counts are recorded here. No Go test runs: nothing under `internal/` changed (`git diff --stat origin/main -- internal` is empty, apart from the embedded bundle that `make build` writes and is not committed).
+  - Stage 1 run 2026-12-10: `pnpm --dir web test`: 71 files passed, 1 skipped; 1718 tests passed, 1 skipped (baseline before this change 1680). The 15 files that import a changed module (`AgentDetail`, `CrewCanvas`, `CrewCanvas.live`, `CrewCanvas.zoom`, `CrewCanvas.runs`, the new `CrewCanvas.drawer`, `WorkflowCard`, `SteerComposer`, `WorktreeLabel`, `App`, `App.view`, `keyboard`, `crew-strings`, `MessageStream`, `motion`): 302 tests passed. `pnpm --dir web lint` and `pnpm --dir web exec tsc --noEmit` pass; `vite build` into the scratchpad succeeds (CSS 48.4 kB, JS 198.4 kB). `git diff --stat 4d3f8af -- internal` is empty; no Go test ran. Projection parity: none (no reducer, golden, or event change).
+  - Reopened by stage 3 on 2026-12-10. The existing case `CrewCanvas.drawer.test.tsx` › "Chosen agent disappears while focus is in the drawer" is flaky:
+    - Run on the HEAD copy of the file, it failed in 3 of 8 whole-file runs, and it always fails when run alone with `-t`. The stage 1 pass was luck.
+    - 4 new regression tests fail until the D1 and D2 fixes land (task 3.5).
+  - Round 1 (2026-12-10): the flake is gone (stage 5 ran it 5 times alone). `pnpm --dir web test`: 71 files passed, 1 skipped; 1727 tests passed, 1 skipped. `src/components/CrewCanvas` and `AgentDetail` files, 3 runs: 6 files, 162 tests passed each. Ticked.
+- [ ] 3.2 (skipped: user decision 2026-12-10, browser checks) Write `web/e2e/specs/agent-detail-drawer.spec.ts`, `playwright.agent-detail-drawer.config.ts`, and `agent-detail-drawer.setup.ts`, one `test()` per delta scenario the browser can show, titled "crew-canvas › <scenario>" and "dashboard-shell › <scenario>" exactly as in the delta specs, each WHEN and THEN a `test.step()`, a screenshot after every step, an axe scan per view (drawer open, light and dark) with no serious issues, a reduced-motion run, 1280 and 400 viewports, and non-loopback requests blocked and logged. The scenario list is in design D11. Verify: the new spec passes with `pnpm --dir web exec playwright test -c e2e/playwright.agent-detail-drawer.config.ts` against `specwave replay` or `specwave demo --port 0` on 127.0.0.1 with a scratch store dir; the HTML report is at `<scratchpad>/agent-detail-drawer-e2e/report/index.html`; then `pnpm --dir web e2e:plan` includes the new unit.
+- [ ] 3.3 (skipped: user decision 2026-12-10) Update and run the regression specs listed in design D11 (`add-crew-canvas`, `add-web-ui-shell`, `add-change-board`, `add-ui-i18n`, `add-steer-composer-ui`, `add-worktree-labels`, `add-stage-pipeline-ui`, and `add-workflow-runs`, `add-demo-session`, `add-session-replay`, `add-html-export`, `axe-gate` when they open the view), only their affected titles with `--grep`. Verify: each passes; a spec that never opens the view is recorded as "e2e regression: none open the view"; the orchestrator gives the user a table (scenario, viewport, theme, pass or fail, absolute paths of video and screenshots) and the report path with `npx playwright show-report <dir>`, and does not open the user's browser.
+- [ ] 3.4 (partly done, finalize 2026-12-10: `pnpm --dir web build` ok, export page 235.9 KB; `make smoke` and `make test-built` not run, they need the CI/full build) Run `make build` and `make smoke`, then `make test-built` if the export bundle changed. Verify: all pass; the page's CSP header is unchanged and the browser console reports no CSP violation in the drawer spec.
+- [x] 3.5 Stage 3 scoped unit review (`specwave-qa-engineer`, workflow stage 3, 2026-12-10). Verify: the scoped run passes, every delta scenario a unit test can reach has a test that names its TRD id, and the scenarios left to the browser are listed.
+  - **Scope** (moderate, per the binding TEST SCOPE):
+    - The 35 web test files that import a changed module. Found by grep over `web/src` for `AgentDetail`, `App`, `CrewCanvas`, `MessageStream`, `Region` (through its importers), `useCanvasZoom`, `useNarrow`, `crew.css`, `shell.css`, `en.json`, `id.json`, and `test/dom`. This includes the new `CrewCanvas.drawer.test.tsx`.
+    - `src/state/seam.test.ts`: it runs in the node environment and loads the changed `test/dom.ts` through `test/setup.ts`. It is skipped without a live server.
+    - `scripts/i18n.test.mjs` and `scripts/lint.test.mjs`: they read the catalogs and every stylesheet.
+    - Not run: the whole suite, Go tests, goldens, parity, load, and fail-open checks. Nothing under `internal/` or in the projection changed (`git diff --stat 4d3f8af -- internal cmd testdata` is empty).
+  - **Command:** `pnpm --dir web exec vitest run <the 35 files>`.
+    - Files: 35 (33 passed, 1 failed, 1 skipped).
+    - Tests: 731 (726 passed, 4 failed, 1 skipped). Before this stage: 723 (722 passed, 1 skipped).
+    - `pnpm --dir web lint` passes (lint, `tsc --noEmit`, tokens check).
+  - **Tests added** (8, each names its scenario and TRD id):
+    - In `CrewCanvas.drawer.test.tsx`:
+      - "Replay, demo, and export" (FR-35, FR-72, FR-73, FR-70): the drawer opens with the note box and Pause disabled and shows the replay reason.
+      - "the emulated rule holds" plus three "Sheet at 400 px" focus-return cases that apply the browser's inert rule (FR-84).
+      - "Chosen agent disappears after a keyboard open that came within one frame of a canvas re-render" (FR-35, FR-84).
+    - In `CrewCanvas.live.test.tsx`:
+      - "Tab order with the drawer open on a wide window" (FR-84, design D3): Tab goes card, drawer, message stream, with no trap, and Shift+Tab comes back.
+      - "Chosen agent disappears after the change selection moves" (FR-35, FR-84), through `App` and the selection.
+  - **Test updated:** in the `CrewCanvas.zoom.test.tsx` Fit case, the stale comment "75% of the 768 px window" now reads 85%.
+  - **Defect D1** (FR-84; crew-canvas › Detail drawer on a narrow screen, and Detail drawer closes and returns focus › Close button):
+    - Cause: `close()` in `CrewCanvas.tsx` focuses the opener card while the `showModal()` sheet is still open. In a browser the card is inert, so focus stays in the dialog. When the dialog unmounts, focus goes to the body.
+    - Why stage 1 missed it: happy-dom has no inert rule, so the existing "Sheet at 400 px" case passes.
+    - Browser fact check (Chromium through Playwright 1.65.1, on a scratch page, not an e2e spec):
+      - Focusing a button outside an open modal dialog leaves focus in the dialog.
+      - Removing the dialog then leaves `document.activeElement` on BODY.
+      - Calling `dialog.close()` first lets the button take focus.
+    - Failing tests: the three "Sheet at 400 px" inert cases.
+  - **Defect D2** (FR-35, FR-84; crew-canvas › Chosen agent disappears):
+    - Cause: `AgentDetail` registers its `focusin`/`focusout` listeners in a passive effect. `CrewCanvasView` focuses the dialog from its own passive effect.
+    - When it happens: the canvas re-rendered shortly before Enter, for example after an arrow move or a live update. Preact runs those effects after the next frame, so the canvas's queued effects run first.
+    - Result: the dialog takes focus before the listener exists, and `drawerFocus` stays false. When the agent then leaves, focus stays on the body.
+    - Evidence: the flaky existing case, and the new deterministic case, which fails 3 of 3 runs. With the frame flushed before Enter, the same steps pass 5 of 5.
+  - **Trial fix** (working tree only, then restored byte for byte from a scratch copy; `git diff HEAD -- web/src/components/CrewCanvas.tsx web/src/components/AgentDetail.tsx` is empty):
+    - The change: call `panel.current.close()` before `el.focus()` in `close()`, and move the `AgentDetail` focus listeners into `useLayoutEffect`.
+    - Result: the four new cases and the flaky one pass. AgentDetail, CrewCanvas, CrewCanvas.drawer, and CrewCanvas.live gave 87 passed in each of 3 runs.
+    - The real fix belongs to `specwave-frontend` (LOOP).
+  - **Scenario reading, for the gate:** "Chosen agent disappears" is met as follows.
+    - If focus was in the drawer, it moves to the canvas tab stop.
+    - If focus was elsewhere (for example the change switcher), it stays there and never falls to the body. The existing case "while focus is elsewhere" covers this, and it avoids a focus jump when a live update re-scopes the canvas.
+    - The scenario text does not say where focus was.
+  - **Not testable in unit** (browser only; task 3.2 is skipped):
+    - Tab cycling inside the modal sheet.
+    - The real scroll range of the spacer.
+    - Axe in light and dark.
+    - The 680 px cap measured at 1280 by 800.
+    - The slide-in as a user sees it.
+  - Round 1 (2026-12-10): the stage 3 regression tests for D1 and D2 pass, and so do the new F1 cases A and B (see task 5.1 round 1). The scenarios left to the browser stay listed above.
+
+## 4. Documentation (`specwave-docs-keeper`)
+
+- [x] 4.1 Amend `docs/TRD.md` FR-35 (detail drawer, non-modal, focus and dismissal) and FR-80 (no always-present detail region; the drawer opens from the crew canvas, with the note composer in it). Verify: `rg "detail panel" docs/TRD.md` prints only deliberate uses, and FR-35 and FR-80 name the drawer.
+  - Docs-keeper 2026-12-10: `docs/TRD.md` FR-35 now describes the drawer (opens on click, Enter, or Space; no space until opened; non-modal wide, modal sheet at 560 px or less; close button and Escape return focus; never hides the focused card; memory only); FR-80 names the drawer and the six numbered regions (01 to 06); FR-30 and FR-32 say "detail drawer"; §3.1 Crew row adds the drawer. `rg "detail panel" docs/TRD.md` prints nothing.
+- [x] 4.2 Update `docs/ARCHITECTURE.md` §12 (the Layout bullet: one canvas region, the drawer's dialog modes and focus rules, the region numbering; the `AgentDetail.tsx` and `CrewCanvas.tsx` file notes) and add the ADR-080 row to §16: "Agent detail as an on-demand drawer" with the alternatives of D1 to D3. Verify: `rg "ADR-080" docs/ARCHITECTURE.md` shows the §16 row and the §12 reference, and ADR-075 to ADR-079 are untouched.
+  - Docs-keeper 2026-12-10: ARCHITECTURE §12 has a new "Detail drawer" bullet (dialog modes, focus rules, spacer and reveal inset, motion, region numbering, memory-only state), the Layout bullet and the zoom bullet (`85vh`, `24rem`) follow, and the `AgentDetail.tsx`, `SteerComposer.tsx`, and `WorktreeLabel.tsx` file notes say drawer. ADR-080 was free (ADR-079 belongs to row 58 and is not on this branch); its row sits after ADR-078 in §16. ADR-075 to ADR-078 are untouched. `rg "ADR-080" docs/ARCHITECTURE.md` shows the §12 and §16 mentions; the file-tree note names it.
+- [x] 4.3 Update `README.md` (the Crew feature line, mirroring TRD §3.1) and `.claude/skills/specwave-design-system/SKILL.md` (the `aside` for the agent detail panel line becomes the dialog drawer). Verify: `rg "aside" .claude/skills/specwave-design-system/SKILL.md` no longer names the detail panel, and the README line mentions the drawer.
+  - Docs-keeper 2026-12-10: README Crew line (mirrors TRD §3.1) ends "agent detail as a drawer over a roomier canvas"; the design-system skill's Shell line no longer names an `aside` for the detail and says it is a `dialog` drawer (ADR-080). `rg "aside" .claude/skills/specwave-design-system/SKILL.md` prints nothing about the detail.
+- [x] 4.4 Check `docs/RESEARCH.md`, `docs/LOGO.md`, `docs/CONFIG.md`, `CLAUDE.md`, and `site/index.html` need no change, and keep RESEARCH.md claim tags untouched. Verify: the docs-keeper reports "no change" for each with the reason (no detail region is named; the site is a prototype).
+  - Docs-keeper 2026-12-10: no change for `docs/RESEARCH.md` (no UI layout claim, tags untouched), `docs/LOGO.md`, `docs/CONFIG.md` (no key added), `CLAUDE.md` (names no detail region), and `site/index.html` (prototype, out of scope per proposal).
+- [x] 4.5 Run the docs-keeper sweep. Verify: its report lists no stale "detail panel beside the canvas", "region 06" detail, or `detail.empty` reference across the documents and skills.
+  - Docs-keeper sweep 2026-12-10: `rg -i "detail panel|region 06|detail\.empty|No agent selected" docs README.md CLAUDE.md .claude/skills` finds only ADR rows of earlier changes (history, left as written) and none in the TRD or the skills. Other skills (`specwave-event-model`, `specwave-hook-contract`, `specwave-invariants`) do not mention the detail.
+- [x] 4.6 Verify the logo is untouched. Verify: `git diff --stat origin/main -- assets/logo docs/LOGO.md` is empty.
+  - `git diff --stat 4d3f8af -- assets/logo docs/LOGO.md` is empty (2026-12-10).
+
+## 5. Review
+
+- [x] 5.1 Stage 5 gate for the moderate level by `specwave-qa-engineer`. Verify: it returns `ship`; each loop round is recorded below as one line naming what was rerun (round 1: ...; later rounds only the affected unit files and e2e titles).
+  - Loop round (test-stage defects, 2026-12-10): D1 fixed in `CrewCanvas.tsx` (`close()` closes the modal sheet before focusing the opener card, as the page behind a modal is inert); D2 fixed in `AgentDetail.tsx` (focusin/focusout listeners registered in `useLayoutEffect`, so they exist before the canvas focuses the dialog). Reran `src/components/CrewCanvas*` six times (142 passed each, no flake), then `pnpm --dir web test` (1726 passed, 1 skipped) and `pnpm --dir web build` (ok). No Chromium run (e2e skipped by user decision 2026-12-10); no projection change, so no parity impact.
+  - Stage 5 gate, round 0 (`specwave-qa-engineer`, 2026-12-10): **do-not-ship**, one unmet scenario (F1). Every other delta scenario is met by a unit test, or is browser only and skipped by user decision 2026-12-10.
+    - Rerun, because `CrewCanvas.tsx` and `AgentDetail.tsx` changed in the loop round after stage 3:
+      - `pnpm --dir web exec vitest run` on the 32 test files that import a changed module: 32 files, 731 tests passed.
+      - The three "Chosen agent disappears" cases of `CrewCanvas.drawer.test.tsx`, alone with `-t`, 5 runs: 3 passed each. The stage 3 flake is gone.
+      - `AgentDetail`, `CrewCanvas`, `CrewCanvas.drawer`, and `CrewCanvas.live` test files together, 4 runs: 87 passed each.
+      - `pnpm --dir web lint`: "lint ok: 15 stylesheets, 81 source files, index.html"; `tsc --noEmit` passes; "src/tokens.css is up to date".
+      - `openspec validate agent-detail-drawer --strict`: "Change 'agent-detail-drawer' is valid".
+      - `git diff --stat 4d3f8af..HEAD -- web/package.json web/pnpm-lock.yaml go.mod go.sum internal cmd testdata hooks bin .claude-plugin npm` is empty: no dependency, server, or projection change, so no Go test and no parity run.
+      - The added lines contain no `style` attribute, no `innerHTML`, and no secret-shaped literal.
+    - Reused: the stage 1 and stage 3 evidence for files the loop round did not touch (stylesheets, catalogs, `MessageStream`, `Region`, `useNarrow`, `useCanvasZoom`).
+    - **F1 (blocking), FR-35 and FR-84, crew-canvas › Detail drawer closes and returns focus › Chosen agent disappears.** After a pointer open, focus falls to the page body when the chosen agent leaves. The requirement says focus goes to the canvas's tab stop when the card has gone, but `CrewCanvas.tsx:266` moves it only while `drawerFocus` is true. Two cases fail:
+      - A, the narrow sheet opened by click or tap. `showModal()` moves focus to the close button inside the open-dialog layout effect (`AgentDetail.tsx:107`). The focusin listener effect (`AgentDetail.tsx:125`) does not exist yet, so `drawerFocus` stays false although the sheet holds focus.
+      - B, the wide drawer opened by click. Focus stays on the chosen card, as "Open by pointer" asks. When that agent leaves, its card goes too. In a live session this happens, for example, when a run sub-card is pushed out by a seventh run (`MAX_RUN_CARDS`, `crew-model.ts:88` and `:341`).
+      - Evidence, scratch probe:
+        - File: `<scratchpad>/wfA-agent-detail-drawer/gate-probe/probe.test.tsx`, outside the repository. It runs with the repository's `node_modules` and `src/test/setup.ts`, and emulates the browser's dialog focusing steps.
+        - Result, 3 of 3 runs: A and B fail with "expected <body> not to be <body>"; the two keyboard-open controls pass.
+      - Evidence, browser fact check in Chromium 159.0.8154.6 (Playwright 1.65.1, a scratch page, not an e2e spec):
+        - After `showModal()`, focus is on the close button. A listener added after the call saw 0 focusin events.
+        - Removing the open modal leaves focus on BODY.
+        - Removing a focused card leaves focus on BODY.
+      - Minimum fix (`specwave-frontend`):
+        - In the vanished-selection effect, drop the `drawerFocus.current &&` guard at `CrewCanvas.tsx:266`, so the tab stop takes focus whenever focus has fallen to the body. Focus that is elsewhere, such as the change switcher, is not on the body and stays where it is. `drawerFocus` and `onFocusWithin` then have no use and may go.
+        - Add cases A and B to `CrewCanvas.drawer.test.tsx`, with `show()` and `showModal()` focusing the first focusable control, as the probe does.
+        - Change the ARCHITECTURE §12 "Detail drawer" sentence "moves focus to the tab stop only when the drawer held it" (`docs/ARCHITECTURE.md:1266`) to match the fix.
+      - Fix check, on a scratch copy of `web/src` only (the worktree is untouched): with the guard dropped, the probe passed 4 of 4. The drawer, live, AgentDetail, and CrewCanvas test files passed 90 of 91. The one failure is the golden fan-out test, which cannot find `testdata/` from the copy's location.
+    - Not blocking:
+      - Tasks 1.4 (no preflight result recorded), 2.1, 2.3, 3.1, and 3.5 are open.
+        - 2.1 is met in substance: the MODIFIED "Agent detail panel" carries both archived scenarios, "Open by keyboard" and "Exact model id", in drawer wording, and validate passes.
+        - The task 3.5 regression tests now pass.
+      - The motion tests check NFR-09 but do not name it.
+      - `change/crew-command-wires` has moved to `e1f5ae6`, and `4d3f8af` is not its ancestor. Its `web/src` differs from `4d3f8af` only in `CommandPanel.tsx`, `state/command.ts`, and two tests, and this change touches none of them. A rebase is due before merge.
+      - Browser only, skipped by user decision 2026-12-10: axe in both themes, the real spacer scroll range, Tab cycling inside the modal sheet, the slide-in, and the measured 680 px cap. The cap holds on paper: the global `box-sizing: border-box` (`styles/global.css`) puts `85dvh` and `24rem` on the border box.
+      - Tasks 3.4, 5.2, and 5.3 are open by design.
+    - Next round reruns only `CrewCanvas.drawer.test.tsx`, `CrewCanvas.live.test.tsx`, `CrewCanvas.test.tsx`, and `AgentDetail.test.tsx`, including the new cases. The docs-keeper is sent the ARCHITECTURE sentence.
+  - Round 1 (2026-12-10, `specwave-frontend` and `specwave-docs-keeper`), fixing F1 and the non-blocking findings:
+    - F1 fix: `CrewCanvas.tsx` no longer guards the vanished-selection focus move on `drawerFocus`; when the chosen card is gone and focus is on `document.body` or null, the canvas tab stop takes it, and focus that is elsewhere (the change switcher) stays put. `drawerFocus`, `onFocusWithin`, and `AgentDetail`'s focusin/focusout listeners had no use and were removed, with their unit test ("tells the canvas when focus enters and leaves the drawer").
+    - Regression tests (`CrewCanvas.drawer.test.tsx`): case A (narrow sheet opened by tap, the sheet holds focus, the agent leaves) and case B (wide drawer opened by click, the chosen card is removed), with `emulateModalInert(true)` making `show()` and `showModal()` focus the first focusable control as the browser's dialog focusing steps do. With the guard disabled again, 4 cases fail (A, B, and the two keyboard-open "Chosen agent disappears" cases that the guard used to serve); restored, they pass.
+    - NFR-09 is now named on the motion tests (`describe('Detail drawer motion (NFR-09)')` and a comment on the reduced-motion case).
+    - `docs/ARCHITECTURE.md` §12 "Detail drawer": the sentence "moves focus to the tab stop only when the drawer held it" now says the tab stop takes focus when it has fallen to the page body, and focus that is elsewhere stays put.
+    - Reran: `src/components/CrewCanvas*` and `AgentDetail*` (6 files, 162 tests) 3 times, all passed; `pnpm --dir web test` (71 files passed, 1 skipped; 1727 tests passed, 1 skipped); `pnpm --dir web lint` ("lint ok: 15 stylesheets, 81 source files, index.html"; tokens up to date); `pnpm --dir web build` (ok, export page built); `openspec validate agent-detail-drawer --strict` (valid). No Chromium run (browser checks skipped by user decision 2026-12-10). Projection parity: none (no reducer, golden, event, or `internal/` change). No dependency change.
+    - Not done here: the rebase onto `change/crew-command-wires` `e1f5ae6` (task 1.4 stays open); the gate's next verdict.
+  - Stage 5 gate, round 1 (`specwave-qa-engineer`, 2026-12-10, snapshot `36708a8`): **ship**. F1 is fixed. Every delta scenario is met by a unit test, or is browser only and skipped by user decision 2026-12-10.
+    - Skills: `specwave-invariants`, `specwave-event-model`, and `specwave-hook-contract` were loaded; `specwave-design-system` was read from its file. `frontend-design` is missing from the session and was not applied.
+    - Rerun: since round 0, `CrewCanvas.tsx`, `AgentDetail.tsx`, their two test files, and `docs/ARCHITECTURE.md` changed (`git diff e079871 36708a8`), so only the files that import them ran again.
+      - `pnpm --dir web exec vitest run` on the 18 test files that import `CrewCanvas`, `AgentDetail`, or `App`: 18 files, 323 tests passed.
+      - `CrewCanvas.drawer`, `CrewCanvas.live`, `CrewCanvas`, and `AgentDetail` test files together, 5 runs: 88 passed each.
+      - The five "Chosen agent disappears" cases (focus in the drawer, keyboard open within one frame, A, B, focus elsewhere), alone with `-t`, 5 runs: 5 passed each.
+      - `pnpm --dir web lint`: "lint ok: 15 stylesheets, 81 source files, index.html"; `tsc --noEmit` passes; "src/tokens.css is up to date".
+      - `vite build` into the scratchpad: "built" (CSS 48.44 kB, JS 198.10 kB).
+      - `openspec validate agent-detail-drawer --strict`: "Change 'agent-detail-drawer' is valid".
+      - `git diff --stat 4d3f8af..HEAD -- web/src/state web/package.json web/pnpm-lock.yaml go.mod go.sum internal cmd testdata hooks bin .claude-plugin npm` is empty. There is no reducer, projection, server, or dependency change, so no Go test or parity run is needed. The added lines contain no `style` attribute, no `innerHTML`, and no secret-shaped literal.
+    - Reused, unchanged since round 0: the stage 1 and stage 3 evidence for the stylesheets, catalogs, `MessageStream`, `Region`, `useNarrow`, `useCanvasZoom`, and `test/dom.ts`, plus the round 1 whole-suite run (1727 passed, 1 skipped).
+    - F1: `CrewCanvas.tsx:260-265` is the round 0 minimum fix. Cases A and B (`CrewCanvas.drawer.test.tsx:275`, `:293`) pass, and the ARCHITECTURE §12 sentence now matches the code.
+    - Scenario evidence:
+      - crew-canvas › Agent detail panel: Open by keyboard, Open by pointer, The open card chosen again, Another card chosen while open, and Canvas usable behind the drawer are in `CrewCanvas.drawer.test.tsx`; Exact model id is in `AgentDetail.test.tsx`.
+      - Takes no space, Closes and returns focus, Never hides the focused card (with a stubbed layout), Narrow screen (with the inert rule emulated), Motion (NFR-09), Roomier canvas (the 384 px floor, and the stylesheet cap), and Memory only (reload, language switch, replay flag) are in `CrewCanvas.drawer.test.tsx` and `CrewCanvas.live.test.tsx`.
+      - Named dialog (name, status word and icon, markup as text) is in `AgentDetail.test.tsx`. dashboard-shell › Layout regions (empty session; 01 to 06 with the stream 06) is in `App.test.tsx`, `App.view.test.tsx`, and `keyboard.test.tsx`.
+      - Browser only, skipped by user decision 2026-12-10: axe in both themes, Tab cycling inside the modal sheet, the real spacer scroll range, the slide-in as seen, and the measured 680 px cap.
+    - Not blocking:
+      - Four existing Playwright specs still expect the removed detail region, so they will fail the next time the browser checks run: `web/e2e/specs/add-crew-canvas.spec.ts:803`, `add-change-board.spec.ts:797`, `add-web-ui-shell.spec.ts:43`, and `add-ui-i18n.spec.ts:61`. Task 3.3 was skipped by user decision. Minimum fix: drop `detail` from the three region lists, and make line 803 assert that no detail region exists. Otherwise, tell the user that browser checks on `main` stay red until task 3.3 runs.
+      - The rebase onto `change/crew-command-wires` `e1f5ae6` is still due (task 1.4). After it, rerun the CrewCanvas, App, and AgentDetail files, because `CommandPanel.tsx` renders in the crew region. `docs/ARCHITECTURE.md`, `docs/TRD.md`, and `openspec/ROADMAP.md` may conflict.
+      - Test ids: the describes at `CrewCanvas.drawer.test.tsx:326` ("never hides", FR-84), `:443` ("narrow screen", FR-84), and `:588` ("Roomier crew canvas", FR-80 and FR-84) name no id. The file header names only FR-35 and FR-80.
+      - Spec wording: in a window shorter than about 452 px, "at least 24 rem" and "at most 85% of the window" cannot both hold, and the CSS lets `min-height` win. The scenario values (1280 by 800) are unaffected.
+      - Tasks 1.2, 1.3, and 1.4 (Risk and gates), and 3.4, 5.2, and 5.3, stay open by design.
+- [ ] 5.2 (finalize 2026-12-10, open: only the web half was run, `pnpm --dir web lint` ok and `pnpm --dir web test` 71 files passed, 1 skipped, 1727 tests passed, 1 skipped; no Go change; full `make lint test build` is left to the PR run, CI skipped by user decision) Run `make lint`, `make test WEB_CHECKS=1`, and `make build`. Verify: all pass; record the Go and web test counts.
+- [ ] 5.3 (commit message and PR body written 2026-12-10 in the scratchpad: agent-detail-drawer-commit.txt, PR-59-agent-detail-drawer.md; open until shown to the user) Deliver the PR body and the commit message. Verify: both are shown to the user before archive. The commit message has no `Co-Authored-By` trailer: `feat(web): open the agent detail as a drawer over a roomier crew canvas`, with a body listing the drawer, the 24 rem and 85% canvas size, the region renumbering, and ADR-080.
+- Combined final gate fixes (2026-12-10, `specwave-frontend`; both defects come from `crew-command-wires`, row 58, whose spark layer and hand-off pump they touch, and are fixed on this top commit of the stack):
+  - D1 (NFR-09, FR-43, `crew-command-wires`): `HandoffSpark.tsx` checked reduced motion only before `queue.shift()`, so a hand-off already waiting in `hold()` or in the settle poll still called `animate()` after the switch and was never announced. `play()` and the pump now check again after the waits and announce the hand-off in `stream-live` instead; a `change` listener on the media query cancels a light that is crossing and announces it. Unit tests (fail before the fix): a held start, a hand-off waiting for its wire, a light mid-walk, in `HandoffSpark.test.tsx`.
+  - D2 (FR-84, NFR-09, `crew-command-wires` design D3): `.sw-spark-layer` was a full-stage overlay (`position: absolute; inset: 0`) above every card, so axe could not decide card text contrast. It is now `display: contents` (no box; `.sw-spark` carries `z-index: 20` and `pointer-events: none` itself; reduced motion still hides it). Unit test: the layer has no box and the light ignores the pointer.
+  - Reran: `pnpm --dir web test` (71 files passed, 1 skipped; 1733 tests passed, 1 skipped), `pnpm --dir web lint`, `pnpm --dir web build`; Chromium 1280-light: workflow-runs "Running run with three members" and "Reduced motion" 3 of 3, crew-canvas "Reduced motion" 4 of 4, message-stream 9 of 9. No projection change, no dependency change.
+
+## Workflow follow-up
+
+- Archive the change after the stage 5 gate returns `ship` and the user has had the e2e report.
+- Verify the archived result: `openspec/specs/crew-canvas/spec.md` and `openspec/specs/dashboard-shell/spec.md` carry the drawer requirements, and `openspec validate --specs --strict` passes.

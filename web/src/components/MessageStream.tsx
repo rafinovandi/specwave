@@ -71,7 +71,7 @@ export function MessageStream({ store = liveStore, queue = handoffs, changeId, s
   };
 
   return (
-    <Region id="stream" index="07" title={title} className="sw-region--stream">
+    <Region id="stream" index="06" title={title} className="sw-region--stream">
       {items.length === 0 ? (
         <EmptyState id="stream" icon={<StreamIcon />} title={t('stream.empty')} hint={t('stream.hint')} region={title} />
       ) : (

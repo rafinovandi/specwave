@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/preact';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import en from '../i18n/en.json';
 import id from '../i18n/id.json';
@@ -99,5 +100,78 @@ describe('CrewCanvas in the dashboard', () => {
     const idWords = new Set(Object.values(id));
     expect(words().every((w) => idWords.has(w) || /x\d+$/.test(w))).toBe(true);
     expect(screen.getAllByText(id['crew.orchestrator']).length).toBeGreaterThan(0);
+  });
+});
+
+// crew-canvas: the agent detail drawer inside the dashboard (FR-35, FR-80, FR-84, ADR-080).
+describe('Agent detail drawer in the dashboard', () => {
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 40));
+    });
+  const cardOf = (agentId: string) => screen.getAllByTestId('agent-card').find((c) => c.dataset.agent === agentId)!;
+
+  // dashboard-shell › Keyboard-only operation (FR-84) with crew-canvas › Canvas usable behind the drawer: the wide drawer
+  // is non-modal and follows the canvas in the source (design D3), so Tab goes card, drawer, message stream, and
+  // nothing traps it.
+  it('Tab order with the drawer open on a wide window: from the card into the drawer, then on to the message stream; Shift+Tab comes back', async () => {
+    liveStore.replace(sixWay());
+    const user = userEvent.setup();
+    render(<App />);
+    await settle();
+    await user.click(cardOf('a2'));
+    const d = screen.getByTestId('agent-detail') as HTMLDialogElement;
+    expect(d.dataset.mode).toBe('drawer');
+    expect(document.activeElement).toBe(cardOf('a2'));
+    await user.tab();
+    const close = screen.getByRole('button', { name: en['detail.close'] });
+    expect(document.activeElement).toBe(close);
+    for (let i = 0; i < 50 && d.contains(document.activeElement); i++) await user.tab();
+    expect(screen.getByTestId('agent-detail')).toBe(d);
+    expect(d.open).toBe(true);
+    expect((document.activeElement as HTMLElement).closest('[data-region]')?.getAttribute('data-region')).toBe('stream');
+    await user.tab({ shift: true });
+    expect(d.contains(document.activeElement)).toBe(true);
+    close.focus();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(cardOf('a2'));
+  });
+
+  // crew-canvas › Detail drawer closes and returns focus › Chosen agent disappears (FR-35, FR-84), through the trigger the
+  // scenario names: the change selection moves while focus is in the drawer.
+  it('Chosen agent disappears after the change selection moves: the drawer closes and focus is on a card of the canvas, not the page body', async () => {
+    liveStore.replace(
+      stateOf({
+        changes: [change('add-auth'), change('add-billing', { order: 1 })],
+        agents: [
+          agent('main', { change_id: 'add-auth' }),
+          agent('a1', { type: 'coder', change_id: 'add-auth', started_at: '2026-11-30T10:00:09.000Z' }),
+          agent('b1', { type: 'biller', change_id: 'add-billing', started_at: '2026-11-30T10:00:05.000Z' }),
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await act(async () => {
+      selection.select('add-auth');
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    await user.click(cardOf('a1'));
+    await settle();
+    await user.tab();
+    const d = screen.getByTestId('agent-detail');
+    expect(d.dataset.agent).toBe('a1');
+    expect(d.contains(document.activeElement)).toBe(true);
+    await act(async () => {
+      selection.select('add-billing');
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(screen.queryByTestId('agent-detail')).toBeNull();
+    expect(screen.queryAllByTestId('agent-card').map((c) => c.dataset.agent)).not.toContain('a1');
+    const active = document.activeElement as HTMLElement;
+    expect(active).not.toBe(document.body);
+    expect(active.getAttribute('role')).toBe('treeitem');
+    expect(active.tabIndex).toBe(0);
+    expect(['main', 'b1']).toContain(active.dataset.agent);
   });
 });

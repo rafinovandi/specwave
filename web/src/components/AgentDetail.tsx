@@ -1,4 +1,4 @@
-import type { Ref } from 'preact';
+import { useLayoutEffect } from 'preact/hooks';
 import { t, type MessageKey } from '../i18n';
 import { get } from '../state/store';
 import type { Agent, Message, State } from '../state/types';
@@ -39,8 +39,10 @@ type Props = {
   /** The parent card, or null for the orchestrator and for a card with no parent. */
   parent: Card | null;
   onClose: () => void;
-  /** The panel element, so the canvas can move focus into it. */
-  panelRef: Ref<HTMLDivElement>;
+  /** The drawer element, so the canvas can move focus into it. */
+  panelRef: { current: HTMLDialogElement | null };
+  /** Narrow window: a modal sheet (`showModal`), else a non-modal drawer (`show`). */
+  modal?: boolean;
 };
 
 function Row({ label, children }: { label: string; children: preact.ComponentChildren }) {
@@ -73,13 +75,15 @@ function tokenUsage(a: Agent) {
 }
 
 /**
- * The detail panel for one card (FR-35): role, parent, timing, tasks, token
- * usage, the worktree (FR-75; per run in a run group's member list), and the
- * latest messages. A non-modal panel beside the canvas, so the
- * canvas stays visible; focus moves into it on Enter and Escape closes it
- * (the canvas returns focus to the card). All agent text is a text node.
+ * The agent detail drawer for one card (FR-35, ADR-080): a `dialog` named by
+ * the agent. It shows role, model, parent, timing, tasks, token usage, the
+ * worktree (FR-75; per run in a run group's member list), the note box, and the
+ * latest messages. Wide windows get a non-modal drawer (`show`), so the canvas
+ * stays usable; at 560 px or less it is a modal sheet (`showModal`). Focus moves
+ * into it on Enter and Escape closes it (the canvas returns focus to the card).
+ * It is unmounted when closed. All agent text is a text node.
  */
-export function AgentDetail({ card, state, parent, onClose, panelRef }: Props) {
+export function AgentDetail({ card, state, parent, onClose, panelRef, modal = false }: Props) {
   const a = card.agent;
   const name = cardName(card);
   const ids = new Set(card.members.map((m) => m.id));
@@ -96,15 +100,39 @@ export function AgentDetail({ card, state, parent, onClose, panelRef }: Props) {
   const open = card.members.some((m) => m.ended_at === null);
   const ended = open ? null : (card.members.map((m) => m.ended_at).filter((x): x is string => x !== null).sort().pop() ?? null);
   const titleId = `detail-${card.key}-name`;
+
+  // Opens the dialog in the mode the window calls for; a change of mode closes and reopens it in place, keeping focus inside it.
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    if (el === null) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    try {
+      if (el.open) el.close();
+      if (modal) el.showModal();
+      else el.show();
+    } catch {
+      // Fail open: without dialog support the drawer is still a visible block, only the modal behaviour is lost.
+      el.setAttribute('open', '');
+    }
+    // `show()` moves focus into the dialog; a pointer open must leave it where it was (the canvas takes it in on Enter).
+    const back = !modal || (before !== null && el.contains(before));
+    if (back && before !== null && before.isConnected && before !== document.body && document.activeElement !== before) before.focus({ preventScroll: true });
+  }, [modal, panelRef]);
+
   return (
-    <div
+    <dialog
       class="sw-detail"
-      role="group"
       aria-labelledby={titleId}
       tabindex={-1}
       ref={panelRef}
       data-testid="agent-detail"
       data-agent={a.id}
+      data-mode={modal ? 'sheet' : 'drawer'}
+      onCancel={(e) => {
+        // Escape on a modal sheet: the same close as the key handler and the button.
+        e.preventDefault();
+        onClose();
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -113,6 +141,7 @@ export function AgentDetail({ card, state, parent, onClose, panelRef }: Props) {
         }
       }}
     >
+      <p class="sw-detail__eyebrow">{t('detail.title')}</p>
       <div class="sw-detail__head">
         <h3 class="sw-detail__name" id={titleId}>
           {name}
@@ -181,6 +210,6 @@ export function AgentDetail({ card, state, parent, onClose, panelRef }: Props) {
           </ol>
         )}
       </section>
-    </div>
+    </dialog>
   );
 }

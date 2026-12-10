@@ -793,8 +793,9 @@ test('change-board › Keyboard selection', { tag: ['@FR-76', '@FR-84', '@FR-80'
   await step('THEN the dashboard shows the crew view for that change', async () => {
     await expect(viewToggle(page)).toHaveAttribute('data-view', 'crew');
     await expect(boardLanes(page)).toHaveCount(0);
-    // Its pipeline, crew canvas, and message stream, in reading order after the board's lane counts.
-    expect(await regions(page)).toEqual(['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stream']);
+    // Its pipeline, crew canvas, and message stream, in reading order after the board's lane counts. The agent detail
+    // is a drawer the canvas opens on demand, not a region (agent-detail-drawer, FR-80, ADR-080).
+    expect(await regions(page)).toEqual(['inbox', 'switcher', 'board', 'pipeline', 'crew', 'stream']);
     await expect(summary(page)).toBeVisible();
     await expect(pipeline(page)).toHaveAttribute('data-change', BILLING);
     await expect(option(page, BILLING)).toHaveAttribute('aria-selected', 'true');

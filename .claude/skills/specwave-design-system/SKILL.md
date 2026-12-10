@@ -39,7 +39,7 @@ focus ring pairs that must reach 3:1; add a pair there when a component uses a n
 
 Shipped by `add-web-ui-shell` (`web/src/components/`): `App` (the six FR-80 regions), `Header`
 (mark, name, connection indicator, language switcher, theme toggle, view toggle), `Region` (landmark labelled by its heading; `nav` for the change
-switcher, `aside` for the agent detail panel), `EmptyState`, `ThemeToggle`; `add-ui-live-state` adds `ConnectionIndicator`; `add-stage-pipeline-ui` adds `StagePipeline` (eight stages, status word + icon, `aria-current="step"`), `OpenSpecNotice`, and the shared selection (`state/selection.ts`, browser memory only, never the URL fragment), written by
+switcher, no region for the agent detail, which is a `dialog` drawer opened from the crew canvas, ADR-080), `EmptyState`, `ThemeToggle`; `add-ui-live-state` adds `ConnectionIndicator`; `add-stage-pipeline-ui` adds `StagePipeline` (eight stages, status word + icon, `aria-current="step"`), `OpenSpecNotice`, and the shared selection (`state/selection.ts`, browser memory only, never the URL fragment), written by
 `ChangeSwitcher` (listbox, arrows, Enter, type-ahead); `add-change-board` adds `ViewToggle` (crew or board view, in
 memory only, `state/view.ts`), `ChangeBoard` (four labelled lanes from the pure `laneOf` in `state/lanes.ts`, archived
 collapsed past 10) and `ChangeCard` (titles as text nodes); `add-message-stream` adds `MessageStream` (newest first,

@@ -14,12 +14,16 @@
 // they share one server, and the page follows the server's current session,
 // which each test switches to its own with a SessionStart.
 //
-// Crew cards: the spark runs over the real crew canvas. It finds a card by
-// its data-agent-id attribute (web/src/state/wireGeometry.ts), so the hand-off
-// tests read the centres of the cards the canvas draws for the agents the
-// session has (resting position, once their entry animation has ended) and
-// expect each spark to start and end there. A hand-off whose card is not on
-// screen is skipped silently, as the design says.
+// Crew cards: the spark runs over the real crew canvas. Since crew-command-wires
+// (FR-43, design D2 and D3) it is drawn inside the crew stage and walks the
+// drawn wires, finding a card by its data-agent-id attribute
+// (web/src/state/wireWalk.ts), so its keyframes are stage coordinates on the
+// wire between the two cards. The hand-off tests wait for the cards the canvas
+// draws for the session's agents to be at rest, then expect each spark to start
+// where that wire leaves the sender's card and end where it enters the
+// receiver's (a report walks the wire backwards). An agent's start and finish
+// are hand-offs too, played once with the brief or report that pairs with them.
+// A hand-off whose card is not on screen is skipped silently, as the design says.
 //
 // Instrumentation (init script, test-only): Element.animate is wrapped to
 // record each spark play (kind, start, end, first and last keyframe, other
@@ -227,6 +231,8 @@ interface Play {
   end: number | null;
   from: string;
   to: string;
+  /** The spark is drawn inside the crew stage (crew-command-wires, design D3). */
+  inStage: boolean;
   duration: number | null;
   overlapping: number;
 }
@@ -252,6 +258,7 @@ function instrument(): void {
         end: null,
         from: String(list[0]?.transform ?? ''),
         to: String(list[list.length - 1]?.transform ?? ''),
+        inStage: this.closest('[data-testid="crew-canvas"]') !== null,
         duration: typeof options === 'number' ? options : typeof options?.duration === 'number' ? options.duration : null,
         overlapping: others.length,
       };
@@ -447,12 +454,40 @@ const translate = (t: string): Point => {
   return { x: Number(m[1]), y: Number(m[2]) };
 };
 
-/** The play went along the wire from `from`'s card to `to`'s card. */
-function expectPath(p: Play, from: Point, to: Point, label: string): void {
+/**
+ * The ends of the drawn wire between two agents' cards, in stage coordinates (the SVG's user units), ordered from
+ * `from`'s card to `to`'s card: a wire is drawn parent to child, so a report walks it backwards.
+ */
+async function wireEnds(page: Page, from: string, to: string): Promise<{ start: Point; end: Point }> {
+  const read = (): Promise<{ start: Point; end: Point } | null> =>
+    page.evaluate(([a, b]) => {
+      const keyOf = (id: string): string | null =>
+        [...document.querySelectorAll<HTMLElement>('[data-testid="agent-card"]')].find((e) => e.dataset.agentId === id)?.dataset.key ?? null;
+      const ka = keyOf(a!);
+      const kb = keyOf(b!);
+      if (ka === null || kb === null) return null;
+      const wires = [...document.querySelectorAll<SVGPathElement>('path[data-testid="wire"]')];
+      const down = wires.find((w) => w.dataset.from === ka && w.dataset.to === kb);
+      const path = down ?? wires.find((w) => w.dataset.from === kb && w.dataset.to === ka);
+      if (path === undefined || (path.getAttribute('d') ?? '') === '') return null;
+      const len = path.getTotalLength();
+      const p0 = path.getPointAtLength(0);
+      const p1 = path.getPointAtLength(len);
+      const first = { x: p0.x, y: p0.y };
+      const last = { x: p1.x, y: p1.y };
+      return down !== undefined ? { start: first, end: last } : { start: last, end: first };
+    }, [from, to]);
+  await expect.poll(async () => (await read()) !== null, { timeout: 15_000, message: `the wire between ${from} and ${to} is drawn` }).toBe(true);
+  return (await read())!;
+}
+
+/** The play went along the wire from `from`'s card to `to`'s card, drawn in the crew stage (crew-command-wires, FR-43). */
+function expectPath(p: Play, wire: { start: Point; end: Point }, label: string): void {
   const a = translate(p.from);
   const b = translate(p.to);
-  expect(Math.abs(a.x - from.x) + Math.abs(a.y - from.y), `${label}: starts at the sender's card`).toBeLessThan(1);
-  expect(Math.abs(b.x - to.x) + Math.abs(b.y - to.y), `${label}: ends at the receiver's card`).toBeLessThan(1);
+  expect(p.inStage, `${label}: the spark is drawn in the crew stage`).toBe(true);
+  expect(Math.abs(a.x - wire.start.x) + Math.abs(a.y - wire.start.y), `${label}: starts where the wire leaves the sender's card`).toBeLessThan(1);
+  expect(Math.abs(b.x - wire.end.x) + Math.abs(b.y - wire.end.y), `${label}: ends where the wire enters the receiver's card`).toBeLessThan(1);
 }
 
 /** Waits until n spark plays have started and every one has ended. */
@@ -759,9 +794,9 @@ test('message-stream › Two messages at once', { tag: ['@FR-43'] }, async ({ pa
       expect([brief!.overlapping, report!.overlapping], 'no other spark running at each start').toEqual([0, 0]);
       expect(brief!.end! - brief!.start, 'the brief played its full time').toBeGreaterThanOrEqual(SPARK_MS - 50);
       expect([brief!.duration, report!.duration]).toEqual([SPARK_MS, SPARK_MS]);
-      const centres = await cardCentres(page, ['main', 'gamma-1']);
-      expectPath(brief!, centres['main']!, centres['gamma-1']!, 'brief');
-      expectPath(report!, centres['gamma-1']!, centres['main']!, 'report');
+      await cardCentres(page, ['main', 'gamma-1']);
+      expectPath(brief!, await wireEnds(page, 'main', 'gamma-1'), 'brief');
+      expectPath(report!, await wireEnds(page, 'gamma-1', 'main'), 'report');
       await expect(page.getByTestId('handoff-spark')).toBeHidden();
     }
     await scan(page, scanView, 'stream: after two hand-offs');
@@ -797,8 +832,8 @@ test('message-stream › Replay by click', { tag: ['@FR-43'] }, async ({ page, s
     if (motion) {
       const p = await waitPlays(page, 4);
       expect(p[3]!.kind).toBe('relay');
-      const centres = await cardCentres(page, ['main', 'alpha-1', 'beta-1']);
-      expectPath(p[3]!, centres['main']!, centres['beta-1']!, 'relay replay');
+      await cardCentres(page, ['main', 'alpha-1', 'beta-1']);
+      expectPath(p[3]!, await wireEnds(page, 'main', 'beta-1'), 'relay replay');
     } else {
       const lines = await waitLines(page, 4);
       expect(lines[3]).toBe(announced('main', 'beta-1', 'relay'));
@@ -816,8 +851,8 @@ test('message-stream › Replay by click', { tag: ['@FR-43'] }, async ({ page, s
     if (motion) {
       const p = await waitPlays(page, 5);
       expect(p[4]!.kind).toBe('report');
-      const centres = await cardCentres(page, ['main', 'alpha-1', 'beta-1']);
-      expectPath(p[4]!, centres['alpha-1']!, centres['main']!, 'report replay');
+      await cardCentres(page, ['main', 'alpha-1', 'beta-1']);
+      expectPath(p[4]!, await wireEnds(page, 'alpha-1', 'main'), 'report replay');
     } else {
       const lines = await waitLines(page, 5);
       expect(lines[4]).toBe(announced('alpha-1', 'main', 'report'));
@@ -886,8 +921,8 @@ test('message-stream › Keyboard only', { tag: ['@FR-84'] }, async ({ page, ste
     if (motion) {
       const p = await waitPlays(page, before + 1);
       expect(p[before]!.kind).toBe('brief');
-      const centres = await cardCentres(page, ['main', 'alpha-1', 'beta-1']);
-      expectPath(p[before]!, centres['main']!, centres['beta-1']!, 'Enter replay');
+      await cardCentres(page, ['main', 'alpha-1', 'beta-1']);
+      expectPath(p[before]!, await wireEnds(page, 'main', 'beta-1'), 'Enter replay');
     } else {
       const lines = await waitLines(page, before + 1);
       expect(lines[before]).toBe(announced('main', 'beta-1', 'brief'));

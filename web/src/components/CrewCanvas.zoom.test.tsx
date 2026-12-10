@@ -454,7 +454,7 @@ describe('Fit (task 4.2)', () => {
     render(<CrewCanvasView state={sixWay()} />);
     viewport().scrollTop = 200;
     fireEvent.click(screen.getByTestId('zoom-fit'));
-    // 1000 / 2000 wide, (75% of the 768 px window) / 1000 tall: the width decides.
+    // 1000 / 2000 wide, (85% of the 768 px window, the cap agent-detail-drawer raised from 75%) / 1000 tall: the width decides.
     expect(crewZoom.get()).toBe(0.5);
     expect(viewport().scrollTop).toBe(0);
     expect(sizer().style.width).toBe('1000px');

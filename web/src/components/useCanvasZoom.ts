@@ -27,8 +27,12 @@ export interface CanvasZoom {
   controls: ZoomControls;
   /** The `+`, `-`, and `0` keys inside the canvas; true when the key was taken. */
   onKey(e: KeyboardEvent): boolean;
-  /** Scrolls a card that just got keyboard focus into view, without changing the level. */
-  revealCard(el: HTMLElement): void;
+  /**
+   * Scrolls a card that just got keyboard focus into view, without changing the level. `inset` is the width, at
+   * the inline end, that something over the viewport covers (the detail drawer, ADR-080): the card is brought
+   * into the free part.
+   */
+  revealCard(el: HTMLElement, inset?: number): void;
   viewport: { current: HTMLDivElement | null };
   sizer: { current: HTMLDivElement | null };
 }
@@ -210,7 +214,7 @@ function create(els: Els, zoom: Observable<number>): Controller {
     layout();
     const p = pads(vp);
     const cs = getComputedStyle(vp);
-    const maxH = cs.maxHeight.endsWith('px') ? px(cs.maxHeight) : window.innerHeight * 0.75;
+    const maxH = cs.maxHeight.endsWith('px') ? px(cs.maxHeight) : window.innerHeight * 0.85;
     const room = cs.boxSizing === 'border-box' ? maxH - p.t - p.b : maxH;
     const level = settle(fitLevel(size.cw, size.ch, Math.max(0, vp.clientWidth - p.l - p.r), room));
     zoom.set(level);
@@ -241,14 +245,15 @@ function create(els: Els, zoom: Observable<number>): Controller {
     return true;
   };
 
-  const revealCard = (el: HTMLElement): void => {
+  const revealCard = (el: HTMLElement, inset = 0): void => {
     const vp = els.viewport.current;
     // A mouse press may be the start of a drag, so only keyboard focus moves the canvas.
     if (vp === null || !focusVisible(el)) return;
     wanted = null;
     read = null;
     const v = vp.getBoundingClientRect();
-    const view: Rect = { left: v.left + vp.clientLeft, top: v.top + vp.clientTop, right: v.left + vp.clientLeft + vp.clientWidth, bottom: v.top + vp.clientTop + vp.clientHeight };
+    const covered = Number.isFinite(inset) ? Math.min(Math.max(0, inset), vp.clientWidth) : 0;
+    const view: Rect = { left: v.left + vp.clientLeft, top: v.top + vp.clientTop, right: v.left + vp.clientLeft + vp.clientWidth - covered, bottom: v.top + vp.clientTop + vp.clientHeight };
     const d = reveal(el.getBoundingClientRect(), view);
     if (d.dx !== 0) vp.scrollLeft = Math.max(0, vp.scrollLeft + d.dx);
     if (d.dy !== 0) vp.scrollTop = Math.max(0, vp.scrollTop + d.dy);

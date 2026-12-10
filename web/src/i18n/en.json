@@ -124,8 +124,6 @@
   "crew.empty": "No agents yet",
   "crew.hint": "The main session and every sub-agent it starts, joined by hand-off wires.",
   "detail.title": "Agent details",
-  "detail.empty": "No agent selected",
-  "detail.hint": "Select an agent on the canvas to see its brief, tools, context use, and notes.",
   "crew.tree": "Agents by parent",
   "crew.orchestrator": "Orchestrator",
   "crew.unassigned": "Unassigned",

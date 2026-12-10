@@ -14,8 +14,9 @@ import { StagePipeline } from './StagePipeline';
 /**
  * The dashboard frame (FR-80). Source order is reading and focus order:
  * inbox, change switcher, then the change board, and in the crew view the
- * selected change's pipeline, crew canvas with detail panel, and message
- * stream. The board view (header toggle, FR-76) swaps those three for the lanes.
+ * selected change's pipeline, crew canvas (the agent detail opens as a drawer
+ * over it, not a region), and message stream. The board view (header toggle,
+ * FR-76) swaps those three for the lanes.
  */
 export function App() {
   useLang(); // re-render every label when the language changes

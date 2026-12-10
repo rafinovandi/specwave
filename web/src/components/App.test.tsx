@@ -11,7 +11,6 @@ const REGIONS = [
   { id: 'board', role: 'region', title: en['board.title'], empty: en['board.empty'] },
   { id: 'pipeline', role: 'region', title: en['pipeline.title'], empty: en['pipeline.empty'] },
   { id: 'crew', role: 'region', title: en['crew.title'], empty: en['crew.empty'] },
-  { id: 'detail', role: 'complementary', title: en['detail.title'], empty: en['detail.empty'] },
   { id: 'stream', role: 'region', title: en['stream.title'], empty: en['stream.empty'] },
 ] as const;
 
@@ -29,11 +28,22 @@ describe('layout', () => {
     }
   });
 
-  it('places the agent detail panel inside the crew area, beside the canvas', () => {
+  // dashboard-shell › Layout regions › Empty session: the agent detail is a drawer, not a region (ADR-080).
+  it('has no agent detail region, empty state, or dialog until a card is chosen', () => {
     const { container } = render(<App />);
-    const crew = container.querySelector('.sw-crew');
-    expect(crew?.querySelector('[data-region="crew"]')).toBeTruthy();
-    expect(crew?.querySelector('[data-region="detail"]')).toBeTruthy();
+    expect(container.querySelector('[data-region="detail"]')).toBeNull();
+    expect(container.querySelector('.sw-crew')).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.textContent).not.toContain('No agent selected');
+  });
+
+  // dashboard-shell › Layout regions › Regions numbered without a gap.
+  it('numbers the regions 01 to 06 in reading order, the stream being 06', () => {
+    const { container } = render(<App />);
+    const nums = [...container.querySelectorAll('.sw-region__index')].map((el) => el.textContent);
+    expect(nums).toEqual(['01', '02', '03', '04', '05', '06']);
+    expect(container.querySelector('[data-region="stream"] .sw-region__index')?.textContent).toBe('06');
   });
 
   it('keeps source order equal to reading order', () => {

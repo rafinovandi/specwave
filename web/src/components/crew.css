@@ -7,7 +7,9 @@
    scrolls natively; the sizer has the scaled size; the stage keeps its layout
    at 100% and is scaled by a transform. Nothing here has a transition: zoom,
    Fit, and pan apply in one step. The level and the sizes are written through
-   the CSSOM, never a style attribute (CSP). */
+   the CSSOM, never a style attribute (CSP). The viewport sits in a frame that
+   also anchors the agent detail drawer (ADR-080), so the drawer covers the
+   canvas only, never the toolbar or the command band. */
 .sw-canvas--live {
   min-height: 0;
   min-width: 0;
@@ -41,15 +43,41 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sw-crew__frame {
+  /* The drawer is at most 420 px and at most 80% of the frame; the container makes cqw this frame's width. */
+  --sw-drawer-width: min(420px, 80cqw);
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* A crew with agents is at least 24 rem tall and at most 85% of the window; a taller crew scrolls inside it. */
 .sw-crew__scroll {
   flex: 1;
   min-width: 0;
+  min-height: 24rem;
   overflow: auto;
   scrollbar-gutter: stable;
   scroll-behavior: auto;
-  max-height: 75vh;
+  max-height: 85vh;
+  max-height: 85dvh;
   touch-action: pan-x pan-y;
-  padding: var(--space-6);
+  padding: var(--space-8);
+}
+
+/* While the drawer is open and wide, the scroll range grows by the drawer's width, so the last cards can be scrolled
+   clear of it. It is out of flow, so no row re-wraps and the stage keeps its width; it paints nothing. */
+.sw-crew__spacer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + var(--sw-drawer-width));
+  height: 1px;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .sw-crew__scroll--armed {
@@ -435,12 +463,78 @@
   white-space: nowrap;
 }
 
-/* Detail panel */
+/* Agent detail drawer (FR-35, ADR-080): a dialog over the canvas frame's right edge, non-modal while the window is wide
+   and a full-width modal sheet at 560 px or less. It slides in with a transform only; the global reduced-motion rule
+   zeroes the animation, and closing never animates (the element is removed). */
 .sw-detail {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: auto 0;
+  box-sizing: border-box;
+  width: var(--sw-drawer-width, 420px);
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-6);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
   min-width: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-start-start-radius: var(--radius-xl);
+  border-end-start-radius: var(--radius-xl);
+  box-shadow: var(--shadow-pop);
+  animation-name: sw-drawer-in;
+  animation-duration: 160ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+.sw-detail:not([open]) {
+  display: none;
+}
+
+@keyframes sw-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+.sw-detail__eyebrow {
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+@media (max-width: 560px) {
+  .sw-detail {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-inline-start: 0;
+    border-radius: 0;
+  }
+
+  .sw-detail__close {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
 }
 
 .sw-detail__head {
@@ -846,14 +940,15 @@
    box clips it like the wires and the zoom transform scales it. It is moved by the Web Animations API and the
    glow is a data attribute set and cleared by HandoffSpark: no inline style (CSP). */
 .sw-spark-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  pointer-events: none;
+  /* No box of its own: a full-stage overlay would sit on top of every card in the element stack and leave axe unable to
+     decide the contrast of their text (FR-84). The light below positions itself against the stage. */
+  display: contents;
 }
 
 .sw-spark {
   --kind: var(--primary);
+  z-index: 20;
+  pointer-events: none;
   position: absolute;
   left: 0;
   top: 0;

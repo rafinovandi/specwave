@@ -27,9 +27,11 @@
 //
 // Layout the scenarios rest on (measured 2026-12-10 on this branch): the rows
 // wrap at the canvas width at 100% (design non-goal), so a crew larger than the
-// canvas at 100% overflows its height, not its width. At 1280 x 800 the canvas
-// viewport is 562 x 600 with two cards per row; at 400 x 860 it is 342 x 645
-// with one card per row. Headless Chromium hides scrollbars, so the scrollbar
+// canvas at 100% overflows its height, not its width. With the agent detail a
+// drawer over the canvas (agent-detail-drawer, ADR-080) the canvas spans the
+// crew region and is at most 85% of the window tall: at 1280 x 800 its viewport
+// is 918 px wide (up to 680 px tall) with three cards per row; at 400 x 860 it
+// has one card per row. Headless Chromium hides scrollbars, so the scrollbar
 // path is checked through the native scroll range with a plain wheel.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -89,7 +91,7 @@ const soloSession = (): SessionLog => begin(new SessionLog('00000000-0000-4000-8
 // ---------------------------------------------------------------- fixtures
 
 type TestFixtures = { freshFanout: Served; freshFull: Served; freshSolo: Served };
-type WorkerFixtures = { fanout: Served; full: Served; crew8: Served; crew20: Served; crew40: Served };
+type WorkerFixtures = { fanout: Served; full: Served; crew8: Served; crew20: Served; crew60: Served };
 
 const test = base.extend<TestFixtures, WorkerFixtures>({
   // Read-only tests share one server per worker for each recorded session (zoom is page memory only).
@@ -125,9 +127,11 @@ const test = base.extend<TestFixtures, WorkerFixtures>({
     },
     { scope: 'worker' },
   ],
-  crew40: [
+  // Sixty agents: on the canvas that spans the crew region (three cards per row at 1280, agent-detail-drawer) a
+  // crew of forty is short enough to fit at 25%, so "Crew too large for 25%" needs more rows.
+  crew60: [
     async ({}, use, w) => {
-      const s = await serveRecorded(join(OUT, 'servers', `w${w.workerIndex}-${w.project.name}-crew40`), crewSession(40));
+      const s = await serveRecorded(join(OUT, 'servers', `w${w.workerIndex}-${w.project.name}-crew60`), crewSession(60));
       await use(s);
       await s.stop();
     },
@@ -543,6 +547,10 @@ interface Play {
   kind: string | null;
   from: string;
   to: string;
+  /** Every keyframe's transform, first to last (crew-command-wires: the light walks the wire). */
+  frames: string[];
+  /** The spark is drawn inside the crew stage, so the zoom scales it and the viewport clips it. */
+  inStage: boolean;
   end: number | null;
   atStart: Record<string, { x: number; y: number; moving: number }>;
   scroll: { winX: number; winY: number; sl: number; st: number };
@@ -572,6 +580,8 @@ async function recordSparks(page: Page): Promise<void> {
           kind: this.getAttribute('data-kind'),
           from: String(list[0]?.transform ?? ''),
           to: String(list[list.length - 1]?.transform ?? ''),
+          frames: list.map((k) => String(k.transform ?? '')),
+          inStage: this.closest('[data-testid="crew-canvas"]') !== null,
           end: null,
           atStart,
           scroll: { winX: window.scrollX, winY: window.scrollY, sl: vp?.scrollLeft ?? 0, st: vp?.scrollTop ?? 0 },
@@ -927,9 +937,13 @@ test('crew-canvas › Ctrl plus wheel zooms around the pointer', { tag: ['@FR-39
     // Zooming out, a crew smaller than the canvas is centred across and pinned to the top, so the point can
     // move while the card stays under the pointer (above). Zooming in from 100% leaves scroll room on both
     // axes, so the point itself must stay put (requirement: "keeping the point under the pointer in place").
+    // The canvas now spans the crew region and is up to 85% of the window tall (agent-detail-drawer), so this
+    // fan-out fits at 100% and zooming in grows the viewport first: the vertical scroll room one step gives is
+    // only what the crew then overflows (27 px at 113% at 1280 x 800). The point is therefore taken on the orchestrator's
+    // card at the top of the crew, which moves less than that; a point lower down cannot be kept in place.
     await btn(page, 'level').click();
     await expectLevel(page, 100);
-    const p = centreOf(await boxOf(page, 'ag-backend'));
+    const p = centreOf(await boxOf(page, 'main'));
     await page.mouse.move(p.x, p.y);
     const content = await toStage(page, p);
     await page.keyboard.down('Control');
@@ -938,9 +952,9 @@ test('crew-canvas › Ctrl plus wheel zooms around the pointer', { tag: ['@FR-39
     const l = await settledLevel(page);
     expect(l.pct).toBeGreaterThan(100);
     const now = await toScreen(page, content);
-    await attach(info, 'anchor on zoom in', { pointer: p, stagePoint: content, drawnAt: now, level: l });
+    await attach(info, 'anchor on zoom in', { pointer: p, stagePoint: content, drawnAt: now, level: l, viewport: await vpState(page) });
     expect(dist(now, p), 'the content point under the pointer is still under it').toBeLessThanOrEqual(1);
-    expect(await cardAt(page, p)).toBe('ag-backend');
+    expect(await cardAt(page, p)).toBe('main');
   });
 });
 
@@ -1590,8 +1604,8 @@ test('crew-canvas › Small crew', { tag: ['@FR-39'] }, async ({ page, step, sca
   });
 });
 
-test('crew-canvas › Crew too large for 25%', { tag: ['@FR-39'] }, async ({ page, step, scanView, crew40 }, info) => {
-  await openCanvas(page, crew40, 41);
+test('crew-canvas › Crew too large for 25%', { tag: ['@FR-39'] }, async ({ page, step, scanView, crew60 }, info) => {
+  await openCanvas(page, crew60, 61);
   const keys = await cardKeys(page);
   const last = keys[keys.length - 1]!;
 
@@ -1946,21 +1960,41 @@ test('crew-canvas › Spark while zoomed', { tag: ['@FR-39', '@FR-43'] }, async 
     const centres = await restingCentres(page, ['main', 'ag-zoomer']);
     const vs = await vpState(page);
     const v = vs.view;
-    const from = translate(play!.from);
-    const to = translate(play!.to);
-    await attach(info, 'spark', { play, centres, scrollAfter: { winX: vs.winX, winY: vs.winY, sl: vs.sl, st: vs.st }, view: v, level: await readLevel(page) });
     expect(play!.kind).toBe('brief');
     expect(inside({ left: centres['ag-zoomer']!.x, top: centres['ag-zoomer']!.y, right: centres['ag-zoomer']!.x, bottom: centres['ag-zoomer']!.y, width: 0, height: 0 }, v), 'the sub-agent is visible in the canvas').toBe(true);
-    // Start: the orchestrator's card centre where it is drawn when the spark starts.
-    const mainAtStart = play!.atStart['main']!;
-    expect(Math.abs(from.x - mainAtStart.x) + Math.abs(from.y - mainAtStart.y), "starts at the orchestrator's card centre").toBeLessThan(1);
-    // End: the sub-agent's card centre at rest, in the canvas's own frame. The WHEN step lets the stage pipeline
-    // settle first, so the canvas should not move on the page during the flight; if it does (a region above it
-    // changing height), that movement is taken out here and reported as an annotation, and the window and
-    // canvas scroll checks below still hold.
-    const shift = (play!.vpTopEnd ?? 0) - (play!.vpTopStart ?? 0);
-    if (Math.abs(shift) > 0.01) info.annotations.push({ type: 'page shift', description: `the canvas moved ${shift.toFixed(2)} px vertically on the page during the spark (not a canvas scroll: the viewport's own scroll stayed ${vs.sl},${vs.st})` });
-    expect(Math.abs(to.x - centres['ag-zoomer']!.x) + Math.abs(to.y + shift - centres['ag-zoomer']!.y), "ends at the sub-agent's card centre").toBeLessThan(1);
+    // crew-command-wires (FR-43, design D2 and D3): the light is drawn in the crew stage and walks the drawn wire,
+    // so its keyframes are stage coordinates on the main-to-ag-zoomer wire, which the zoom scales and the viewport
+    // clips like the wire itself. The wire leaves the orchestrator's card and enters the sub-agent's card at 150%
+    // (every wire meets its cards on screen, checked first).
+    expect(play!.inStage, 'the spark is drawn inside the crew stage').toBe(true);
+    await expectWiresConnect(page);
+    const wire = await page.evaluate((frames) => {
+      const path = [...document.querySelectorAll<SVGPathElement>('path[data-testid="wire"]')].find((p) => p.dataset.from === 'main' && p.dataset.to === 'ag-zoomer');
+      if (path === undefined) return null;
+      const len = path.getTotalLength();
+      const pts: { x: number; y: number }[] = [];
+      for (let i = 0; i <= 400; i++) {
+        const q = path.getPointAtLength((len * i) / 400);
+        pts.push({ x: q.x, y: q.y });
+      }
+      const at = (t: string): { x: number; y: number } | null => {
+        const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px\)/.exec(t);
+        return m === null ? null : { x: Number(m[1]), y: Number(m[2]) };
+      };
+      const off = frames.map((t) => {
+        const k = at(t);
+        return k === null ? Infinity : Math.min(...pts.map((q) => Math.hypot(q.x - k.x, q.y - k.y)));
+      });
+      return { start: pts[0]!, end: pts[pts.length - 1]!, frames: frames.length, maxOff: Math.max(...off) };
+    }, play!.frames);
+    await attach(info, 'spark', { play, wire, centres, scrollAfter: { winX: vs.winX, winY: vs.winY, sl: vs.sl, st: vs.st }, view: v, level: await readLevel(page) });
+    expect(wire, 'the main-to-ag-zoomer wire is drawn').not.toBeNull();
+    const from = translate(play!.from);
+    const to = translate(play!.to);
+    expect(dist(from, wire!.start), "starts where the wire leaves the orchestrator's card").toBeLessThan(1);
+    expect(dist(to, wire!.end), "ends where the wire enters the sub-agent's card").toBeLessThan(1);
+    expect(wire!.frames, 'the light has keyframes along the wire').toBeGreaterThan(2);
+    expect(wire!.maxOff, 'every keyframe lies on the wire').toBeLessThan(1);
     expect({ sl: vs.sl, st: vs.st }, 'the canvas did not scroll').toEqual({ sl: play!.scroll.sl, st: play!.scroll.st });
     expect(vs.winY, 'the window did not scroll').toBe(play!.scroll.winY);
     await expectLevel(page, 150);

@@ -124,8 +124,6 @@
   "crew.empty": "Belum ada agen",
   "crew.hint": "Sesi utama dan setiap sub-agen yang dimulainya, dihubungkan oleh garis serah terima.",
   "detail.title": "Detail agen",
-  "detail.empty": "Belum ada agen yang dipilih",
-  "detail.hint": "Pilih agen di kanvas untuk melihat brief, alat, penggunaan konteks, dan catatannya.",
   "crew.tree": "Agen menurut induk",
   "crew.orchestrator": "Orkestrator",
   "crew.unassigned": "Belum ditetapkan",

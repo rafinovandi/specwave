@@ -51,7 +51,8 @@ describe('CrewCanvasView cards', () => {
   it('keeps the empty regions when there are no agents', () => {
     render(<CrewCanvasView state={stateOf()} />);
     expect(screen.getByText('No agents yet')).toBeTruthy();
-    expect(screen.getByText('No agent selected')).toBeTruthy();
+    expect(screen.queryByText('No agent selected')).toBeNull();
+    expect(screen.queryByTestId('agent-detail')).toBeNull();
     expect(cards()).toHaveLength(0);
   });
 
@@ -249,7 +250,7 @@ describe('keyboard', () => {
     render(<CrewCanvasView state={state()} />);
     await tabToTree(user);
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByText('No agent selected')).toBeTruthy();
+    expect(screen.queryByTestId('agent-detail')).toBeNull();
     await user.keyboard('{Enter}');
     const panel = screen.getByTestId('agent-detail');
     expect(panel.dataset.agent).toBe('lead');
@@ -258,7 +259,7 @@ describe('keyboard', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('agent-detail')).toBeNull();
     expect(focused()).toBe('lead');
-    expect(screen.getByText('No agent selected')).toBeTruthy();
+    expect(screen.queryByText('No agent selected')).toBeNull();
   });
 
   it('Space opens too; Escape on a card closes an open panel; the Close button returns focus to the card', async () => {
