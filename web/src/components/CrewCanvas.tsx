@@ -16,10 +16,11 @@ import { buildCrew, cardStatus, displayStatus, RUN_KEY_PREFIX } from './crew-mod
 import { EmptyState } from './EmptyState';
 import { fmt } from './format';
 import { HandoffSpark } from './HandoffSpark';
-import { AgentIcon, CrewIcon } from './icons';
+import { CrewIcon } from './icons';
 import { Region } from './Region';
 import { statusWord, type BadgeStatus } from './StatusBadge';
 import { useCanvasZoom } from './useCanvasZoom';
+import { useNarrow } from './useNarrow';
 import { type Box, createRouter, polylinePath, ROUTE_MAX_CARDS } from './wire-route';
 import { WorkflowCard } from './WorkflowCard';
 
@@ -200,8 +201,8 @@ type ViewProps = {
 };
 
 /**
- * The crew canvas with the agent detail panel beside it (FR-80, FR-30 to
- * FR-35): the orchestrator at the root, sub-agent cards beneath their parents
+ * The crew canvas with the agent detail drawer over its right edge (FR-80,
+ * FR-30 to FR-35, ADR-080): the orchestrator at the root, sub-agent cards beneath their parents
  * in rows by depth, grouped by change with "Unassigned" last, and one SVG of
  * wires drawn from the measured card positions. It reads the projection and
  * writes nothing. The cards form a `tree` (arrow keys, Home, End, Enter).
@@ -210,7 +211,6 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
   // The counts, run labels, and card facts are worded here: re-render when the language changes.
   useLang();
   const crewTitle = t('crew.title');
-  const detailTitle = t('detail.title');
   // Workflow run cards whose members are hidden (FR-36: Enter toggles them). View state only.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const scoped = useMemo(() => (changeId === null ? state : scopeToChange(state, changeId)), [state.agents, state.groups, state.changes, state.workflows, changeId]);
@@ -221,8 +221,11 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
   const cardEls = useRef(new Map<string, HTMLElement>());
   // The element measured as a card's box for wires: a head's stack of runs, else the card itself (ADR-077).
   const boxEls = useRef(new Map<string, HTMLElement>());
-  const panel = useRef<HTMLDivElement | null>(null);
+  const panel = useRef<HTMLDialogElement | null>(null);
   const focusPanel = useRef(false);
+  // Set while the drawer opens or closes: focus moving to the dialog and back to the card is no reason to scroll the canvas.
+  const quiet = useRef(false);
+  const narrow = useNarrow();
   const edges = model.edges;
   const empty = model.order.length === 0;
   const paths = useWires(stage, cardEls, boxEls, edges, model.signature);
@@ -251,32 +254,47 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
     else boxEls.current.set(key, el);
   }, []);
 
-  // A selection or roving focus on a card that has gone is dropped.
+  // A selection or roving focus on a card that has gone is dropped. Focus that fell to the page body (the chosen card or the sheet that held it was removed) goes to the canvas's tab stop; focus that is elsewhere stays put.
   const selectedCard = selected === null ? undefined : model.cards.get(selected);
-  useEffect(() => {
-    if (selected !== null && selectedCard === undefined) setSelected(null);
-  }, [selected, selectedCard]);
   const tabKey = focusKey !== null && model.cards.has(focusKey) ? focusKey : (model.order[0] ?? null);
+  useEffect(() => {
+    if (selected === null || selectedCard !== undefined) return;
+    setSelected(null);
+    const active = document.activeElement;
+    if ((active === null || active === document.body) && tabKey !== null) cardEls.current.get(tabKey)?.focus({ preventScroll: true });
+  }, [selected, selectedCard, tabKey]);
 
   useEffect(() => {
+    quiet.current = false;
     if (selected !== null && focusPanel.current) {
       focusPanel.current = false;
       panel.current?.focus();
     }
   }, [selected]);
 
-  // Roving focus follows the card that took focus; one that took it from the keyboard is scrolled into view.
+  /** How much of the viewport's inline end the open drawer covers; 0 when it is closed, a modal sheet, or not laid out. */
+  const drawerInset = useCallback((): number => {
+    const d = panel.current;
+    const vp = zoom.viewport.current;
+    if (d === null || vp === null || !d.open || d.dataset.mode !== 'drawer') return 0;
+    const dr = d.getBoundingClientRect();
+    if (dr.width <= 0) return 0;
+    return Math.max(0, vp.getBoundingClientRect().right - dr.left);
+  }, [zoom]);
+
+  // Roving focus follows the card that took focus; one that took it from the keyboard is scrolled into the part the drawer leaves free.
   const focusCard = useCallback(
     (key: string) => {
       setFocusKey(key);
       const el = cardEls.current.get(key);
-      if (el !== undefined) zoom.revealCard(el);
+      if (el !== undefined && !quiet.current) zoom.revealCard(el, drawerInset());
     },
-    [zoom],
+    [zoom, drawerInset],
   );
 
   const open = useCallback((key: string, viaKeyboard: boolean) => {
     focusPanel.current = viaKeyboard;
+    if (panel.current === null) quiet.current = true;
     setSelected(key);
     setFocusKey(key);
     if (viaKeyboard && panel.current !== null) {
@@ -295,11 +313,23 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
     });
   }, []);
 
-  const close = useCallback(() => {
+  // Closing hands focus back to the card that opened the drawer; the canvas, not the browser, scrolls it into view (FR-39).
+  // Escape pressed on a card leaves focus on that card (`returnFocus` false).
+  const close = useCallback((returnFocus = true) => {
     const key = selected;
     setSelected(null);
-    if (key !== null) cardEls.current.get(key)?.focus({ preventScroll: true });
-  }, [selected]);
+    if (key === null || !returnFocus) return;
+    const el = cardEls.current.get(key);
+    if (el === undefined) return;
+    // A modal sheet makes the page inert while it is open, so the card cannot take focus until the sheet is closed (it unmounts after this render).
+    const d = panel.current;
+    if (d !== null && d.open && d.dataset.mode === 'sheet') d.close();
+    // The drawer is still mounted here, so the focus event must not reveal the card clear of it; the reveal is for the drawer gone.
+    quiet.current = true;
+    el.focus({ preventScroll: true });
+    quiet.current = false;
+    zoom.revealCard(el, 0);
+  }, [selected, zoom]);
 
   const move = (key: string | undefined): void => {
     if (key === undefined) return;
@@ -342,7 +372,7 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
         break;
       case 'Escape':
         if (selected === null) return;
-        close();
+        close(false);
         break;
       default:
         return;
@@ -421,8 +451,11 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
 
   const rootCard = model.root === null ? null : model.cards.get(model.root)!;
 
+  // The drawer overlays the canvas, so while it is open and wide the scroll range grows by its width (no reflow, ADR-080).
+  const spacer = selectedCard !== undefined && !narrow;
+
   return (
-    <div class="sw-crew">
+    <>
       <Region id="crew" index="05" title={crewTitle} className="sw-region--crew" meta={empty ? undefined : <CrewCounts {...counts} />}>
         <CommandPanel state={state} queue={queue} />
         {empty ? (
@@ -434,62 +467,77 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
           <div
             class="sw-canvas sw-canvas--live"
             onKeyDown={(e) => {
+              // The drawer is a child of the canvas; its own keys (a button, the note box) are not zoom keys.
+              if ((e.target as Element).closest('dialog') !== null) return;
               zoom.onKey(e);
             }}
           >
             <CanvasZoomBar controls={zoom.controls} announced={zoom.announced} />
-            <div class="sw-crew__scroll" ref={zoom.viewport} data-testid="crew-viewport">
-              <div class="sw-crew__sizer" ref={zoom.sizer}>
-                <div class="sw-crew__stage" ref={stage} data-testid="crew-canvas">
-                  <svg class="sw-wires" aria-hidden="true" focusable="false" data-testid="crew-wires">
-                    {edges.map((e) => (
-                      <path
-                        key={e.to}
-                        class={`sw-wire sw-wire--${e.link}`}
-                        data-testid="wire"
-                        data-from={e.from}
-                        data-to={e.to}
-                        data-link={e.link}
-                        stroke-dasharray={e.link === 'explicit' ? undefined : '6 5'}
-                        d={paths[e.to] ?? ''}
-                      />
-                    ))}
-                  </svg>
-                  <HandoffSpark queue={queue} />
-                  <div class="sw-crew__tree" role="tree" aria-label={t('crew.tree')} onKeyDown={onKeyDown}>
-                    {rootCard !== null && (
-                      <div class="sw-crew__root" role="group" aria-label={t('crew.orchestrator')}>
-                        {renderCard(rootCard.key)}
-                      </div>
-                    )}
-                    <div class="sw-crew__sections">
-                      {model.sections.map((s) => {
-                        const name = s.change === '' ? t('crew.unassigned') : s.name;
-                        const headId = `crew-section-${s.change === '' ? 'unassigned' : s.change}`;
-                        return (
-                          <div
-                            class={s.change === '' ? 'sw-crew__section sw-crew__section--unassigned' : 'sw-crew__section'}
-                            role="group"
-                            aria-labelledby={headId}
-                            data-testid="crew-section"
-                            data-change={s.change}
-                            key={s.change}
-                          >
-                            <div class="sw-crew__section-name" id={headId}>
-                              {s.change === '' ? name : fmt('crew.section', { name })}
-                            </div>
-                            {s.rows.map((r) => (
-                              <div class="sw-crew__row" key={r.depth} data-depth={r.depth}>
-                                {r.keys.map(renderCard)}
+            <div class="sw-crew__frame">
+              <div class="sw-crew__scroll" ref={zoom.viewport} data-testid="crew-viewport">
+                <div class="sw-crew__sizer" ref={zoom.sizer}>
+                  {spacer && <span class="sw-crew__spacer" aria-hidden="true" data-testid="crew-spacer" />}
+                  <div class="sw-crew__stage" ref={stage} data-testid="crew-canvas">
+                    <svg class="sw-wires" aria-hidden="true" focusable="false" data-testid="crew-wires">
+                      {edges.map((e) => (
+                        <path
+                          key={e.to}
+                          class={`sw-wire sw-wire--${e.link}`}
+                          data-testid="wire"
+                          data-from={e.from}
+                          data-to={e.to}
+                          data-link={e.link}
+                          stroke-dasharray={e.link === 'explicit' ? undefined : '6 5'}
+                          d={paths[e.to] ?? ''}
+                        />
+                      ))}
+                    </svg>
+                    <HandoffSpark queue={queue} />
+                    <div class="sw-crew__tree" role="tree" aria-label={t('crew.tree')} onKeyDown={onKeyDown}>
+                      {rootCard !== null && (
+                        <div class="sw-crew__root" role="group" aria-label={t('crew.orchestrator')}>
+                          {renderCard(rootCard.key)}
+                        </div>
+                      )}
+                      <div class="sw-crew__sections">
+                        {model.sections.map((s) => {
+                          const name = s.change === '' ? t('crew.unassigned') : s.name;
+                          const headId = `crew-section-${s.change === '' ? 'unassigned' : s.change}`;
+                          return (
+                            <div
+                              class={s.change === '' ? 'sw-crew__section sw-crew__section--unassigned' : 'sw-crew__section'}
+                              role="group"
+                              aria-labelledby={headId}
+                              data-testid="crew-section"
+                              data-change={s.change}
+                              key={s.change}
+                            >
+                              <div class="sw-crew__section-name" id={headId}>
+                                {s.change === '' ? name : fmt('crew.section', { name })}
                               </div>
-                            ))}
-                          </div>
-                        );
-                      })}
+                              {s.rows.map((r) => (
+                                <div class="sw-crew__row" key={r.depth} data-depth={r.depth}>
+                                  {r.keys.map(renderCard)}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
+              {selectedCard !== undefined && (
+                <AgentDetail
+                  card={selectedCard}
+                  state={state}
+                  parent={detailParent}
+                  onClose={() => close()}
+                  panelRef={panel}
+                  modal={narrow}
+                />
+              )}
             </div>
           </div>
         )}
@@ -497,20 +545,7 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
           {announcement}
         </div>
       </Region>
-      <Region id="detail" index="06" title={detailTitle} as="aside" className="sw-region--detail">
-        {selectedCard === undefined ? (
-          <EmptyState id="detail" icon={<AgentIcon />} title={t('detail.empty')} hint={t('detail.hint')} region={detailTitle} />
-        ) : (
-          <AgentDetail
-            card={selectedCard}
-            state={state}
-            parent={detailParent}
-            onClose={close}
-            panelRef={panel}
-          />
-        )}
-      </Region>
-    </div>
+    </>
   );
 }
 

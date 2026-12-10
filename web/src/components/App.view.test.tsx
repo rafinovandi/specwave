@@ -17,7 +17,7 @@ afterEach(() => {
 describe('App views', () => {
   it('starts in the crew view with every FR-80 region', () => {
     render(<App />);
-    expect(regions()).toEqual(['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stream']);
+    expect(regions()).toEqual(['inbox', 'switcher', 'board', 'pipeline', 'crew', 'stream']);
     expect(screen.getByTestId('view-toggle').getAttribute('data-view')).toBe('crew');
   });
 
@@ -28,7 +28,7 @@ describe('App views', () => {
     expect(screen.getByTestId('view-toggle').getAttribute('data-view')).toBe('board');
     expect(regions()).toEqual(['inbox', 'switcher', 'board']);
     await user.click(screen.getByTestId('view-toggle'));
-    expect(regions()).toEqual(['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stream']);
+    expect(regions()).toEqual(['inbox', 'switcher', 'board', 'pipeline', 'crew', 'stream']);
   });
 
   it('opening a change from a card shows the crew view and focuses its first heading', () => {

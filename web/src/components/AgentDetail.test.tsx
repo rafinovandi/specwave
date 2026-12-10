@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { agent, change, group, message, stateOf } from '../test/crew';
+import { loadStyles, srcFile } from '../test/dom';
 import { AgentDetail, latestMessages } from './AgentDetail';
 import { buildCrew } from './crew-model';
 
@@ -169,5 +170,120 @@ describe('AgentDetail', () => {
     const s = stateOf({ messages: Array.from({ length: 9 }, (_, i) => message(`m${i}`, 'a', 'b', `t${i}`)) });
     expect(latestMessages(s, new Set(['a'])).map((m) => m.id)).toEqual(['m4', 'm5', 'm6', 'm7', 'm8']);
     expect(latestMessages(s, new Set(['z']))).toEqual([]);
+  });
+});
+
+// crew-canvas › Detail drawer is a named dialog (FR-84, FR-85, SEC-09, ADR-080), task 2.2.
+describe('AgentDetail as a drawer', () => {
+  const view = (state: ReturnType<typeof stateOf>, key: string, modal: boolean, ref = { current: null as HTMLDialogElement | null }) => {
+    const m = buildCrew(state);
+    const c = m.cards.get(key)!;
+    return <AgentDetail card={c} state={state} parent={c.parent === null ? null : (m.cards.get(c.parent) ?? null)} onClose={() => {}} panelRef={ref} modal={modal} />;
+  };
+
+  it('Name and role: a dialog named by the agent, with a heading of the same name and a visible Agent details eyebrow', () => {
+    detail(fixture(), 'rev');
+    const d = screen.getByRole('dialog', { name: 'reviewer' });
+    expect(d.tagName).toBe('DIALOG');
+    expect(d.getAttribute('data-testid')).toBe('agent-detail');
+    expect(d.getAttribute('data-agent')).toBe('rev');
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('reviewer');
+    expect(d.querySelector('.sw-detail__eyebrow')!.textContent).toBe('Agent details');
+    expect(screen.queryByRole('group', { name: 'reviewer' })).toBeNull();
+  });
+
+  it('Status as word and icon: a blocked agent shows Blocked and its icon', () => {
+    detail(stateOf({ agents: [agent('main'), agent('b', { type: 'worker', status: 'blocked' })] }), 'b');
+    const badge = screen.getByTestId('status-badge');
+    expect(badge.textContent).toBe('Blocked');
+    expect(badge.getAttribute('data-status')).toBe('blocked');
+    expect(badge.querySelector('svg')).not.toBeNull();
+  });
+
+  it('Markup in a message: shown literally in the dialog, no element created', () => {
+    const bad = '<img src=x onerror=alert(1)>';
+    detail(stateOf({ agents: [agent('main'), agent('x')], messages: [message('m', 'x', 'main', bad)] }), 'x');
+    const d = screen.getByRole('dialog');
+    expect(d.querySelector('img')).toBeNull();
+    expect(d.querySelector('.sw-detail__txt')!.textContent).toBe(bad);
+  });
+
+  it('is opened with show() when the window is wide and showModal() when it is narrow', () => {
+    const show = vi.spyOn(HTMLDialogElement.prototype, 'show');
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    const s = fixture();
+    const wide = render(view(s, 'rev', false));
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(showModal).not.toHaveBeenCalled();
+    expect((screen.getByTestId('agent-detail') as HTMLDialogElement).open).toBe(true);
+    expect(screen.getByTestId('agent-detail').getAttribute('data-mode')).toBe('drawer');
+    wide.unmount();
+    render(view(s, 'rev', true));
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('agent-detail').getAttribute('data-mode')).toBe('sheet');
+  });
+
+  it('Window narrows while open: the same dialog is reopened as a sheet, keeps its agent, and keeps focus inside it', () => {
+    const show = vi.spyOn(HTMLDialogElement.prototype, 'show');
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    const ref = { current: null as HTMLDialogElement | null };
+    const s = fixture();
+    const { rerender } = render(view(s, 'rev', false, ref));
+    const dialog = screen.getByTestId('agent-detail');
+    const close = screen.getByRole('button', { name: 'Close agent details' });
+    close.focus();
+    rerender(view(s, 'rev', true, ref));
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('agent-detail')).toBe(dialog);
+    expect(dialog.getAttribute('data-agent')).toBe('rev');
+    expect((dialog as HTMLDialogElement).open).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    rerender(view(s, 'rev', false, ref));
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(dialog.getAttribute('data-agent')).toBe('rev');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it('a non-modal open leaves focus where it was; a missing dialog API still shows the content', () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    vi.spyOn(HTMLDialogElement.prototype, 'show').mockImplementation(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+      this.focus(); // what a browser's dialog focusing steps do
+    });
+    render(view(fixture(), 'rev', false));
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+    cleanup();
+    vi.restoreAllMocks();
+    vi.spyOn(HTMLDialogElement.prototype, 'show').mockImplementation(() => {
+      throw new Error('unsupported');
+    });
+    render(view(fixture(), 'rev', false));
+    expect((screen.getByTestId('agent-detail') as HTMLDialogElement).open).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'reviewer' })).toBeTruthy();
+  });
+
+  it('a native cancel (Escape on a sheet) is the same close as the button, and is not left to the browser', () => {
+    const onClose = vi.fn();
+    detail(fixture(), 'rev', onClose);
+    const cancel = new Event('cancel', { cancelable: true });
+    screen.getByTestId('agent-detail').dispatchEvent(cancel);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(cancel.defaultPrevented).toBe(true);
+  });
+
+  it('the drawer styles: tokens only, 160 ms slide on transform, a 44 px close target on the sheet, no hard-coded colour', () => {
+    const css = srcFile('components/crew.css');
+    const block = css.slice(css.indexOf('/* Agent detail drawer'), css.indexOf('.sw-detail__head'));
+    expect(block).toMatch(/animation-duration:\s*160ms/);
+    expect(block).toMatch(/translateX\(100%\)/);
+    expect(block).toMatch(/box-shadow:\s*var\(--shadow-pop\)/);
+    expect(block).toMatch(/min-height:\s*44px/);
+    expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
+    loadStyles();
+    render(view(fixture(), 'rev', false));
+    expect(getComputedStyle(screen.getByTestId('agent-detail')).animationDuration).toBe('160ms');
   });
 });

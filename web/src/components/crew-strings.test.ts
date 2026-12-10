@@ -36,4 +36,13 @@ describe('crew canvas strings', () => {
     expect(unused).toEqual([]);
     expect(Object.keys(id).filter((k) => OWNED.test(k)).sort()).toEqual(keys.sort());
   });
+
+  // dashboard-shell: the detail is a drawer opened on demand, so it has no empty state or hint (ADR-080, task 2.7).
+  it('the removed detail empty-state keys are in neither catalog and no source names them', () => {
+    for (const k of ['detail.empty', 'detail.hint']) {
+      expect(k in en, `en ${k}`).toBe(false);
+      expect(k in id, `id ${k}`).toBe(false);
+    }
+    expect(FILES.map(code).join('\n')).not.toMatch(/detail\.(empty|hint)/);
+  });
 });

@@ -4,6 +4,9 @@
 //   context.route, logged to SW_E2E_BLOCKED_LOG, and fails the test (NFR-10).
 // - step(): a test.step that attaches a full-page screenshot when it ends;
 //   with recording mode "failure" (CI, ./recording.ts) only when it threw.
+//   A full-page capture makes Chromium report a 1 px viewport for a moment, so
+//   a view that follows the window width (the agent detail sheet, ADR-080)
+//   flips mode under it; a spec of such a view sets `stepFullPage: false`.
 // - scanView(): an axe scan of the current view; serious or critical
 //   findings fail the test (FR-84, NFR-09). Every finding is logged.
 import AxeBuilder from '@axe-core/playwright';
@@ -42,6 +45,11 @@ type Fixtures = {
   requestGuard: void;
 };
 
+type Options = {
+  /** Whether the step screenshots are full-page (default) or the viewport only. */
+  stepFullPage: boolean;
+};
+
 /**
  * Waits for fonts and for every running transition or animation that ends to
  * finish. An animation with infinite iterations never ends, so it is not
@@ -75,7 +83,9 @@ export async function settle(page: Page): Promise<void> {
   );
 }
 
-export const test = base.extend<Fixtures>({
+export const test = base.extend<Fixtures & Options>({
+  stepFullPage: [true, { option: true }],
+
   baseURL: async ({}, use) => {
     await use(env('SW_E2E_BASE_URL'));
   },
@@ -114,7 +124,7 @@ export const test = base.extend<Fixtures>({
     { auto: true },
   ],
 
-  step: async ({ page }, use, testInfo) => {
+  step: async ({ page, stepFullPage }, use, testInfo) => {
     // full: a screenshot after every step (local runs); failure: only after a
     // step whose body threw (CI). Steps are numbered either way.
     const everyStep = recordingMode() === 'full';
@@ -122,7 +132,7 @@ export const test = base.extend<Fixtures>({
       const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
       const file = testInfo.outputPath(`step-${String(index).padStart(2, '0')}-${slug}.png`);
       try {
-        await page.screenshot({ path: file, fullPage: true });
+        await page.screenshot({ path: file, fullPage: stepFullPage });
         await testInfo.attach(`step ${index}: ${title}`, { path: file, contentType: 'image/png' });
       } catch {
         // page closed after a failure; the end-of-test screenshot still exists

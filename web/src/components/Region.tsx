@@ -6,8 +6,8 @@ type Props = {
   /** Two-digit position shown beside the title; decorative. */
   index: string;
   title: string;
-  /** Landmark element. nav for the change switcher, aside for the detail panel. */
-  as?: 'section' | 'nav' | 'aside';
+  /** Landmark element. nav for the change switcher. */
+  as?: 'section' | 'nav';
   className?: string;
   /** Text beside the heading, such as the crew counts. Not part of the landmark's name. */
   meta?: ComponentChildren;

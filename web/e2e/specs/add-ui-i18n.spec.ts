@@ -58,7 +58,8 @@ const OUT = outRoot('add-ui-i18n');
 const RUN = join(OUT, 'project', `.${NAME}`, 'run'); // the global server's run dir
 const FIXTURES = join(repoRoot, 'testdata', 'hooks', 'claude-code', '2.1.332');
 const BIN = resolve(process.env.SW_E2E_BIN ?? join(repoRoot, 'dist', NAME + (process.platform === 'win32' ? '.exe' : '')));
-const REGIONS = ['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stream'] as const;
+// The agent detail is a drawer the crew canvas opens on demand, not a region (agent-detail-drawer, FR-80, ADR-080).
+const REGIONS = ['inbox', 'switcher', 'board', 'pipeline', 'crew', 'stream'] as const;
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const fill = (s: string, params: Record<string, string>) => s.replace(/\{(\w+)\}/g, (m, k: string) => params[k] ?? m);
@@ -317,7 +318,7 @@ test.describe('browser prefers English', () => {
     await open(page, `/#token=${token}`, 'en');
     await expectConnected(page, 'en');
     await expectLanguage(page, 'en');
-    // Select the orchestrator on the crew canvas: its detail panel opens beside it.
+    // Select the orchestrator on the crew canvas: its detail drawer opens over the canvas (ADR-080).
     const orchestrator = page.getByTestId('agent-card').first();
     await expect(orchestrator.getByText(en['crew.orchestrator']!, { exact: true })).toBeVisible();
     await settle(page);

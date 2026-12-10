@@ -33,14 +33,15 @@ const msg = (k: string): string => {
   return v;
 };
 
-// FR-80 regions in reading order: id, landmark role, i18n prefix.
+// FR-80 regions in reading order: id, landmark role, i18n prefix. The agent
+// detail is not a region: it is a drawer the crew canvas opens on demand
+// (agent-detail-drawer, ADR-080), so it is absent from an empty session.
 const REGIONS = [
   { id: 'inbox', role: 'region', key: 'inbox' },
   { id: 'switcher', role: 'navigation', key: 'switcher' },
   { id: 'board', role: 'region', key: 'board' },
   { id: 'pipeline', role: 'region', key: 'pipeline' },
   { id: 'crew', role: 'region', key: 'crew' },
-  { id: 'detail', role: 'complementary', key: 'detail' },
   { id: 'stream', role: 'region', key: 'stream' },
 ] as const;
 
@@ -223,8 +224,14 @@ test('dashboard-shell › Empty session', { tag: ['@FR-80'] }, async ({ page, st
     await openShell(page);
   });
 
-  await step('THEN each region is present with a labelled empty state', async () => {
+  await step('THEN each region is present with a labelled empty state, and no agent detail region or empty state is present', async () => {
     await regionsPresent(page);
+    // agent-detail-drawer (FR-35, FR-80): no detail region, landmark, drawer, or "No agent selected" empty state.
+    await expect(page.locator('[data-region="detail"]')).toHaveCount(0);
+    await expect(page.getByRole('complementary')).toHaveCount(0);
+    await expect(page.getByTestId('agent-detail')).toHaveCount(0);
+    await expect(page.locator('[data-empty="detail"]')).toHaveCount(0);
+    await expect(page.getByText('No agent selected', { exact: true })).toHaveCount(0);
   });
 
   await step('axe: empty shell', () => scanView('empty shell'));

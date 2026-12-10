@@ -8,7 +8,7 @@ import { srcFile } from './test/dom';
 const globalCss = srcFile('styles/global.css');
 
 // dashboard-shell › Accessible baseline › Keyboard-only operation (FR-84), task 3.4.
-const ORDER = ['inbox', 'switcher', 'board', 'pipeline', 'crew', 'detail', 'stream'] as const;
+const ORDER = ['inbox', 'switcher', 'board', 'pipeline', 'crew', 'stream'] as const;
 const title = (id: (typeof ORDER)[number]) => en[`${id}.title`];
 
 describe('keyboard', () => {

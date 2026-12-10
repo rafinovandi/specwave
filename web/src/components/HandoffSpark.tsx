@@ -121,6 +121,13 @@ export function HandoffSpark({ queue, settleMs = SETTLE_MS, speed = replaySpeed 
       setLines((old) => [...old, ...texts.map((text) => ({ key: ++seq.current, text }))].slice(-HANDOFF_CAP));
     };
 
+    // Marks hand-offs played and says each one in the live region; a `prompt` only lights a card, so it is not said.
+    const speak = (batch: Handoff[]): void => {
+      for (const h of batch) h.phase = 'played';
+      const heard = batch.filter((h) => h.kind !== 'prompt');
+      if (heard.length > 0) announce(heard.map(announcement));
+    };
+
     const unlight = (key: string): void => {
       const entry = lit.get(key);
       if (entry === undefined) return;
@@ -168,7 +175,13 @@ export function HandoffSpark({ queue, settleMs = SETTLE_MS, speed = replaySpeed 
         await sleep(POLL_MS);
         walk = walkerRef.current.walk(h.from, h.to);
       }
-      if (disposed || walk === null || typeof el?.animate !== 'function') return;
+      if (disposed) return;
+      // Reduced motion may have been switched on while this hand-off waited (the hold or the settle poll): it is heard, not seen.
+      if (reduced()) {
+        speak([h]);
+        return;
+      }
+      if (walk === null || typeof el?.animate !== 'function') return;
       h.phase = 'played';
       const first = walk.stops[0];
       if (first === undefined) return;
@@ -206,7 +219,8 @@ export function HandoffSpark({ queue, settleMs = SETTLE_MS, speed = replaySpeed 
           }
         }
       } catch {
-        // Cancelled by unmount: nothing to do.
+        // Cancelled by unmount, or by the switch to reduced motion, in which case the hand-off is heard instead.
+        if (!disposed && reduced()) speak([h]);
       } finally {
         for (const id of pending.values()) clearTimeout(id);
         current = null;
@@ -226,21 +240,30 @@ export function HandoffSpark({ queue, settleMs = SETTLE_MS, speed = replaySpeed 
             if (batch.length === 0) break;
             await hold(batch);
             if (disposed) break;
-            for (const h of batch) h.phase = 'played';
-            const heard = batch.filter((h) => h.kind !== 'prompt');
-            if (heard.length > 0) announce(heard.map(announcement));
+            speak(batch);
             continue;
           }
           const h = queue.shift();
           if (h === undefined) break;
           await hold([h]);
           if (disposed) break;
+          if (reduced()) {
+            speak([h]);
+            continue;
+          }
           await play(h);
         }
       } finally {
         running = false;
       }
     };
+
+    // Reduced motion switched on while a light is crossing: stop it at once; play() then announces the hand-off.
+    const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const onMotion = (): void => {
+      if (reduced()) current?.cancel();
+    };
+    mq?.addEventListener?.('change', onMotion);
 
     // Started on a microtask, so hand-offs pushed in the same tick are taken together.
     const off = queue.subscribe(() => queueMicrotask(() => void pump()));
@@ -249,6 +272,7 @@ export function HandoffSpark({ queue, settleMs = SETTLE_MS, speed = replaySpeed 
       disposed = true;
       off();
       document.removeEventListener('visibilitychange', onVisible);
+      mq?.removeEventListener?.('change', onMotion);
       current?.cancel();
       for (const id of timers) clearTimeout(id);
       for (const key of [...lit.keys()]) unlight(key);

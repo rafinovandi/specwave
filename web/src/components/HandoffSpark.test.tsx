@@ -272,6 +272,13 @@ describe('HandoffSpark', () => {
     expect(screen.getByTestId('handoff-spark').closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
+  it('leaves no overlay box over the cards, so axe can decide their contrast (FR-84)', () => {
+    loadStyles();
+    render(<HandoffSpark queue={createHandoffQueue()} />);
+    expect(getComputedStyle(document.querySelector('.sw-spark-layer')!).display).toBe('contents');
+    expect(getComputedStyle(screen.getByTestId('handoff-spark', { exact: true })).pointerEvents).toBe('none');
+  });
+
   it('hides the light layer under reduced motion in the stylesheet as well', () => {
     emulateReducedMotion('reduce');
     loadStyles();
@@ -396,6 +403,65 @@ describe('Reduced motion (FR-43, NFR-09)', () => {
     expect(plays).toHaveLength(0);
     expect(document.querySelectorAll('[data-lit]')).toHaveLength(0);
     expect([...live().querySelectorAll('p')].map((p) => p.textContent)).toEqual(['main to backend-engineer: Start', 'backend-engineer to main: Finish']);
+  });
+
+  // The switch to reduced motion can come while a hand-off already left the queue: in the hold of a start (HOLD_MS), in the
+  // settle poll for a card not drawn yet, or while the light crosses. None may animate after the switch (NFR-09).
+  it('a start held when reduced motion turns on is announced, not animated', async () => {
+    const queue = createHandoffQueue();
+    render(wrap(<HandoffSpark queue={queue} />));
+    queue.push(handoff(1, 'start', 'main', 'backend-engineer'));
+    await settle(HOLD_MS / 2);
+    expect(queue.size).toBe(0);
+    emulateReducedMotion('reduce');
+    await settle(HOLD_MS + 30);
+    expect(plays).toHaveLength(0);
+    expect(document.querySelectorAll('[data-lit]')).toHaveLength(0);
+    expect([...live().querySelectorAll('p')].map((p) => p.textContent)).toEqual(['main to backend-engineer: Start']);
+  });
+
+  it('a hand-off waiting for its wire when reduced motion turns on is announced, not animated', async () => {
+    let drawn = false;
+    const late: WireWalker = { walk: (from, to) => (drawn ? walker.walk(from, to) : { points: [], stops: [], settled: false }), card: (key) => cardEl(key) };
+    const queue = createHandoffQueue();
+    render(wrap(<HandoffSpark queue={queue} settleMs={300} />, late));
+    queue.push(handoff(1, 'msg.brief', 'main', 'a'));
+    await settle(100);
+    emulateReducedMotion('reduce');
+    drawn = true;
+    await settle(300);
+    expect(plays).toHaveLength(0);
+    expect(document.querySelectorAll('[data-lit]')).toHaveLength(0);
+    expect([...live().querySelectorAll('p')].map((p) => p.textContent)).toEqual(['main to a: Brief']);
+  });
+
+  it('a light that is crossing when reduced motion turns on stops at once and the hand-off is announced', async () => {
+    const handlers: Array<() => void> = [];
+    const real = window.matchMedia.bind(window);
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      const mql = real(query);
+      if (query.includes('prefers-reduced-motion')) mql.addEventListener = ((_t: string, fn: () => void) => void handlers.push(fn)) as never;
+      return mql;
+    });
+    let cancelled = 0;
+    proto.animate = function (this: Element, kf: Keyframe[], options: { duration: number }) {
+      let reject!: (e: Error) => void;
+      const finished = new Promise<void>((_, r) => (reject = r));
+      plays.push({ kind: this.getAttribute('data-kind'), frames: kf, duration: options.duration, finish: () => undefined });
+      return { finished, cancel: () => (cancelled++, reject(new Error('AbortError'))) };
+    };
+    const queue = createHandoffQueue();
+    render(wrap(<HandoffSpark queue={queue} />));
+    queue.push(handoff(1, 'msg.brief', 'main', 'a'));
+    await settle();
+    expect(plays).toHaveLength(1);
+    emulateReducedMotion('reduce');
+    act(() => handlers.forEach((fn) => fn()));
+    await settle();
+    expect(cancelled).toBe(1);
+    expect(screen.getByTestId('handoff-spark').hidden).toBe(true);
+    expect([...live().querySelectorAll('p')].map((p) => p.textContent)).toEqual(['main to a: Brief']);
+    vi.restoreAllMocks();
   });
 
   it('announces in the current language', async () => {

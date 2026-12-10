@@ -771,11 +771,13 @@ test('crew-canvas › Open by keyboard', { tag: ['@FR-35', '@FR-84', '@NFR-09'] 
     await page.keyboard.press('Enter');
   });
 
-  await step('THEN the detail panel opens and focus moves into it', async () => {
+  await step('THEN the detail drawer opens and focus moves into it', async () => {
     await expect(panel(page)).toBeVisible();
     await expect(panel(page)).toHaveAttribute('data-agent', FULL.tester.id);
     await expect(panel(page)).toBeFocused();
-    await expect(page.getByTestId('crew-canvas'), 'the panel is beside the canvas, not over it').toBeVisible();
+    // agent-detail-drawer (ADR-080): a dialog over the canvas's right edge; the canvas stays on screen behind it.
+    await expect(page.getByRole('dialog', { name: 'tester', exact: true })).toBeVisible();
+    await expect(page.getByTestId('crew-canvas'), 'the canvas stays on screen with the drawer over its right edge').toBeVisible();
     await expect(card(page, FULL.tester.id)).toHaveAttribute('aria-selected', 'true');
     // FR-35: role, parent, start and end time, related tasks, token usage, latest messages.
     const rows = await detailRows(page);
@@ -794,13 +796,16 @@ test('crew-canvas › Open by keyboard', { tag: ['@FR-35', '@FR-84', '@NFR-09'] 
     await expect(items).toHaveCount(2);
     await expect(items.nth(0).locator('.sw-detail__mk')).toHaveText(fill('detail.message', { kind: msg('msgkind.msg.brief'), from: FULL.planner.id, to: FULL.tester.id }));
     await expect(items.nth(1).locator('.sw-detail__txt')).toHaveText(MARKUP_MESSAGE);
-    await scanView('detail panel opened by keyboard');
+    await scanView('detail drawer opened by keyboard');
   });
 
   await step('THEN Escape closes it and returns focus to the card', async () => {
     await page.keyboard.press('Escape');
     await expect(panel(page)).toHaveCount(0);
-    await expect(page.getByRole('complementary', { name: msg('detail.title') }).getByText(msg('detail.empty'), { exact: true })).toBeVisible();
+    // The closed drawer is removed, and no detail region or empty state takes its place (agent-detail-drawer, FR-35, FR-80).
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-region="detail"]')).toHaveCount(0);
+    await expect(page.getByRole('complementary')).toHaveCount(0);
     await expect(card(page, FULL.tester.id)).toBeFocused();
     await expect(card(page, FULL.tester.id)).toHaveAttribute('aria-selected', 'false');
   });
@@ -1006,8 +1011,18 @@ test('crew-canvas › Reduced motion', { tag: ['@NFR-09', '@motion'] }, async ({
       expect(allZero(r.transitionDuration), `${r.what} transition-duration ${r.transitionDuration}`).toBe(true);
       expect(r.anims.filter((a) => a.duration > 0), `${r.what} runs no timed animation`).toEqual([]);
     }
-    const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
-    expect(running, 'nothing on the page is animating').toBe(0);
+    // Each running animation by its target and name, so a failure says what still moves.
+    const running = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === 'running')
+        .map((a) => {
+          const target = (a.effect as KeyframeEffect | null)?.target;
+          const what = target instanceof Element ? `${target.tagName.toLowerCase()}.${target.getAttribute('class') ?? ''}[${(target as HTMLElement).dataset.key ?? ''}]` : '?';
+          return `${what} ${(a as CSSAnimation).animationName ?? a.constructor.name} ${String(a.effect?.getComputedTiming().duration)}`;
+        }),
+    );
+    expect(running, 'nothing on the page is animating').toEqual([]);
     // The appearance is still announced as text (the motion fallback).
     await expect(page.getByTestId('crew-announce')).toContainText(fill('crew.announce', { name: 'motion-reduced', status: msg('status.running') }));
     const w = (await readWires(page)).find((x) => x.to === 'ag-motion-reduced')!;
