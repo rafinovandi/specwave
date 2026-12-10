@@ -21,11 +21,12 @@ All hooks SHALL be declared in the plugin's own `hooks/hooks.json`, not on the m
 - **THEN** it declares no hooks and `hooks/hooks.json` declares all of them
 
 ### Requirement: Event coverage
-The plugin SHALL register exactly one hook for every event listed in FR-10. `SessionStart` and `SessionEnd` SHALL be command hooks through the `specwave hook` forwarder (ADR-028). Every other FR-10 event SHALL be an HTTP hook to `http://127.0.0.1:4777/v1/hooks/claude-code`, with a 2 s timeout for observational events and 150 s for `PermissionRequest` (FR-10, FR-12, R1). No HTTP hook SHALL be registered on `SessionStart`, `Setup`, or `SessionEnd`.
+The plugin SHALL register exactly one hook for every event listed in FR-10, plus one start command on `UserPromptSubmit` (FR-04). `SessionStart` and `SessionEnd` SHALL be command hooks through the `specwave hook` forwarder (ADR-028). Every other FR-10 event SHALL be an HTTP hook to `http://127.0.0.1:4777/v1/hooks/claude-code`, with a 2 s timeout, 150 s for `PermissionRequest` (FR-10, FR-12, R1). No HTTP hook SHALL be registered on `SessionStart`, `Setup`, or `SessionEnd`.
 
 #### Scenario: Hook table
 - **WHEN** `hooks/hooks.json` is parsed
-- **THEN** each FR-10 event has exactly one handler
+- **THEN** each FR-10 event other than `UserPromptSubmit` has exactly one handler
+- **AND** `UserPromptSubmit` has exactly two handlers: one HTTP hook to the specwave URL with timeout 2, and one `async` command hook that starts the server
 - **AND** `SessionStart` is one `async` command hook with no timeout
 - **AND** `SessionEnd` is one command hook with timeout 3
 - **AND** every other event has one HTTP hook to the specwave URL, with timeout 150 for `PermissionRequest` and timeout 2 for the rest
@@ -56,7 +57,9 @@ The launcher SHALL exit 0 with a single line on stderr whenever it cannot provid
 
 #### Scenario: Server down mid-session
 - **WHEN** the server is killed during a session
-- **THEN** subsequent HTTP hooks fail and the agent continues without user-visible errors
+- **THEN** subsequent HTTP hooks fail as non-blocking hook errors and every prompt and tool call of the agent goes ahead unchanged
+- **AND** no hook blocks an action, returns a decision, or adds context
+- **AND** Claude Code MAY show its own non-blocking notice for each failed HTTP hook, which the plugin cannot suppress (FR-06)
 - **AND** the `SessionEnd` forwarder exits 0 without output
 
 ### Requirement: Verified download
@@ -82,3 +85,24 @@ When the launcher downloads a binary it SHALL verify its SHA-256 against the che
 #### Scenario: Looser mode is tightened after the checksum matches
 - **WHEN** the cached binary has mode `0755` and matches the pinned checksum
 - **THEN** the launcher sets its mode to `0700` and executes it without network access
+
+### Requirement: Server started on the first prompt
+On every `UserPromptSubmit` the plugin SHALL run one background command, from `$CLAUDE_PROJECT_DIR` when it is set, that runs `bin/specwave serve --detach --quiet` with stdin closed and stdout and stderr discarded and always exits 0. This starts a server for a session whose `SessionStart` hook did not run, such as one where the plugin was installed mid-session (FR-04, FR-06, G1).
+
+#### Scenario: Plugin installed mid-session
+- **WHEN** the plugin is installed in a running session, so its `SessionStart` hook never ran, and a verified binary is available or can be downloaded
+- **THEN** after the next prompt is submitted a server is listening on 4777 for the project
+- **AND** HTTP hooks of later events in that session reach it
+
+#### Scenario: Server already running
+- **WHEN** the first prompt of a session is submitted and the project's server is already running
+- **THEN** the command attaches to it and leaves exactly one server process (FR-04)
+
+#### Scenario: Later prompts attach
+- **WHEN** a second or later prompt is submitted in a session whose server is already running
+- **THEN** the command attaches to that server, starts no other process that keeps running, and exits 0 without output
+
+#### Scenario: Nothing reaches Claude
+- **WHEN** the command runs, whether the server starts, attaches, or fails (port held by another process, no binary, offline)
+- **THEN** it writes nothing to stdout or stderr, exits 0, and the prompt goes ahead without waiting for it
+- **AND** it MUST NOT return a decision, `additionalContext`, or any JSON to Claude Code
