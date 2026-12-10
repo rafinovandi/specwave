@@ -38,9 +38,9 @@ This list mirrors the scope table in [docs/TRD.md §3.1](docs/TRD.md#31-in-scope
 - **Output**: the live server, a redacted HTML export, replay, and a bundled demo session.
 - **UI**: a single page with light and dark themes, in English and Bahasa Indonesia. Switch language from the header (the choice is remembered in that browser); `ui.language` (`en`, `id`, or `auto`, default `auto`) sets the start language.
 
-## Planned install
+## Install
 
-These commands work once v0.1.0 is released. Until then the plugin has no published binary to fetch; to try it from a checkout, see [Trying the plugin from a checkout](#trying-the-plugin-from-a-checkout).
+To try it from a checkout instead, see [Trying the plugin from a checkout](#trying-the-plugin-from-a-checkout).
 
 ```bash
 # inside Claude Code
@@ -163,7 +163,7 @@ For Claude Code, `hooks/hooks.command.json` registers every hook event as `"$CLA
 No release exists yet, so the launcher (`bin/specwave`) cannot download a binary; it uses a `specwave` on your `PATH` whose version matches `.claude-plugin/plugin.json`. Build one with that version and add a local marketplace:
 
 ```bash
-make build VERSION=0.1.0                 # must match "version" in .claude-plugin/plugin.json
+make build VERSION=0.2.0                 # must match "version" in .claude-plugin/plugin.json
 export PATH="$PWD/dist:$PATH"            # in the shell you start Claude Code from
 claude plugin marketplace add "$PWD"
 claude plugin install specwave@specwave

@@ -9,7 +9,7 @@ Launcher for **Specwave for OpenSpec**, a local, real-time dashboard for OpenSpe
 ```bash
 npx @santekno/specwave serve      # live dashboard on 127.0.0.1:4777
 npx @santekno/specwave --demo     # replay a bundled session, no agent needed
-npx @santekno/specwave version    # specwave 0.1.0 (...)
+npx @santekno/specwave version    # specwave 0.2.0 (...)
 ```
 
 A bare `npx @santekno/specwave` passes no arguments: the binary prints its usage and exits `2`, and the launcher exits with that code. Add `serve` for the dashboard or `--demo` for the demo.
@@ -52,7 +52,7 @@ Remove the folder `specwave/<version>` to force a fresh download.
 The binaries are built from this repository by GitHub Actions. `checksums.txt` of each release is signed with cosign (keyless) and every file in it carries a GitHub build provenance attestation. To check the binary this launcher runs, using the cached file or a manual download:
 
 ```bash
-v=0.1.0
+v=0.2.0
 base=https://github.com/santekno/specwave/releases/download/v$v
 curl -fsSLO "$base/checksums.txt"
 curl -fsSLO "$base/checksums.txt.sigstore.json"

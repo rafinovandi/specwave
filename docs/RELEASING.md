@@ -141,7 +141,7 @@ Not needed for any release: `.goreleaser.yaml` has no Homebrew block, so no tap 
 ## Verifying a release (users)
 
 ```bash
-v=0.1.0
+v=0.2.0
 base=https://github.com/santekno/specwave/releases/download/v$v
 curl -fsSLO "$base/checksums.txt"
 curl -fsSLO "$base/checksums.txt.sigstore.json"
