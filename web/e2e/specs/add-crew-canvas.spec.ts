@@ -172,6 +172,18 @@ const panel = (page: Page) => page.getByTestId('agent-detail');
 const tree = (page: Page) => page.getByRole('tree', { name: msg('crew.tree') });
 
 /**
+ * Closes the detail drawer when it is the modal sheet (560 px or less, agent-detail-drawer, ADR-080): the cards
+ * behind a sheet are inert, so the viewer closes it with Escape before choosing another. A wide, non-modal drawer
+ * stays open and the next card click switches it.
+ */
+async function closeSheet(page: Page): Promise<void> {
+  if ((await panel(page).count()) > 0 && (await panel(page).getAttribute('data-mode')) === 'sheet') {
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+  }
+}
+
+/**
  * Opens the dashboard with the server's token, picks `change` in the switcher
  * when given ("" is Unassigned; the canvas shows the selected change), and
  * waits for `n` cards with every wire drawn (geometry is checked by the wire
@@ -881,6 +893,7 @@ test('crew-canvas › Axe scan', { tag: ['@FR-84', '@NFR-09'] }, async ({ page, 
     await card(page, FULL.tester.id).click();
     await expect(panel(page)).toBeVisible();
     found['detail: tester'] = await scanView('detail panel: nested agent with messages');
+    await closeSheet(page);
     await card(page, FULL.qa1.id).click();
     await expect(panel(page)).toHaveAttribute('data-agent', FULL.qa3.id);
     await expect(panel(page).getByTestId('detail-members').locator('li')).toHaveCount(3);

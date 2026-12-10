@@ -332,8 +332,23 @@ test.describe('browser prefers English', () => {
     const callsBefore = calls.length;
     const before = (await serverState(server, token)).cursor;
     let streamedBefore = 0;
+    // At 560 px or less the drawer is a modal sheet (agent-detail-drawer, ADR-080): the header, and the switcher in it,
+    // are inert behind it, so the viewer closes the sheet, switches, and opens the card again. Wide, the non-modal
+    // drawer stays open across the switch (checked below).
+    const sheet = (await detail.getAttribute('data-mode')) === 'sheet';
+    const closeSheet = async (): Promise<void> => {
+      if (!sheet) return;
+      await page.keyboard.press('Escape');
+      await expect(detail).toHaveCount(0);
+    };
+    const reopen = async (): Promise<void> => {
+      if (!sheet) return;
+      await orchestrator.click();
+      await expect(detail).toBeVisible();
+    };
 
     await step('WHEN the user switches from English to Bahasa Indonesia while events are streaming', async () => {
+      await closeSheet();
       streamedBefore = (await streamText(page)).length;
       const feed = (async () => {
         for (const name of ['pre-tool-use-agent', 'subagent-start', 'pre-tool-use-bash-subagent', 'post-tool-use-bash-subagent']) {
@@ -347,6 +362,7 @@ test.describe('browser prefers English', () => {
 
     await step('THEN all visible text changes language, the connection indicator stays connected, and the stream keeps delivering', async () => {
       await expectLanguage(page, 'id');
+      await reopen();
       // The selected agent: its card and the open detail panel change language, and the selection stays.
       await expect(orchestrator, 'the selection stays').toHaveAttribute('aria-selected', 'true');
       await expect(orchestrator.getByText(id['crew.orchestrator']!, { exact: true })).toBeVisible();
@@ -383,9 +399,11 @@ test.describe('browser prefers English', () => {
     await step('axe: Bahasa Indonesia, live, detail open', () => scanView('id, live after switch'));
 
     await step('AND switching back restores English on the same connection', async () => {
+      await closeSheet();
       await option(page, 'en').click();
       await expectLanguage(page, 'en');
       await expectConnected(page, 'en');
+      await reopen();
       await expect(orchestrator).toHaveAttribute('aria-selected', 'true');
       await expect(detail).toHaveAccessibleName(en['crew.orchestrator']!);
       await expect(detail.getByText(en['detail.role']!, { exact: true })).toBeVisible();
