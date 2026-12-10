@@ -1,10 +1,10 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "assets": {
-    "specwave_0.1.0_darwin_arm64": "b00d10f3d4354047d2428d7d89000652af05f5043878e652ae213c1633b05fac",
-    "specwave_0.1.0_darwin_amd64": "5b99b51aee75def2f6cf17cf31fa71455946ff684016fb5372daaef86cc0b261",
-    "specwave_0.1.0_linux_amd64": "ad2845a27160bd47f3a74c4bbef2f727b539c8443427fefeda73e1dfc8f8f8e4",
-    "specwave_0.1.0_linux_arm64": "c0b37251ccf9b5492197c9c8b9f116ac795627a0b1d1db87b478d62c45fb806e",
-    "specwave_0.1.0_windows_amd64.exe": "6aa99bfce266606d9797e9638b3a412eab4e07a29f6d439320edc1b5bff92786"
+    "specwave_0.2.0_darwin_arm64": "8b5019f31a0f8cba9d04d303d274b9f05da43d18a1ebcc3f0b1ed40bbe4d6c8b",
+    "specwave_0.2.0_darwin_amd64": "40bf041204c4e2e76dd3598e9ef840c8f638d9b3c60b979f5c356cc621788ef4",
+    "specwave_0.2.0_linux_amd64": "97d59f6ab336d88b224b0c6bc88c1ad61cdf5d08c289e5b1bc35134b2ed26454",
+    "specwave_0.2.0_linux_arm64": "77b03b12bc9d4c96130906e8adc8ae2fbaa5448f8df3879a9c5f57626e8e3ccf",
+    "specwave_0.2.0_windows_amd64.exe": "bfabfa9d72d0725d2da0b267acc4ff22eac164b6c5b3f6927030bcdbc842892b"
   }
 }
