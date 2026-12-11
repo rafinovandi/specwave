@@ -31,6 +31,12 @@ type serverInfo struct {
 	TokenHash string    `json:"token_hash"`
 	StartedAt time.Time `json:"started_at"`
 	Version   string    `json:"version"`
+
+	// liveVersion is the version the server's /healthz answered when
+	// runningServer found it live (replace-older-server, design D1). It is
+	// not part of the record: the record's Version is what the server
+	// wrote at its start, liveVersion is what it says now.
+	liveVersion string
 }
 
 // url is the server address without a token, safe to print anywhere. The
@@ -209,21 +215,29 @@ var (
 // context also ends the retries with (false, false); the caller checks
 // ctx.Err() and removes nothing (runningServer's recordInterrupted).
 func probePatient(ctx context.Context, s serverInfo) (live, unlisted bool) {
+	_, live, unlisted = probePatientHealth(ctx, s)
+	return live, unlisted
+}
+
+// probePatientHealth is probePatient that also returns the /healthz answer
+// of a live server, so runningServer learns its version without a second
+// dial (replace-older-server, task 2.3).
+func probePatientHealth(ctx context.Context, s serverInfo) (h api.Health, live, unlisted bool) {
 	wait := probeBackoff
 	for attempt := 1; ; attempt++ {
-		ok, err := liveServerErr(ctx, s)
+		h, ok, err := liveServerHealth(ctx, s)
 		if ok {
-			return true, false
+			return h, true, false
 		}
 		if errors.Is(err, errInterfacesUnlisted) {
-			return false, true
+			return api.Health{}, false, true
 		}
 		if attempt >= probeAttempts || !serverProcessAlive(s.PID) {
-			return false, false
+			return api.Health{}, false, false
 		}
 		select {
 		case <-ctx.Done():
-			return false, false
+			return api.Health{}, false, false
 		case <-time.After(wait):
 		}
 		wait *= 2
@@ -242,12 +256,22 @@ func liveServer(ctx context.Context, s serverInfo) bool {
 
 // liveServerErr is liveServer that also returns the probe's error.
 func liveServerErr(ctx context.Context, s serverInfo) (bool, error) {
+	_, ok, err := liveServerHealth(ctx, s)
+	return ok, err
+}
+
+// liveServerHealth is liveServerErr that also returns the /healthz answer
+// when the server is live.
+func liveServerHealth(ctx context.Context, s serverInfo) (api.Health, bool, error) {
 	if s.PID <= 0 || s.Port <= 0 || !serverProcessAlive(s.PID) {
-		return false, nil
+		return api.Health{}, false, nil
 	}
 	h, err := probeHealth(ctx, s.Host, s.Port)
 	if err != nil {
-		return false, err
+		return api.Health{}, false, err
 	}
-	return h.PID == s.PID, nil
+	if h.PID != s.PID {
+		return api.Health{}, false, nil
+	}
+	return h, true, nil
 }

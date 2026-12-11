@@ -144,7 +144,8 @@ Hooks live in the plugin's own `hooks/hooks.json`, never on a marketplace entry 
   `async` command, the same `$CLAUDE_PROJECT_DIR` prefix, then
   `"$CLAUDE_PLUGIN_ROOT/bin/specwave" serve --detach --quiet </dev/null >/dev/null 2>&1 || true`, keys
   `type`, `command`, `async` only. No `once` (Claude Code ignores it in plugin hooks, verified 2026-12-10):
-  it runs every prompt and `serve --detach` attaches. It often overlaps the async `SessionStart` start;
+  it runs every prompt, and `serve --detach` attaches to a same or newer server and replaces an older
+  one by the verified `stop` path (ADR-083; a failed stop attaches, silent). It often overlaps the async `SessionStart` start;
   `serve` serializes starts of one project with an OS lock on `.specwave/run/serve.lock`, so the overlap
   leaves one server on any port, 0 included (ARCH §9); a file system without advisory locks (`ENOTSUP`,
   `ENOLCK`, …) starts unlocked rather than fail. It forwards nothing and prints nothing. It starts a

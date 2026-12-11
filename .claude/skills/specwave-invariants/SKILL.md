@@ -44,6 +44,17 @@ needs to break one stops and asks the user for an explicit decision. Never work 
    until the user decides otherwise. Delivery is hard-wired direct, no `steer.delivery` key (ADR-050).
    Notes come only from the token-gated API, verbatim, in the fixed envelope (SEC-11).
 
+## Server lifecycle
+
+- One server per project (ADR-017). `serve` attaches to a live recorded server of the same or a newer
+  version, and replaces a strictly older one (SemVer; `/healthz` version) by the verified `stop` path
+  (`stopRecorded`, ADR-071 checks, SIGTERM, bounded wait, kill after it) under the start lock, then starts
+  itself on the old port unless a port is set (ADR-083). `dev`, an unparseable version, or a `git describe`
+  local build (`v0.2.0-1-g8a7bed4`, `v0.2.0-dirty`) on either side attaches; a failed stop attaches and
+  exits as attach does, silent with `--quiet` (fail open); never signal a pid the record does not name.
+  `status` and `doctor` only report an older server, and print a `/healthz` version only when it is
+  plain (else `unknown`).
+
 ## Structure
 
 - **Harness isolation.** Harness field names (`tool_use_id`, `hook_event_name`, `agent_transcript_path`, …)

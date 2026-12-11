@@ -30,13 +30,17 @@ type statusSession struct {
 // (FR-90, TRD §7.1). It never holds the token (SEC-02): url is the
 // dashboard address without the fragment.
 type statusReport struct {
-	Running bool           `json:"running"`
-	Port    int            `json:"port"`
-	PID     int            `json:"pid"`
-	Version string         `json:"version"`
-	URL     string         `json:"url"`
-	Session *statusSession `json:"session"`
-	Changes []statusChange `json:"changes"`
+	Running bool   `json:"running"`
+	Port    int    `json:"port"`
+	PID     int    `json:"pid"`
+	Version string `json:"version"`
+	// Outdated: the running server is older than this binary, by SemVer
+	// order with both versions parsing (replace-older-server, design D7;
+	// additive, false when not running).
+	Outdated bool           `json:"outdated"`
+	URL      string         `json:"url"`
+	Session  *statusSession `json:"session"`
+	Changes  []statusChange `json:"changes"`
 }
 
 // statusDetail fetches the current session and its changes from a running
@@ -72,6 +76,7 @@ func runStatus(ctx context.Context, e env, args []string) int {
 	}
 	if d.Healthy {
 		rep.Running, rep.Port, rep.PID, rep.Version, rep.URL = true, s.Port, s.PID, d.Version, s.url()
+		rep.Outdated = d.Outdated
 		sess, changes, err := statusDetail(ctx, p, s)
 		if err != nil {
 			detailErr = err
@@ -145,6 +150,10 @@ func writeStatusText(w io.Writer, rep statusReport, d doctor.Server, detailErr e
 	}
 	fmt.Fprintf(w, "%s: running\n", brand.Name)
 	fmt.Fprintf(w, "  version:   %s\n", rep.Version)
+	if rep.Outdated {
+		// Both versions parsed (olderVersion), so d.Binary is printable.
+		fmt.Fprintf(w, "  outdated:  the binary is %s; run %q to replace this server\n", d.Binary, doctor.ReplaceFix)
+	}
 	fmt.Fprintf(w, "  pid:       %d\n", rep.PID)
 	fmt.Fprintf(w, "  port:      %d\n", rep.Port)
 	fmt.Fprintf(w, "  dashboard: %s (run \"%s\" for a signed-in tab)\n", rep.URL, doctor.StartFix)

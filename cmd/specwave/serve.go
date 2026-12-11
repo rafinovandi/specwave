@@ -59,17 +59,31 @@ func runServe(ctx context.Context, e env, args []string) int {
 		fmt.Fprintf(e.stderr, "%s serve: %v\n", brand.Name, err)
 		return exitError
 	}
-	// One start at a time per project (startlock.go): the record check, the
-	// bind, server.json, and the first /healthz answer happen under the
-	// lock, so an overlapping start finds the winner's live record and
-	// attaches, whatever the port (port 0 included).
+	// One start at a time per project (startlock.go): the record check,
+	// the replacement of an older server, the bind, server.json, and the
+	// first /healthz answer happen under the lock, so an overlapping start
+	// finds the winner's live record and attaches, whatever the port (port
+	// 0 included), and an older server is stopped once.
 	release, err := acquireStartLock(ctx, paths)
 	if err != nil {
 		reportStartLockError(e, err)
 		return exitError
 	}
 	defer release()
-	switch s, st := runningServer(ctx, paths); st {
+	s, st := runningServer(ctx, paths)
+	if st == recordLive && olderVersion(s.liveVersion, version) {
+		// An older server of this project (an upgrade left it running):
+		// stop it under the held lock, then start (replace-older-server,
+		// design D1, D4). A failed stop attaches to it (design D6).
+		switch replaceOlder(ctx, e, paths, s, opts) {
+		case replaceDone:
+			st = recordNone
+			opts.port = replacementPort(cfg, opts.port, s.Port)
+		case replaceInterrupted: // signal nothing more, start nothing
+			return exitError
+		}
+	}
+	switch st {
 	case recordLive:
 		release()
 		return attach(ctx, e, paths, s, opts)
@@ -240,9 +254,11 @@ func keptRecordReason() string {
 // (recordKept), without a dial; else /healthz must answer with the pid,
 // with a few probe attempts so a busy server is not mistaken for a dead
 // one, and a probe refused at connect time because the interfaces could
-// not be listed also keeps it. A probe cut short by a cancelled context
-// (SIGINT or SIGTERM) judges nothing: recordInterrupted, nothing removed.
-// A stale record is removed, with the token file it names.
+// not be listed also keeps it. A live server's /healthz version is
+// returned in liveVersion (replace-older-server, task 2.3). A probe cut
+// short by a cancelled context (SIGINT or SIGTERM) judges nothing:
+// recordInterrupted, nothing removed. A stale record is removed, with the
+// token file it names.
 func runningServer(ctx context.Context, p runtimePaths) (serverInfo, recordState) {
 	s, err := readServerInfo(p.serverJSON)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -257,8 +273,9 @@ func runningServer(ctx context.Context, p runtimePaths) (serverInfo, recordState
 		case verdictUnknown:
 			return serverInfo{}, recordKept
 		case verdictLocal:
-			live, unlisted := probePatient(ctx, s)
+			h, live, unlisted := probePatientHealth(ctx, s)
 			if live {
+				s.liveVersion = h.Version
 				return s, recordLive
 			}
 			if unlisted {
@@ -272,6 +289,65 @@ func runningServer(ctx context.Context, p runtimePaths) (serverInfo, recordState
 	_ = removeServerInfoIf(p.serverJSON, s.PID)
 	_ = removeTokenFileIf(p.token, s.TokenHash)
 	return serverInfo{}, recordNone
+}
+
+// replaceResult is what replaceOlder did.
+type replaceResult int
+
+const (
+	// replaceDone: the older server is stopped, or was already gone, and
+	// its record removed; serve starts its own.
+	replaceDone replaceResult = iota
+	// replaceFailed: the older server still runs; serve attaches to it.
+	replaceFailed
+	// replaceInterrupted: the context was cancelled during the stop;
+	// nothing more was signalled or removed, and serve exits as for
+	// recordInterrupted.
+	replaceInterrupted
+)
+
+// replaceOlder stops this project's live server s, which runningServer just
+// found under the held start lock and whose /healthz version is older than
+// this binary's own, by stopRecorded, the stop sequence of "stop"
+// (replace-older-server, design D2). It fails open (design D6, FR-06): when
+// the old server cannot be stopped it keeps running and serve attaches to
+// it, with one stderr line naming both versions unless --quiet. A
+// replacement prints one stdout line unless --quiet. Both versions parsed
+// (olderVersion), so they hold only printable ASCII.
+func replaceOlder(ctx context.Context, e env, paths runtimePaths, s serverInfo, opts serveOptions) replaceResult {
+	err := stopRecorded(ctx, paths, s, nil)
+	switch {
+	case errors.Is(err, errStopInterrupted):
+		return replaceInterrupted
+	case err != nil && serverProcessAlive(s.PID):
+		if !opts.quiet {
+			fmt.Fprintf(e.stderr, "%s serve: the running server is version %s, this is %s, and could not be stopped; run %q\n",
+				brand.Name, s.liveVersion, version, brand.Name+" stop")
+		}
+		return replaceFailed
+	}
+	// Stopped, or gone meanwhile: a record left behind by a failed remove
+	// names a dead pid, and the start overwrites it.
+	if !opts.quiet {
+		fmt.Fprintf(e.stdout, "%s: stopped version %s (pid %d), starting %s\n", brand.Name, s.liveVersion, s.PID, version)
+	}
+	return replaceDone
+}
+
+// replacementPort is the port the server that replaces an older one binds:
+// the port the old server held, which the stop just freed, unless --port,
+// SPECWAVE_PORT, or a config file sets one (replace-older-server, review
+// round 1). So a server started by hand with --port keeps its port when the
+// hook-started serve replaces it, even while another project's server holds
+// the default port; a port that is set is used as given.
+func replacementPort(cfg config.Config, configured, old int) int {
+	if o, ok := cfg.Origin(config.KeyPort); ok && o.Source != config.SourceDefault {
+		return configured
+	}
+	if old <= 0 || old > 65535 {
+		return configured
+	}
+	return old
 }
 
 // attach reports the running server and, with --open, rebuilds its dashboard
@@ -436,7 +512,7 @@ func reportConflict(ctx context.Context, e env, paths runtimePaths, opts serveOp
 		}
 		fmt.Fprintf(e.stderr, "%s serve: %s is in use by another %s server (pid %d, version %s), probably for a different project. "+
 			"Run \"%s stop\" in that project, or pass --port to use another port.\n",
-			brand.Name, where, brand.Name, h.PID, h.Version, brand.Name)
+			brand.Name, where, brand.Name, h.PID, displayVersion(h.Version), brand.Name)
 		return exitError
 	}
 	if o, ok := lookupOwner(ctx, opts.port); ok {

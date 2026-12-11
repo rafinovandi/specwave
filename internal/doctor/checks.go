@@ -330,6 +330,12 @@ type Server struct {
 	Healthy  bool   // /healthz answered ok with that pid
 	Version  string // from /healthz
 	URL      string // dashboard address without the token
+	// Binary is this binary's own version, and Outdated reports that the
+	// healthy server's Version is older than it by SemVer order, both
+	// parsing (replace-older-server, design D7). The caller decides
+	// Outdated; doctor only reports it.
+	Binary   string
+	Outdated bool
 }
 
 // Entry is a runtime entry that the server refuses to use (SEC-05), as
@@ -475,6 +481,10 @@ func shellQuote(s string) string {
 // StartFix starts the server and opens an authenticated dashboard tab.
 const StartFix = brand.Name + " serve --open"
 
+// ReplaceFix replaces a running server older than the binary: serve stops
+// it and starts its own (replace-older-server, design D7).
+const ReplaceFix = brand.Name + " serve"
+
 // ServerHealth judges the server recorded for this project. A reason
 // about an unusable runtime tree or server record shows the refused entry
 // through shownName and the error through errorCause, never a raw name or
@@ -496,6 +506,11 @@ func ServerHealth(s Server) Result {
 		return Result{Status: Fail, Reason: fmt.Sprintf("the server record names pid %d, which is not running", s.PID), Fix: StartFix}
 	case !s.Healthy:
 		return Result{Status: Fail, Reason: fmt.Sprintf("pid %d is running but /healthz on port %d did not answer for it", s.PID, s.Port), Fix: StartFix}
+	}
+	if s.Outdated {
+		// A warning, not a failure: the next hook-started serve replaces
+		// it anyway (design D7), so doctor still exits 0.
+		return Result{Status: Warn, Reason: fmt.Sprintf("server %s (pid %d) answers on %s, but it is older than this binary (%s)", s.Version, s.PID, s.URL, s.Binary), Fix: ReplaceFix}
 	}
 	return Result{Status: Pass, Reason: fmt.Sprintf("server %s (pid %d) answers on %s", s.Version, s.PID, s.URL)}
 }

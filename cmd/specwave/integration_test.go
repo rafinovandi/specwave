@@ -30,8 +30,21 @@ var binPath string
 var realOpenBrowser func(context.Context, string) error
 
 func TestMain(m *testing.M) {
+	// A re-executed test binary that plays an old server
+	// (replace-older-server, fakeserver_test.go) runs nothing else.
+	if os.Getenv(fakeServerEnv) != "" {
+		os.Exit(runFakeServer())
+	}
 	os.Exit(runTests(m))
 }
+
+// binDir holds the binaries TestMain and versionedBinary build; goTool is
+// the go command that builds them, with buildEnv, the environment from
+// before isolateConfigEnv (the real HOME keeps the module and build caches).
+var (
+	binDir, goTool string
+	buildEnv       []string
+)
 
 func runTests(m *testing.M) int {
 	tmp, err := os.MkdirTemp("", brand.Name+"-bin-")
@@ -46,12 +59,14 @@ func runTests(m *testing.M) int {
 		exe += ".exe"
 	}
 	out := filepath.Join(tmp, exe)
-	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
+	binDir = tmp
+	goTool = filepath.Join(runtime.GOROOT(), "bin", "go")
 	if _, err := os.Stat(goTool); err != nil {
 		goTool = "go"
 	}
 	build := exec.Command(goTool, "build", "-trimpath", "-ldflags", "-s -w -X main.version=0.0.0-itest", "-o", out, ".")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	buildEnv = append(os.Environ(), "CGO_ENABLED=0")
+	build.Env = buildEnv
 	if b, err := build.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "building %s for integration tests: %v\n%s", brand.Name, err, b)
 		return 1
@@ -516,4 +531,46 @@ func portOpenOn(host string, port int) bool {
 	}
 	_ = c.Close()
 	return true
+}
+
+// TestBinaryServeReplacesOlderServer covers "Plugin upgrade" and "Older
+// binary meets a newer server" with real binaries (replace-older-server,
+// task 4.2): a 0.1.0 server started as the hook does, then the 0.2.0
+// binary the same way on the same port, exits 0 silently and leaves a
+// 0.2.0 server that server.json names with a new token hash; the 0.1.0
+// process is gone. The 0.1.0 binary run again attaches and never
+// downgrades.
+func TestBinaryServeReplacesOlderServer(t *testing.T) {
+	dir := t.TempDir()
+	cleanupRecorded(t, dir)
+	port := strconv.Itoa(freePort(t))
+	oldExe, newExe := versionedBinary(t, "0.1.0"), versionedBinary(t, "0.2.0")
+	old := startDetachedAt(t, oldExe, dir, "--port", port)
+	if h, err := probeHealth(context.Background(), defaultHost, old.Port); err != nil || h.Version != "0.1.0" {
+		t.Fatalf("old healthz %+v %v", h, err)
+	}
+
+	r := runExe(t, newExe, dir, "serve", "--port", port, "--detach", "--quiet")
+	if r.code != 0 || r.stdout != "" || r.stderr != "" {
+		t.Fatalf("new serve: exit %d stdout %q stderr %q", r.code, r.stdout, r.stderr)
+	}
+	s, err := readServerInfo(pathsFor(dir).serverJSON)
+	if err != nil || s.PID == old.PID || s.Port != old.Port || s.TokenHash == old.TokenHash || s.Version != "0.2.0" {
+		t.Fatalf("record %+v %v, want a new server on port %d", s, err, old.Port)
+	}
+	if h, err := probeHealth(context.Background(), defaultHost, old.Port); err != nil || h.PID != s.PID || h.Version != "0.2.0" {
+		t.Errorf("healthz %+v %v", h, err)
+	}
+	waitFor(t, 5*time.Second, "the 0.1.0 process to exit", func() bool { return !pidInUse(old.PID) })
+
+	r = runExe(t, oldExe, dir, "serve", "--port", port, "--detach", "--quiet")
+	if r.code != 0 || r.stdout != "" || r.stderr != "" {
+		t.Fatalf("old serve again: exit %d stdout %q stderr %q", r.code, r.stdout, r.stderr)
+	}
+	if got, err := readServerInfo(pathsFor(dir).serverJSON); err != nil || got != s {
+		t.Errorf("record %+v %v, want %+v kept", got, err, s)
+	}
+	if h, err := probeHealth(context.Background(), defaultHost, old.Port); err != nil || h.PID != s.PID || h.Version != "0.2.0" {
+		t.Errorf("after the old binary: healthz %+v %v", h, err)
+	}
 }

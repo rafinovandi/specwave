@@ -88,7 +88,7 @@ func TestStatusNoServer(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("--json output %q: %v", out, err)
 	}
-	want := map[string]any{"running": false, "port": 0.0, "pid": 0.0, "version": "", "url": "", "session": nil, "changes": []any{}}
+	want := map[string]any{"running": false, "port": 0.0, "pid": 0.0, "version": "", "outdated": false, "url": "", "session": nil, "changes": []any{}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("--json = %v, want %v", got, want)
 	}
@@ -214,10 +214,10 @@ func TestStatusRunning(t *testing.T) {
 			}
 		}
 	})
-	if want := []string{"changes", "pid", "port", "running", "session", "url", "version"}; !slices.Equal(keys, want) {
+	if want := []string{"changes", "outdated", "pid", "port", "running", "session", "url", "version"}; !slices.Equal(keys, want) {
 		t.Errorf("keys %v, want %v", keys, want)
 	}
-	want := fmt.Sprintf(`{"running":true,"port":%d,"pid":%d,"version":%q,"url":%q,"session":null,"changes":[]}`+"\n", s.Port, s.PID, version, s.url())
+	want := fmt.Sprintf(`{"running":true,"port":%d,"pid":%d,"version":%q,"outdated":false,"url":%q,"session":null,"changes":[]}`+"\n", s.Port, s.PID, version, s.url())
 	if jsonOut != want {
 		t.Errorf("--json =\n%s\nwant\n%s", jsonOut, want)
 	}

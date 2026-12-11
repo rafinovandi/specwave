@@ -70,7 +70,11 @@ func inspectServer(ctx context.Context, p runtimePaths) (serverInfo, doctor.Serv
 		return serverInfo{}, doctor.Server{Recorded: true, ReadErr: fmt.Errorf("%s: %w", p.serverJSON, doctor.ErrRecordUnchecked)}
 	}
 	if err == nil && h.PID == s.PID {
-		d.Healthy, d.Version = true, h.Version
+		// The holder of the port chose this string: print it only when it
+		// is a plain version (displayVersion), as status and doctor do.
+		d.Healthy, d.Version = true, displayVersion(h.Version)
+		// Reported, never acted on (replace-older-server, design D7).
+		d.Binary, d.Outdated = version, olderVersion(h.Version, version)
 	}
 	return s, d
 }

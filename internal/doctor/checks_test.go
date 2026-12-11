@@ -290,6 +290,22 @@ func TestServerHealth(t *testing.T) {
 		t.Errorf("fix = %q", r.Fix)
 	}
 	check(t, ServerHealth(Server{Recorded: true, PID: 5, Port: 6, Alive: true, Healthy: true, Version: "0.1.0", URL: "http://127.0.0.1:6/"}), Pass, "0.1.0", "pid 5", "http://127.0.0.1:6/")
+	// replace-older-server, design D7: an older server warns with the one
+	// fix that replaces it; the caller decides Outdated, so a same, newer,
+	// dev, or unparseable version (Outdated false) passes as before.
+	r = ServerHealth(Server{Recorded: true, PID: 5, Port: 6, Alive: true, Healthy: true, Version: "0.1.0", URL: "http://127.0.0.1:6/", Binary: "0.2.0", Outdated: true})
+	check(t, r, Warn, "server 0.1.0", "pid 5", "http://127.0.0.1:6/", "older than this binary (0.2.0)")
+	if r.Fix != ReplaceFix || ReplaceFix != brand.Name+" serve" {
+		t.Errorf("outdated fix = %q, want %q", r.Fix, brand.Name+" serve")
+	}
+	for _, v := range []string{"0.2.0", "0.3.0", "dev", ""} {
+		r := ServerHealth(Server{Recorded: true, PID: 5, Port: 6, Alive: true, Healthy: true, Version: v, URL: "http://127.0.0.1:6/", Binary: "0.2.0"})
+		if r.Status != Pass || r.Fix != "" || strings.Contains(r.Reason, "older") {
+			t.Errorf("version %q: %+v, want a plain pass", v, r)
+		}
+	}
+	// Outdated never hides a failure: an unhealthy server fails as before.
+	check(t, ServerHealth(Server{Recorded: true, PID: 5, Port: 6, Alive: true, Outdated: true}), Fail, "did not answer")
 	withGOOS(t, "windows")
 	if r := ServerHealth(Server{Recorded: true, ReadErr: errors.New("x")}); !strings.HasPrefix(r.Fix, "del ") {
 		t.Errorf("windows fix = %q", r.Fix)
