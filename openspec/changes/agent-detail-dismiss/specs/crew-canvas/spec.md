@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Detail drawer closes on a click outside
-On a wide window, a pointer click on an empty area outside the open drawer SHALL close it, moving focus only when it would be lost, to the opening card without scrolling. A click on any action (a button, link, form field, list option, message row, or focusable element) SHALL leave it open and do only that action. It SHALL also stay open after a pan, a text selection, a keyboard click, or with unsent note text. Cards follow the agent detail panel; the sheet is unchanged (FR-35, FR-84).
+On a wide window, a pointer click on an empty area outside the open drawer SHALL close it, moving focus only when it would be lost, to the opening card without scrolling. A click on an action (a control, list option, or message row) SHALL leave it open and do only that action; a mere focus target is empty. It SHALL also stay open after a pan, a text selection, a keyboard click, or with unsent note text. Cards follow the agent detail panel; the sheet is unchanged (FR-35, FR-84).
 
 #### Scenario: Click on empty canvas
 - **WHEN** the drawer is open at a 1280 px wide window and the user clicks the canvas background away from any card
@@ -15,9 +15,9 @@ On a wide window, a pointer click on an empty area outside the open drawer SHALL
 - **WHEN** the drawer is open and the user clicks a button, a link, or a message row outside it
 - **THEN** the drawer stays open for the same agent and that control's own action runs
 
-#### Scenario: Elements that take focus count as actions
-- **WHEN** the drawer is open and the user clicks the plain text of an element that takes focus by `tabindex`, other than a heading, such as a pending approval's card
-- **THEN** the drawer stays open, while a click on a heading or on plain text with no such element above it closes it
+#### Scenario: Focus targets are not actions
+- **WHEN** the drawer is open and the user clicks the plain text of an element that takes focus but is not a control, such as the body of an approval card, the connection status indicator, or a region heading
+- **THEN** the drawer is removed, as for any other empty area
 
 #### Scenario: Click on a change in the switcher
 - **WHEN** the drawer is open for an agent and the user clicks another change in the change switcher
@@ -105,11 +105,19 @@ Selecting a card SHALL open a detail drawer over the right edge of the crew canv
 
 #### Scenario: The open card chosen again
 - **WHEN** the wide drawer is open for a card and the user clicks that card once more
-- **THEN** the drawer is removed, focus is on that card, and the zoom level and scroll position are unchanged
+- **THEN** the drawer stays open for the same agent, focus is on that card, and the zoom level and scroll position are unchanged
 
 #### Scenario: The open card chosen again by keyboard
 - **WHEN** the drawer is open for a card, focus is on that card, and the user presses Enter or Space
 - **THEN** the drawer stays open for it and focus moves into the drawer
+
+#### Scenario: Double click on the open card
+- **WHEN** the drawer is open for a card and the user double-clicks that card
+- **THEN** the drawer stays open for the same agent throughout, without being removed and shown again, and the slide-in does not play
+
+#### Scenario: Unsent note kept on a click of the open card
+- **WHEN** the drawer's note box holds "check the tests" and the user clicks the open card, then double-clicks it
+- **THEN** the drawer stays open and the note box still holds "check the tests"
 
 #### Scenario: Double click on a card
 - **WHEN** the drawer is closed and the user double-clicks a card

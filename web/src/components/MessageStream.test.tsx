@@ -57,6 +57,13 @@ describe('MessageStream list', () => {
     expect(screen.getAllByTestId('message-body').map((b) => b.textContent)).toEqual(['in b']);
   });
 
+  it('marks every rendered row as an action (data-sw-action), so a click on it keeps the agent drawer open', () => {
+    const { store } = setup('');
+    feed(store, msgEvent(1, 'brief', { text: 'one' }), msgEvent(2, 'report', { text: 'two' }), msgEvent(3, 'relay', { text: 'three' }));
+    expect(items()).toHaveLength(3);
+    for (const row of items()) expect(row.hasAttribute('data-sw-action')).toBe(true);
+  });
+
   it('200 messages: renders exactly the 150 newest, in order', () => {
     const { store } = setup('add-auth');
     feed(store, ...Array.from({ length: 200 }, (_, i) => msgEvent(i + 1, 'brief', { change: 'add-auth', text: `m${i + 1}` })));

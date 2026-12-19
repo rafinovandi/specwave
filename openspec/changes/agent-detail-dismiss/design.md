@@ -36,7 +36,7 @@ See `proposal.md` for the request.
 
 ## Decisions
 
-Every decision below is a user decision of 2026-12-10/11, taken in explore and in the updates that followed:
+Every decision below is a user decision of 2026-12-10/11, or of 2026-12-14 after the PR #104 review, taken in explore and in the updates that followed:
 
 - the scope: only an empty area closes the drawer and any action keeps it open (2026-12-11, replacing the earlier "anywhere except display controls") (D1);
 - a text selection behaves as before, with no close (D2);
@@ -44,17 +44,18 @@ Every decision below is a user decision of 2026-12-10/11, taken in explore and i
 - keyboard clicks ignored, "the keyboard closes with Escape" (D4);
 - "an outside click only closes, nothing else", with focus returned to the opening card without scrolling only when it would be lost (D5);
 - a close button that scrolls with the content (D6);
-- a click on the open card closes it (D9).
+- a click on the open card keeps it open: the toggle built first is removed (2026-12-14, D9).
 
 ### D1. Which clicks count as outside: only empty areas
 
 - **Behaviour (user decision 2026-12-11).** While the wide drawer is open (`selected !== null`, not `narrow`), a pointer click closes it only when it lands on an empty area. It does not close when the click path holds:
   - the drawer;
-  - a card (`[role="treeitem"]`), where the card's own click decides: another card moves the drawer to that agent as today, and the open card closes it (D9);
+  - a card (`[role="treeitem"]`), where the card's own click decides: another card moves the drawer to that agent as today, and the open card keeps it open (D9);
   - any **action**:
     - a native control: `a[href]`, `button`, `input`, `select`, `textarea`, `summary`, `label`;
     - an element with a widget role: `button`, `link`, `tab`, `option`, `menuitem`, `checkbox`, `radio`, `switch`;
-    - an element with a `tabindex` that is not a heading. This covers the message-stream rows with roving `tabIndex`, which take a click to replay a hand-off. Region headings carry `tabindex="-1"` only as a focus target (`App.tsx`), so a heading still counts as empty.
+    - an element marked `data-sw-action`: a clickable element that is neither a native control nor a widget role. Today that is only the message-stream row (`MessageStream.tsx`, an `<li>` whose click replays a hand-off). The change switcher's items already carry `role="option"`, and every other click handler on the dashboard sits on a `<button>` or a card.
+- **`tabindex` is not an action (PR #104 review, user decision 2026-12-14).** An element can carry `tabindex` only to take focus from code: the region headings (`tabindex="-1"`, `App.tsx`), an approval card (the pending card's `<article tabIndex={-1}>`, `ApprovalInbox.tsx`, which takes focus after another request resolves; a resolved request becomes a decided item with no `tabindex`), and the connection indicator (`role="status"`, `tabindex` 0). A click on any of them counts as an empty area and closes the drawer. The first rule treated any `tabindex` element other than a heading as an action, which kept the drawer open on those focus targets and needed a heading exception; it is removed, and so is the exception.
 - **How.** The handler walks the click's `e.composedPath()` and tests each element with `matches(...)` against that list. The path is fixed at dispatch, so a drawer control that removes itself on click still counts as inside.
 - **The `data-keeps-drawer` marker goes.** The zoom, language, and theme controls are buttons, so the general rule already keeps the drawer open for them. One rule replaces the marker, and the attribute is removed from `CanvasZoomBar`, `LanguageSwitcher`, and `ThemeToggle`.
 - **A change in the switcher.** Choosing another change does not close the drawer by itself. If the open agent is not shown for the new selection, the canvas drops it and the existing "Chosen agent disappears" rule closes the drawer. The orchestrator and unassigned agents stay shown.
@@ -63,7 +64,9 @@ Every decision below is a user decision of 2026-12-10/11, taken in explore and i
   - *Truly anywhere (no exceptions besides cards).* Every zoom step would close the drawer, which breaks ADR-080 (1), "the canvas stays usable".
   - *Empty canvas only.* It leaves empty parts of other regions, which the user also counts as empty.
   - *A `popover` with light-dismiss.* It closes on a card click and gives no hook for the draft guard. It was also rejected in row 59 D3.
-  - *Keeping an opt-in marker per control.* Every new control would need it, and forgetting it would make that control close the drawer.
+  - *Keeping an opt-in marker per control.* Every new control would need it, and forgetting it would make that control close the drawer. (`data-sw-action` is not that marker: native controls and widget roles need nothing, and it is only for a clickable element that has neither.)
+  - *Any `tabindex` element counts as an action, except headings* (the rule before 2026-12-14). `tabindex` says an element can take focus, not that a click on it does something, so focus targets such as an approval card and the connection indicator kept the drawer open, and each new focus target would need its own exception.
+  - *A widget role on the message-stream rows instead of `data-sw-action`.* `button` would hide the row's structure (kind, sender, text) from assistive technology, and `option` or `menuitem` needs a list or menu parent with its own keyboard model; the rows already have their keyboard handling. The data attribute changes nothing that is announced.
 
 ### D2. One bubbling `click` listener on `document`
 
@@ -126,12 +129,12 @@ The button, Escape, and `cancel` keep `reveal: true`. The vanished-agent effect 
 ### D7. Documents and the decision log
 
 - **ADR-080 is amended, not replaced.**
-  - (2) now reads: "a pointer click on the open card closes it, except the second click of a double-click; Enter or Space on it keeps it open and moves focus in".
-  - It gains (6): "only an empty-area pointer click outside the wide drawer closes it; any action (a control, a list option, a message row, including zoom, language, and theme), a card, a pan, a text selection, a keyboard click, and an unsent note keep it open, and focus that would be lost returns to the card without a scroll (user decision 2026-12-11)".
+  - (2) is unchanged: "the open card chosen again keeps the drawer open". The rewrite to a pointer toggle that this change first made is reverted (D9, 2026-12-14).
+  - It gains (6), in substance: only an empty-area pointer click outside the wide drawer closes it; any action (a native control, a widget role such as a list option, or a message row marked `data-sw-action`, including zoom, language, and theme), a card (the open card chosen again keeps it open, as (2) says), a pan, a text selection, a keyboard click, and an unsent note keep it open, and focus that would be lost returns to the card without a scroll (user decisions 2026-12-11 and 2026-12-14). The exact wording is the ADR-080 row in `docs/ARCHITECTURE.md`.
   - It gains (7): "the close control is an icon-only X in the top-right corner".
-- **The archived row 59 design D5 is noted as superseded** on these two points (no click-outside close, no toggle), without editing the archive.
-- **TRD FR-35** lists the outside click and the open-card click.
-- **ARCHITECTURE §12:** the "Detail drawer" bullet ("The open card chosen again keeps it open" becomes the click rule) and the `AgentDetail.tsx` file note get "outside click", "open card clicked again", and the icon button.
+- **The archived row 59 design D5 is noted as superseded** on one point only (no click-outside close), without editing the archive. Its "no toggle" still holds.
+- **TRD FR-35** lists the outside click; it names no open-card click as a close path, and says the open card chosen again keeps the drawer open.
+- **ARCHITECTURE §12:** the "Detail drawer" bullet keeps "The open card chosen again keeps it open" and gains the outside-click rule; the `AgentDetail.tsx` file note gets "outside click" and the icon button, not "open card clicked again".
 
 ### D8. Test strategy
 
@@ -139,52 +142,55 @@ The button, Escape, and `cancel` keep `reveal: true`. The vanished-agent effect 
   - `CrewCanvas.drawer.test.tsx`: one test per click scenario in the delta:
     - background click closes, with focus on the card and no reveal;
     - a button, a link, and a message row each keep the drawer open and their action runs; the stream heading and a region background close it;
+    - focus targets close it: the body of a resolved approval card, the body of a pending one (not its buttons), and the connection indicator;
     - another card switches;
     - a pan (pointer events of more than 4 px, then a click) keeps it open;
     - zoom and language clicks keep it open;
     - a selection keeps it open;
     - a draft keeps it open;
     - a `detail: 0` click keeps it open;
-    - the open card clicked (`detail` 1) closes, with focus on the card and no reveal; a second click with `detail` 2 keeps it open; Enter on the open card keeps it open and moves focus in; a workflow run card click still toggles its members;
+    - the open card clicked (`detail` 1) keeps it open, with focus on the card and no reveal; a double-click on the open card (`detail` 1 then 2) keeps the same dialog element mounted, so the slide-in does not replay; a draft survives a click and a double-click on the open card; Enter on the open card keeps it open and moves focus in; a workflow run card click still toggles its members;
     - narrow mode registers no listener;
     - the listener is removed on close.
   - `CrewCanvas.drawer.test.tsx`: a stylesheet assertion that `.sw-crew__frame` has `overflow-x: clip` and not `hidden` (D10). Happy-dom has no layout, so the jump itself is a browser check.
   - `AgentDetail.test.tsx`: the button's name in both languages, no visible text node in the button, an `svg[aria-hidden]` inside it, and its position in the top row.
 - **E2E (Playwright + axe).**
-  - Extend `web/e2e/specs/crew-wires-drawer.spec.ts`, under its existing config, with "crew-canvas › <scenario>" tests for the scenarios a browser shows:
+  - **Own spec file (PR #104 review heads-up, user decision 2026-12-19).** The dismiss tests live in `web/e2e/specs/agent-detail-dismiss.spec.ts`, run by `web/e2e/playwright.agent-detail-dismiss.config.ts` with `web/e2e/agent-detail-dismiss.setup.ts`, like every other change's e2e. The config keeps the three projects of round B (`1280-light`, `1280-light-reduced-motion`, `1280-light-scrollbars`), and the setup enables `interaction.steer` in its scratch project for the note box. `crew-wires-drawer.spec.ts`, its config, and its setup go back to `main`, so that file does not grow by about 1,800 lines and a dismiss failure is triaged on its own shard. *Rejected:* keeping the tests in `crew-wires-drawer.spec.ts` (one oversized file mixing two changes' checks).
+  - The spec has "crew-canvas › <scenario>" tests for the scenarios a browser shows:
     - background click with unchanged `scrollLeft`/`scrollTop` and zoom;
     - drag-pan keeps it open;
     - zoom and language clicks;
-    - the open card clicked again closes, and a double-click on a closed card opens and stays open;
+    - focus targets (the connection indicator, an approval card's body) close it, and a message row keeps it open;
+    - the open card clicked again stays open, a double-click on the open card stays open without a replayed slide-in, a double-click on a closed card opens and stays open, and a draft survives a click and a double-click on the open card;
     - draft kept;
     - icon button box at least 32 px at 1280 px and 44 px at 400 px;
     - "Opening does not scroll the page": with the page scrolled to the canvas at 1280 px, record `scrollX`, `scrollY`, and the first card's `x` on every animation frame from the click to the end of the slide-in. Run it by pointer and by Enter, with motion allowed and reduced. Every value stays constant (D10);
     - axe in light and dark.
-  - Then run `pnpm --dir web e2e:plan` to refresh the shard plan.
+  - Then run `pnpm --dir web e2e:plan` to refresh the shard plan; the new config's units start unmeasured in `durations.json` and are weighed as the median until CI measures them.
 - **Regression.** The e2e specs that open the drawer and then click elsewhere are:
   - `add-crew-canvas`, `add-stage-pipeline-ui`, `add-steer-composer-ui`, `add-ui-i18n`, `add-web-ui-shell`, `add-change-board`, `add-worktree-labels`;
   - `crew-canvas-zoom`, `crew-card-liveliness`, `show-agent-models`, `crew-wires-drawer`.
 
   Each one is read for a pointer click outside the drawer, or a second click on the open card, that expects the drawer to stay open, and is run. A spec that relied on that is updated, and the update is recorded in `tasks.md`.
 
-### D9. Clicking the open card again closes the drawer
+### D9. The open card keeps the drawer open (toggle removed)
 
-- **What.** `AgentCard`'s click, and `RunCard`'s for a run sub-card, pass the event's `detail` to `onOpen`. In `CrewCanvasView`, a pointer click on the card that is already open behaves by `detail`:
-  - `detail === 1`: it closes the drawer through `close({ returnFocus: true, reveal: false })`. The card keeps focus, because it is the clicked element, and the canvas does not scroll.
-  - `detail >= 2`: the second and later clicks of a double or triple click are ignored, so a double-click on a closed card opens the drawer and leaves it open.
-  - `detail === 0` (a screen reader's activation): it keeps the old behaviour and stays open.
+- **What (user decision 2026-12-14, after the PR #104 review).** A pointer click on the card that is already open does what it did before this change: `open(key, false)`, so the drawer stays open for the same agent, the dialog element stays mounted, and the card keeps focus. This holds for any `detail` (1, 2 or more, and 0), so a single click, a double-click, and a screen reader's activation all keep it open. `AgentCard`'s click, and `RunCard`'s for a run sub-card, go back to `onOpen(key)` as on `main`, because nothing reads `detail` any more.
 - **What stays.**
-  - Enter and Space on the open card keep today's behaviour: the drawer stays open and focus moves into it. Keyboard users close with Escape (user decision, D4).
+  - Enter and Space on the open card: the drawer stays open and focus moves into it. Keyboard users close with Escape (D4).
   - A click on another card still moves the drawer to that agent.
+  - A click on a closed card opens it, and a double-click on a closed card opens it and leaves it open.
   - Workflow run cards never open the drawer (their Enter and click show or hide members), so they are unaffected.
-- **ADR-080 (2) is changed by user decision.** It kept the drawer open on the open card for two reasons:
-  - a double-click would open and then close it, which the `detail` rule prevents;
-  - a clash with the workflow-card toggle, which does not exist because those cards never open the drawer.
-- **The double-click case.** A double-click on a card whose drawer is already open closes on the first click (`detail` 1) and reopens on the second, because the card is then not open and any click opens it. The drawer ends open, with one frame without it. This is accepted; see Risks.
+  - The ways to close: an empty-area click (D1), the icon button (D6), Escape, `cancel`, and the agent leaving the canvas.
+- **Why the toggle built first is removed.** This change first made one pointer click on the open card close the drawer (a `detail === 1` branch in `choose`). The PR #104 review found two defects in it:
+  - **An unsent note was lost.** The draft guard (D3) lives only in the document click listener; `choose` closed the drawer without it, so a note typed in the composer was dropped by a click on the card.
+  - **A double-click on the open card closed and remounted the drawer.** The first click (`detail` 1) closed it; the second (`detail` 2) found no open card and opened it again. The slide-in replayed, focus moved, and a draft was lost with the remount.
+
+  Without the toggle, `choose` never closes the drawer, so neither path exists, and ADR-080 (2) holds as accepted.
 - *Rejected:*
+  - *Keep the toggle with a shared `canDismiss()` and a delayed close* (the fix the review suggested). The draft check would move into `close`, and a click on the open card would close only after the double-click interval passed with no `dblclick`. Every close by that click would then lag by an interval the browser cannot read (it is an OS setting), the unit tests would depend on timers, and a click on the card to read its facts again would still close the drawer.
   - *Toggle on Enter and Space too.* Enter is how a keyboard user moves into the drawer; a toggle would close it instead (row 59 D5).
-  - *Toggle on every click, whatever its `detail`.* A double-click to open would leave the drawer closed.
-  - *A separate toggle control on the card.* It adds a target to every card for what one click already says.
+  - *A separate toggle control on the card.* It adds a target to every card when the drawer already has a close button.
 
 ### D10. The frame clips the drawer horizontally (the jump fix)
 
@@ -213,7 +219,7 @@ The button, Escape, and `cancel` keep `reveal: true`. The vanished-agent effect 
 
 ## Flows
 
-The server, projection, stream, and stores do not change. The only runtime flows altered are the close path of the detail drawer and the click on the open card, both in the browser. The jump fixes (D10, D11) are a CSS rule and a focus option, and change no flow. The open and focus flows are drawn in row 59's design (`openspec/changes/archive/2026-12-10-agent-detail-drawer/design.md`, LLD), and only the new branch is shown here.
+The server, projection, stream, and stores do not change. The only runtime flow altered is the close path of the detail drawer, in the browser; the click on the open card is as on `main` (D9). The jump fixes (D10, D11) are a CSS rule and a focus option, and change no flow. The open and focus flows are drawn in row 59's design (`openspec/changes/archive/2026-12-10-agent-detail-drawer/design.md`, LLD), and only the new branch is shown here.
 
 ### HLD
 
@@ -227,7 +233,7 @@ flowchart LR
   HUB -->|"GET /v1/stream"| STORE["browser store (state)"]
   subgraph browser["Browser dashboard"]
     STORE --> CANVAS["Crew canvas (zoom, pan, cards)"]
-    CANVAS -->|"choose card; open card clicked again closes - CHANGED"| SEL["selected agent (memory)"]
+    CANVAS -->|"choose card; open card keeps it open (unchanged)"| SEL["selected agent (memory)"]
     SEL --> DRAWER["Agent detail drawer (dialog)"]
     DRAWER --> XBTN["Icon close button - CHANGED"]
     DOC["document click listener - NEW"] -->|"outside click"| SEL
@@ -248,7 +254,7 @@ flowchart TD
   B -- yes --> K["ignore, drawer stays open"]
   B -- no --> C{"target inside the drawer?"}
   C -- yes --> K
-  C -- no --> D{"path holds a card or an action (control, widget role, tabindex not on a heading)?"}
+  C -- no --> D{"path holds a card or an action (native control, widget role, data-sw-action)?"}
   D -- yes --> K
   D -- no --> E{"text selection not collapsed?"}
   E -- yes --> K
@@ -263,16 +269,13 @@ flowchart TD
 
 #### Click on a card
 
-What a pointer click on an agent card does (D9). Enter and Space are unchanged.
+What a pointer click on an agent card does (D9): the same as on `main`. Enter and Space are unchanged.
 
 ```mermaid
 flowchart TD
-  A["pointer click on an agent card"] --> B{"is it the open card?"}
+  A["pointer click on an agent card (any detail: single, double, assistive tech)"] --> B{"is it the open card?"}
   B -- no --> C["open the drawer for it (or switch to it), focus stays on the card"]
-  B -- yes --> D{"event detail"}
-  D -- "1" --> E["close, card keeps focus, no reveal"]
-  D -- "2 or more" --> F["ignore, drawer stays open"]
-  D -- "0 (assistive tech)" --> F
+  B -- yes --> F["drawer stays open, same dialog stays mounted, card keeps focus"]
   K["Enter or Space on the open card"] --> L["unchanged: stays open, focus moves into the drawer"]
 ```
 
@@ -287,17 +290,17 @@ stateDiagram-v2
   Closed --> Sheet: choose card (560 px or less)
   Drawer --> Sheet: window narrows (listener removed)
   Sheet --> Drawer: window widens (listener added)
-  Drawer --> Closed: outside click, open card clicked, close button, Escape, agent gone (listener removed)
+  Drawer --> Closed: outside click, close button, Escape, agent gone (listener removed)
   Sheet --> Closed: close button, Escape, cancel
   state Drawer {
     [*] --> Listening
-    Listening --> Listening: card, any action (control, list option, message row), pan, selection, draft, keyboard click
+    Listening --> Listening: card (the open one included), any action (control, list option, message row), pan, selection, draft, keyboard click
   }
 ```
 
 ### User flow
 
-An engineer looks into one agent and gets back to the whole crew with one click on an empty area, or on the same card, without losing a note in progress (D1, D3, D5, D9).
+An engineer looks into one agent and gets back to the whole crew with one click on an empty area, without losing a note in progress; clicking the same card again leaves the drawer as it is (D1, D3, D5, D9).
 
 ```mermaid
 flowchart TD
@@ -307,11 +310,12 @@ flowchart TD
   D --> C
   C -- "look at another agent" --> E["Clicks another card, drawer switches"]
   E --> C
+  C -- "clicks or double-clicks the open card" --> J["Drawer stays as it is, card keeps focus"]
+  J --> C
   C -- "starts a note, then clicks away" --> F["Draft in the note box, drawer stays"]
   F --> C
   C -- "done" --> G{"How"}
   G -- "clicks an empty area" --> H["Drawer closes, canvas does not move"]
-  G -- "clicks the open card again" --> J["Drawer closes, card keeps focus"]
   G -- "X button or Escape" --> I["Drawer closes, focus back on the card"]
 ```
 
@@ -356,17 +360,16 @@ flowchart LR
   - **Scope.** It predates this change and no delta scenario covers that position. The scenario "Opening does not scroll the page" names only the canvas fully in view, or with its bottom below the window, and both pass.
   - **Fix candidate for a follow-up change.** Open the wide drawer by setting its `open` attribute instead of calling `show()`, so no focusing steps run; `showModal()` stays for the sheet. Rejected for that follow-up: restoring `scrollX`/`scrollY` after `show()`, which still fires a scroll event.
 - **F4, closing after a pan clamps the canvas scroll (accepted; user decision 2026-12-11).** The open drawer's spacer (row 59 D6) adds scroll range; on close it goes, so a pan made while the drawer was open is clamped back.
-- **F-B, two focus targets count as actions (not fixed).** The pending-approval card (`<article tabIndex={-1}>` in `ApprovalInbox.tsx`) and the connection indicator (`role="status"`, `tabindex` 0 in `ConnectionIndicator.tsx`) carry a `tabindex` only as a focus target, so D1's `tabindex` rule treats them as actions. A click on their plain text keeps the drawer open instead of closing it. It errs on the safe side (the drawer stays), and no scenario covers it.
+- **F-B, two focus targets count as actions: fixed 2026-12-14** (PR #104 review). D1 no longer treats `tabindex` as an action, so a click on the approval card's text or on the connection indicator closes the drawer; the scenario "Focus targets are not actions" holds it.
 - **F3, the dialog's own focus ring is clipped on its right side after a keyboard open (not fixed).** It comes from `overflow-x: clip` (D10). Three sides stay visible, so WCAG 2.4.7 is met.
 
 ## Risks / Trade-offs
 
 - **[`overflow-x: clip` cuts something drawn past the frame's right edge]** → Only the sliding drawer and nothing else crosses that edge: the cards are in the viewport, and the zoom bar and command panel are outside the frame. The e2e axe and screenshot steps at 1280 and 400 px show the drawer whole once it has slid in. `clip` is supported by the three target browsers (Chromium, Firefox, Safari 16 or later).
-- **[A double-click on the card whose drawer is open closes and reopens it in one frame (D9)]** → It ends open, as the user intended by double-clicking. Rendering is synchronous within the event, so there is no visible slide: closing is instant and the 160 ms slide-in plays once, or not at all under reduced motion. A unit test asserts the end state.
-- **[Clicking the open card to read its facts again now closes the drawer]** → Accepted by user decision. One more click reopens it, and the canvas does not move.
+- **[With the toggle gone, a user who expects the card to close its own drawer gets no response from it (D9)]** → The empty area right beside the card closes it, and so do the visible X button and Escape. The drawer never closing by accident (a draft, a double-click) is worth more than a second way to close it.
 - **[A click just beside a card closes the drawer: the "missed card" case that row 59 D5 named]** → Accepted by user decision. Clicking the card again reopens it at once (one click, nothing lost), and the canvas does not scroll on close (D5), so the card is still under the pointer.
 - **[Existing e2e specs click outside an open drawer and expect it to stay]** → D8 lists every spec that opens the drawer. Each is read and run, and an affected step is updated in the same change.
-- **[An element that acts on click but is not marked up as a control (a bare `div` with a click handler) would close the drawer]** → The action list covers native controls, widget roles, and any `tabindex` element; the dashboard's clickable elements are buttons, options, treeitems, or rows with `tabIndex`. A unit test clicks one of each, and a new clickable element must use a control or a role, which the accessibility rules already require.
+- **[An element that acts on click but is not marked up as a control (a bare `div` or `li` with a click handler) would close the drawer]** → The action list covers native controls, widget roles, and `[data-sw-action]`; the dashboard's clickable elements are buttons, options, treeitems, and the message-stream rows, which carry `data-sw-action`. A unit test clicks one of each, and a unit test asserts every message row carries the attribute. A new clickable element must use a control or a role, which the accessibility rules already require, or else `data-sw-action`; one that does neither closes the drawer, which is visible at once and loses nothing.
 - **[A screen reader's virtual-cursor activation outside the drawer does not close it (D4)]** → Intended: it matches the keyboard. The close button and Escape remain, and the button is the first control in the drawer after the eyebrow.
 - **[happy-dom fires synthetic clicks with `detail: 0`]** → Unit tests dispatch `MouseEvent('click', { detail: 1, bubbles: true })` for pointer clicks. The e2e checks use real pointer clicks.
 - **[The selection test could keep the drawer open after a plain click if a selection survives `pointerdown`, for example in a text field]** → Low cost: the drawer just stays open. The next plain click closes it.
@@ -377,4 +380,4 @@ No data, API, or config migration. Ship as one change on `change/agent-detail-di
 
 ## Open Questions
 
-None. Every decision above was confirmed by the user on 2026-12-10/11. The Mermaid diagrams are checked with `npx -y @mermaid-js/mermaid-cli` (see task 1.1).
+None. Every decision above was confirmed by the user on 2026-12-10/11, and D9 again on 2026-12-14 after the PR #104 review. The Mermaid diagrams are checked with `npx -y @mermaid-js/mermaid-cli` (see task 1.1).

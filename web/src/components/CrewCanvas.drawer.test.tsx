@@ -7,10 +7,13 @@ import { setLang } from '../i18n';
 import { replayActive } from '../state/replay';
 import { createSelection, useSelected, type Selection } from '../state/selection';
 import { createStore, type Store } from '../state/store';
+import type { Request, State } from '../state/types';
 import { crewZoom } from '../state/view';
 import { agent, change, sixWay, stateOf, workflow } from '../test/crew';
 import { emulateReducedMotion, loadStyles, srcFile, stubNarrowWindow } from '../test/dom';
+import { ApprovalInbox } from './ApprovalInbox';
 import { ChangeSwitcher } from './ChangeSwitcher';
+import { ConnectionIndicator } from './ConnectionIndicator';
 import { CrewCanvasView } from './CrewCanvas';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
@@ -148,7 +151,7 @@ describe('Detail drawer opens and swaps', () => {
     expect(document.activeElement).toBe(drawer());
   });
 
-  it('The open card chosen again: a single click closes the drawer, focus is on that card, and the zoom level and scroll position are unchanged', async () => {
+  it('The open card chosen again: a pointer click keeps the drawer open for it, focus is on that card, and the zoom level and scroll position are unchanged', async () => {
     stubLayout();
     crewZoom.set(0.9);
     const user = userEvent.setup();
@@ -159,8 +162,10 @@ describe('Detail drawer opens and swaps', () => {
     // Where the user left the canvas: a close that revealed the card would scroll it into the view (it lies beyond it).
     viewport().scrollLeft = 300;
     viewport().scrollTop = 20;
-    click(card('a6'));
-    expect(drawer()).toBeNull();
+    const dialog = drawer();
+    click(card('a6'), 1);
+    expect(drawer()).toBe(dialog);
+    expect(drawer()!.dataset.agent).toBe('a6');
     expect(document.activeElement).toBe(card('a6'));
     expect(viewport().scrollLeft).toBe(300);
     expect(viewport().scrollTop).toBe(20);
@@ -207,18 +212,40 @@ describe('Detail drawer opens and swaps', () => {
     for (const args of onDialog()) expect(args).toEqual([{ preventScroll: true }]);
   });
 
-  it('Double click on a card: the drawer opens for it and stays open, whether it was closed or already open', async () => {
+  it('Double click on a card: the drawer opens for it and stays open', () => {
     render(<CrewCanvasView state={sixWay()} />);
     click(card('a2'), 1);
     expect(drawer()!.dataset.agent).toBe('a2');
     click(card('a2'), 2);
     expect(drawer()!.dataset.agent).toBe('a2');
-    // On the open card the first click closes it and the second opens it again: the double click ends open.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('Double click on the open card: the drawer stays open, and the dialog element is the same node before and after (no remount)', async () => {
+    const user = userEvent.setup();
+    render(<CrewCanvasView state={sixWay()} />);
+    await user.click(card('a2'));
+    const dialog = drawer()!;
     click(card('a2'), 1);
-    expect(drawer()).toBeNull();
+    expect(drawer()).toBe(dialog);
+    click(card('a2'), 2);
+    expect(drawer()).toBe(dialog);
+    expect(dialog.isConnected).toBe(true);
+    expect(dialog.dataset.agent).toBe('a2');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('Unsent note kept on a click of the open card: a click and then a double click leave the drawer open and the text in the box', async () => {
+    const user = userEvent.setup();
+    render(<CrewCanvasView state={sixWay()} />);
+    await user.click(card('a2'));
+    const box = screen.getByTestId('steer-text') as HTMLTextAreaElement;
+    box.value = 'check the tests';
+    click(card('a2'), 1);
     click(card('a2'), 2);
     expect(drawer()!.dataset.agent).toBe('a2');
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByTestId('steer-text')).toBe(box);
+    expect(box.value).toBe('check the tests');
   });
 
   it('a click with detail 0 (a screen reader activation) on the open card keeps the drawer open', () => {
@@ -228,7 +255,7 @@ describe('Detail drawer opens and swaps', () => {
     expect(drawer()!.dataset.agent).toBe('a2');
   });
 
-  it('the open run sub-card clicked again closes the drawer like any card, and a card of another run moves it', () => {
+  it('the open run sub-card chosen again keeps the drawer open like the open card (clicks 1, 2, and 0, same dialog node), and a card of another run moves it', () => {
     const s = stateOf({
       agents: [agent('main'), agent('b1', { type: 'backend', group: 'b1' }), agent('b2', { type: 'backend', group: 'b1' })],
       groups: [{ id: 'b1', parent_id: 'main', type: 'backend', change_id: '', agents: ['b1', 'b2'], runs: 2, latest: 'b2' }],
@@ -240,8 +267,12 @@ describe('Detail drawer opens and swaps', () => {
     expect(drawer()!.dataset.agent).toBe('b1');
     click(runs()[1]!);
     expect(drawer()!.dataset.agent).toBe('b2');
-    click(runs()[1]!);
-    expect(drawer()).toBeNull();
+    const dialog = drawer();
+    for (const detail of [1, 2, 0]) {
+      click(runs()[1]!, detail);
+      expect(drawer()).toBe(dialog);
+      expect(drawer()!.dataset.agent).toBe('b2');
+    }
   });
 
   it('a workflow run card still shows and hides its members, opens no drawer, and keeps an open drawer open', () => {
@@ -580,7 +611,7 @@ describe('Detail drawer closes on a click outside', () => {
             Message stream
           </h2>
           <ul>
-            <li tabIndex={0} data-testid="stream-row" onClick={onRow}>
+            <li tabIndex={0} data-sw-action data-testid="stream-row" onClick={onRow}>
               Planner briefed the coder
             </li>
           </ul>
@@ -674,7 +705,7 @@ describe('Detail drawer closes on a click outside', () => {
     expect(document.activeElement).toBe(drawer());
   });
 
-  it('every action kind keeps the drawer open: native controls, widget roles, and a tabindex element that is not a heading; an element with none of them closes it', async () => {
+  it('every action kind keeps the drawer open: native controls, widget roles, and a data-sw-action element; an element with only a tabindex, or none of them, closes it', async () => {
     const user = userEvent.setup();
     page();
     const host = screen.getByTestId('region-bg');
@@ -701,8 +732,8 @@ describe('Detail drawer closes on a click outside', () => {
       'div#6': 'role=checkbox',
       'div#7': 'role=radio',
       'div#8': 'role=switch',
-      'div#9': 'tabindex=0',
-      'span#1': 'tabindex=-1',
+      'div#9': 'data-sw-action=',
+      'span#1': 'data-sw-action=',
     });
     for (const el of actions) {
       if (drawer() === null) await user.click(card('a2'));
@@ -710,8 +741,8 @@ describe('Detail drawer closes on a click outside', () => {
       click(el);
       expect(drawer(), el.outerHTML).not.toBeNull();
     }
-    // An anchor with no href, a plain div, and a heading with tabindex are empty space.
-    const empties = make({ 'a#2': '', 'div#10': '', 'h3#1': 'tabindex=-1', 'h1#1': 'tabindex=0' });
+    // An anchor with no href, a plain div, a heading, and a plain element that only takes focus (tabindex 0 or -1) are empty space.
+    const empties = make({ 'a#2': '', 'div#10': '', 'h3#1': 'tabindex=-1', 'h1#1': 'tabindex=0', 'div#11': 'tabindex=0', 'span#2': 'tabindex=-1' });
     for (const el of empties) {
       click(el);
       expect(drawer(), el.outerHTML).toBeNull();
@@ -829,6 +860,140 @@ describe('Detail drawer closes on a click outside', () => {
       expect(source.pinned.get()).toBe('add-auth');
       await waitFor(() => expect(drawer()).toBeNull());
       expect(card('b1')).toBeUndefined();
+    });
+
+    it('Focus targets are not actions: a click on the listbox outside any option closes the drawer, a click on an option keeps it open', async () => {
+      const user = userEvent.setup();
+      const source = createSelection();
+      render(<Dashboard store={store()} source={source} />);
+      await user.click(card('main'));
+      expect(drawer()!.dataset.agent).toBe('main');
+      const list = screen.getByRole('listbox');
+      expect(list.getAttribute('tabindex')).toBe('0');
+      click(list);
+      expect(drawer()).toBeNull();
+      await user.click(card('main'));
+      click(option('add-auth'));
+      expect(drawer()!.dataset.agent).toBe('main');
+      expect(source.pinned.get()).toBe('add-auth');
+    });
+  });
+
+  describe('Focus targets are not actions', () => {
+    const T = '2026-11-30T10:00:00.000Z';
+    const req = (id: string, status: 'pending' | 'resolved'): Request => ({
+      id,
+      agent_id: 'a1',
+      change_id: 'add-auth',
+      tool: 'Bash',
+      command: 'ls -la',
+      summary: '',
+      status,
+      outcome: status === 'resolved' ? 'allow' : '',
+      by: status === 'resolved' ? 'user' : '',
+      requested_at: T,
+      decided_at: status === 'resolved' ? T : null,
+    });
+    function inboxPage() {
+      const st = sixWay();
+      st.requests = { r1: req('r1', 'pending'), r2: req('r2', 'resolved') } as State['requests'];
+      const store = createStore({ initial: st, schedule: (cb) => cb() });
+      return render(
+        <>
+          <ConnectionIndicator />
+          <ApprovalInbox store={store} decide={async () => ({ kind: 'ok' as const })} now={Date.parse(T) + 1000} />
+          <CrewCanvasView state={st} />
+        </>,
+      );
+    }
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      if (drawer() === null) await user.click(card('a2'));
+      expect(drawer()).not.toBeNull();
+    };
+
+    it('a click on the body of a pending approval card closes the drawer; a click on its own button keeps it open', async () => {
+      const user = userEvent.setup();
+      const decide = vi.fn(async () => ({ kind: 'ok' as const }));
+      const st = sixWay();
+      st.requests = { r1: req('r1', 'pending') } as State['requests'];
+      render(
+        <>
+          <ApprovalInbox store={createStore({ initial: st, schedule: (cb) => cb() })} decide={decide} now={Date.parse(T) + 1000} />
+          <CrewCanvasView state={st} />
+        </>,
+      );
+      const article = screen.getByTestId('approval-card').querySelector('article')!;
+      expect(article.getAttribute('tabindex')).toBe('-1');
+      await open(user);
+      click(article);
+      expect(drawer()).toBeNull();
+      await open(user);
+      click(screen.getByTestId('approval-command'));
+      expect(drawer()).toBeNull();
+      await open(user);
+      click(screen.getByRole('button', { name: /^Approve/ }));
+      expect(drawer()!.dataset.agent).toBe('a2');
+      expect(decide).toHaveBeenCalledTimes(1);
+    });
+
+    it('a click on the body of a resolved approval card (tabindex -1 set after it resolves) closes the drawer', async () => {
+      const user = userEvent.setup();
+      inboxPage();
+      await user.click(screen.getByTestId('decided-toggle'));
+      const item = screen.getAllByTestId('decided-item').find((li) => li.dataset.requestId === 'r2')!;
+      // The inbox sets tabindex="-1" on the card it moves focus to once one resolves.
+      item.setAttribute('tabindex', '-1');
+      await open(user);
+      click(item);
+      expect(drawer()).toBeNull();
+      await open(user);
+      click(item.querySelector('.sw-decided__tool')!);
+      expect(drawer()).toBeNull();
+    });
+
+    it('a click on the connection indicator (role status, tabindex 0) closes the drawer', async () => {
+      const user = userEvent.setup();
+      inboxPage();
+      const indicator = screen.getByTestId('connection-indicator');
+      expect(indicator.getAttribute('role')).toBe('status');
+      expect(indicator.getAttribute('tabindex')).toBe('0');
+      await open(user);
+      click(indicator);
+      expect(drawer()).toBeNull();
+    });
+
+    it('a message row (data-sw-action, no widget role) still keeps the drawer open and runs its own click', async () => {
+      const user = userEvent.setup();
+      const row = vi.fn();
+      render(
+        <>
+          <ul>
+            <li tabIndex={0} data-sw-action data-testid="row" onClick={row}>
+              Planner briefed the coder
+            </li>
+          </ul>
+          <CrewCanvasView state={sixWay()} />
+        </>,
+      );
+      await open(user);
+      click(screen.getByTestId('row'));
+      expect(drawer()!.dataset.agent).toBe('a2');
+      expect(row).toHaveBeenCalledTimes(1);
+    });
+
+    it('a region heading with tabindex -1 still closes the drawer', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <h2 tabIndex={-1} data-testid="region-heading">
+            Message stream
+          </h2>
+          <CrewCanvasView state={sixWay()} />
+        </>,
+      );
+      await open(user);
+      click(screen.getByTestId('region-heading'));
+      expect(drawer()).toBeNull();
     });
   });
 

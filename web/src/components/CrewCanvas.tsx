@@ -192,12 +192,16 @@ function CrewCounts({ running, blocked, total }: { running: number; blocked: num
   );
 }
 
-/** What a click can mean besides "I clicked nothing": a native control, a widget role (the drawer stays open for these). */
+/** What a click can mean besides "I clicked nothing": a native control, a widget role, or an element that marks itself with `data-sw-action` (a message row). */
 const ACTION =
-  'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="switch"]';
+  'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="switch"], [data-sw-action]';
 
-/** An action, or any element that takes focus by `tabindex` except a heading (App gives region headings `tabindex="-1"` only as a focus target, so a heading is empty space). */
-const isAction = (el: Element): boolean => el.matches(ACTION) || (el.hasAttribute('tabindex') && !/^H[1-6]$/.test(el.tagName));
+/**
+ * An action is an element that does something when clicked: it matches `ACTION`, and the drawer stays open for it. An
+ * element that only takes focus (`tabindex` alone: a heading, a status indicator, an approval card's body, a listbox) is
+ * a focus target, not an action, so a click on it is an empty area.
+ */
+const isAction = (el: Element): boolean => el.matches(ACTION);
 
 type ViewProps = {
   state: State;
@@ -343,8 +347,8 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
   );
 
   // A pointer click on an empty area outside the wide drawer closes it and does nothing else (FR-35, ADR-080): an action
-  // (a native control, a widget role, or any `tabindex` element that is not a heading: message-stream rows, the change
-  // switcher) only runs its own job and never closes it, a card decides for itself, and so do a pan (its click never
+  // (a native control, a widget role, or a `data-sw-action` element such as a message-stream row; `tabindex` alone makes
+  // a focus target, not an action) only runs its own job and never closes it, a card decides for itself, and so do a pan (its click never
   // reaches the document: `useCanvasZoom` swallows it in the capture phase), a text selection, a keyboard click
   // (`detail` 0), and an unsent note. Focus moves only when it would be lost. A passive effect, so the click that opened
   // the drawer is over before the listener exists.
@@ -371,15 +375,10 @@ export function CrewCanvasView({ state, changeId = null, queue = handoffs }: Vie
     return () => document.removeEventListener('click', onDocClick);
   }, [wide, close]);
 
-  // A pointer click on a card: the open card closes the drawer (a single click only, so a double click that opens it
-  // leaves it open); any other card opens it or moves it there. Enter and Space never toggle (the tree's key handler).
-  const choose = useCallback(
-    (key: string, detail: number) => {
-      if (key === selected && detail === 1) close({ reveal: false });
-      else open(key, false);
-    },
-    [selected, close, open],
-  );
+  // A pointer click on a card opens its drawer or moves it there; on the open card it keeps the drawer open, whatever the
+  // click's `detail` (no toggle: a double click never closes and remounts it, and an unsent note is never lost; D9).
+  // Enter and Space are the tree's key handler.
+  const choose = useCallback((key: string) => open(key, false), [open]);
 
   const move = (key: string | undefined): void => {
     if (key === undefined) return;

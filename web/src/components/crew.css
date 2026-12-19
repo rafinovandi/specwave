@@ -528,6 +528,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  /* The drawer pads 14 px, the zoom bar above it 10 px: pull the corner button out by the difference so its right edge lines up with the last zoom button. */
+  margin-inline-end: calc(var(--space-4) - var(--space-6));
 }
 
 .sw-detail__close {
@@ -552,6 +554,11 @@
     min-width: 44px;
     min-height: 44px;
     justify-content: center;
+  }
+
+  /* The sheet has no zoom bar above it: keep the button inside the padding. */
+  .sw-detail__top {
+    margin-inline-end: 0;
   }
 }
 

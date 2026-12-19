@@ -367,5 +367,8 @@ describe('AgentDetail as a drawer', () => {
     expect(top.body).toMatch(/align-items:\s*center/);
     expect(css).not.toMatch(/position:\s*sticky/);
     expect(top.body).not.toMatch(/sticky|position/);
+    // The close button's right edge lines up with the zoom bar's last button on the drawer; the sheet keeps it inside the padding.
+    expect(top.body).toMatch(/margin-inline-end:\s*calc\(var\(--space-4\) - var\(--space-6\)\)/);
+    expect(rule('.sw-detail__top', sheet).body).toMatch(/margin-inline-end:\s*0/);
   });
 });
