@@ -6,6 +6,7 @@ import { cardName, linkWord } from './AgentCard';
 import { ContextMeter } from './ContextMeter';
 import { displayStatus, type Card } from './crew-model';
 import { fmt, formatClock, formatCount, formatDuration } from './format';
+import { CloseIcon } from './icons';
 import { meterPercent, meterVisible } from './meter';
 import { StatusBadge } from './StatusBadge';
 import { SteerComposer } from './SteerComposer';
@@ -141,15 +142,17 @@ export function AgentDetail({ card, state, parent, onClose, panelRef, modal = fa
         }
       }}
     >
-      <p class="sw-detail__eyebrow">{t('detail.title')}</p>
+      <div class="sw-detail__top">
+        <p class="sw-detail__eyebrow">{t('detail.title')}</p>
+        <button type="button" class="sw-btn sw-detail__close" aria-label={t('detail.close')} onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </div>
       <div class="sw-detail__head">
         <h3 class="sw-detail__name" id={titleId}>
           {name}
         </h3>
         <StatusBadge status={displayStatus(a)} />
-        <button type="button" class="sw-btn sw-detail__close" onClick={onClose}>
-          {t('detail.close')}
-        </button>
       </div>
       <dl class="sw-detail__list">
         <Row label={t('detail.role')}>{card.isRoot ? t('crew.orchestrator') : a.type !== '' ? a.type : a.id}</Row>

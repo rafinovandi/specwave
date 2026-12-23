@@ -52,6 +52,9 @@
   min-height: 0;
   min-width: 0;
   container-type: inline-size;
+  /* The drawer slides in from beyond the frame's right edge; clipping it there keeps the page from gaining a horizontal
+     scroll range that the drawer's focus would scroll into view. `clip`, not `hidden`: the frame stays no scroll container. */
+  overflow-x: clip;
 }
 
 /* A crew with agents is at least 24 rem tall and at most 85% of the window; a taller crew scrolls inside it. */
@@ -519,6 +522,23 @@
   color: var(--text-muted);
 }
 
+/* The top row: the label on the left, the icon-only close button in the corner. It scrolls with the content. */
+.sw-detail__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* The drawer pads 14 px, the zoom bar above it 10 px: pull the corner button out by the difference so its right edge lines up with the last zoom button. */
+  margin-inline-end: calc(var(--space-4) - var(--space-6));
+}
+
+.sw-detail__close {
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: var(--space-1);
+}
+
 @media (max-width: 560px) {
   .sw-detail {
     position: fixed;
@@ -535,6 +555,11 @@
     min-height: 44px;
     justify-content: center;
   }
+
+  /* The sheet has no zoom bar above it: keep the button inside the padding. */
+  .sw-detail__top {
+    margin-inline-end: 0;
+  }
 }
 
 .sw-detail__head {
@@ -550,10 +575,6 @@
   font-weight: 600;
   color: var(--text-strong);
   overflow-wrap: anywhere;
-}
-
-.sw-detail__close {
-  margin-left: auto;
 }
 
 .sw-detail__list {

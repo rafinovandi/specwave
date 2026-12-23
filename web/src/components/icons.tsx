@@ -1,5 +1,6 @@
 // Line icons drawn as JSX (no HTML strings). Decorative: every icon sits next
-// to a word, so they are hidden from assistive technology.
+// to a word, or names its button through `aria-label`, so they are hidden from
+// assistive technology.
 import type { ComponentChildren } from 'preact';
 
 export function Icon({ children, className }: { children: ComponentChildren; className?: string }) {
@@ -114,6 +115,12 @@ export const MinusIcon = () => (
 export const PlusIcon = () => (
   <Icon>
     <path d="M5 12h14M12 5v14" />
+  </Icon>
+);
+
+export const CloseIcon = () => (
+  <Icon>
+    <path d="M6 6l12 12M18 6L6 18" />
   </Icon>
 );
 

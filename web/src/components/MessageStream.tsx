@@ -85,6 +85,7 @@ export function MessageStream({ store = liveStore, queue = handoffs, changeId, s
                 key={m.id}
                 class="sw-msg"
                 data-testid="message"
+                data-sw-action
                 data-kind={shortKind(m.kind)}
                 tabIndex={m.id === tabbable ? 0 : -1}
                 aria-describedby={HINT_ID}
