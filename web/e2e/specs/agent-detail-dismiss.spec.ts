@@ -1811,7 +1811,8 @@ test('crew-canvas › Top-right placement', { tag: dismissTags() }, async ({ pag
       const btn = d.querySelector('.sw-detail__close')!;
       const eyebrow = d.querySelector('.sw-detail__eyebrow')!;
       return {
-        contentRight: dr.left + d.clientLeft + d.clientWidth - parseFloat(cs.paddingRight),
+        // The last zoom button, above the drawer: the close button lines up with it (design D6).
+        zoomRight: document.querySelector('[data-testid="zoom-fit"]')!.getBoundingClientRect().right,
         contentTop: dr.top + d.clientTop + parseFloat(cs.paddingTop),
         sameRow: btn.parentElement === eyebrow.parentElement && btn.parentElement?.classList.contains('sw-detail__top') === true,
         btn: box(btn),
@@ -1826,7 +1827,7 @@ test('crew-canvas › Top-right placement', { tag: dismissTags() }, async ({ pag
     const mid = (b: { top: number; bottom: number }): number => (b.top + b.bottom) / 2;
     expect(Math.abs(mid(g.btn) - mid(g.eyebrow)), 'on one line with "Agent details"').toBeLessThanOrEqual(1.5);
     expect(g.btn.left, 'to the right of the label').toBeGreaterThan(g.eyebrow.right);
-    expect(Math.abs(g.btn.right - g.contentRight), "at the drawer's right edge (inside its padding)").toBeLessThanOrEqual(1);
+    expect(Math.abs(g.btn.right - g.zoomRight), "at the drawer's right edge, in line with the last zoom button").toBeLessThanOrEqual(1);
     expect(Math.abs(g.btn.top - g.contentTop), 'in the top row of the drawer').toBeLessThanOrEqual(1);
     expect(g.btn.bottom, "above the agent's name").toBeLessThanOrEqual(g.name.top);
     await shot(page, info, 'dismiss-top-right');
