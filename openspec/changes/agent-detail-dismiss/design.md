@@ -116,6 +116,7 @@ The button, Escape, and `cancel` keep `reveal: true`. The vanished-agent effect 
 - **Icon.** `CloseIcon` is added to `icons.tsx`, drawn like `PlusIcon` (`Icon` wrapper, `aria-hidden`, `currentColor` stroke, path `M6 6l12 12M18 6L6 18`). The file's comment, "every icon sits next to a word", gains "or names its button through `aria-label`", as the zoom icons already do.
 - **Size and placement.**
   - The target is at least 32 by 32 px on the wide drawer (above WCAG 2.5.8's 24 px, matching `sw-zoom__btn`). It stays 44 by 44 px in the `max-width: 560px` block.
+  - On the wide drawer the button's right edge lines up with the last zoom button above it: `.sw-detail__top` has `margin-inline-end: calc(var(--space-4) - var(--space-6))`, which moves it 4 px into the drawer's padding. The sheet has no zoom bar above it, so there the margin is 0.
   - The icon is 16 px, in `currentColor` on `--surface`. The `sw-btn` border and focus ring are unchanged.
   - The row scrolls with the content (user decision). No `position: sticky`.
   - Tokens only; no `style` attribute (CSP).
