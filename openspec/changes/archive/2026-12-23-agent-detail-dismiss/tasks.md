@@ -344,4 +344,5 @@
 
 - Archive the change after the stage 5 gate returns `ship` and the user has had the e2e report.
 - After the merge, record here "PR #104 merged `<sha>`, CI green", as the archived changes do (`2026-12-10-support-openspec-2-3` task 7.4, `2026-12-10-crew-card-liveliness` task 7.3).
+  - PR #104 merged `c825af3`, follow-up PR #107 merged `3120d10`, CI green on `main` (2026-12-23).
 - Verify the archived result: `openspec/specs/crew-canvas/spec.md` carries "Detail drawer closes on a click outside" and "Detail drawer close button is an icon", and `openspec validate --specs --strict` passes.
